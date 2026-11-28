@@ -1,0 +1,90 @@
+package frc.robot.mechanisms.pivot;
+
+import edu.wpi.first.math.MathUtil;
+import frc.robot.framework.subsystem.StateMachineSubsystem;
+import java.util.function.DoubleSupplier;
+import org.littletonrobotics.junction.Logger;
+
+/** Generic position-controlled pivot. Named game goals are mapped to degrees by the caller. */
+public final class Pivot extends StateMachineSubsystem<PivotIOInputsAutoLogged, PivotIO> {
+  public enum WantedState {
+    IDLE,
+    HOLDING_POSITION
+  }
+
+  public enum InternalState {
+    OFF,
+    MOVING,
+    AT_SETPOINT
+  }
+
+  private final PivotConfig config;
+  private DoubleSupplier targetDegrees = () -> 0.0;
+  private WantedState wantedState = WantedState.IDLE;
+  private InternalState currentState = InternalState.OFF;
+  private InternalState previousState = InternalState.OFF;
+
+  public Pivot(PivotIO io, String name, PivotConfig config) {
+    super(io, new PivotIOInputsAutoLogged(), name);
+    this.config = config;
+    this.targetDegrees = () -> config.safeDegrees();
+  }
+
+  public void setTargetDegrees(DoubleSupplier targetDegrees) {
+    this.targetDegrees = targetDegrees;
+  }
+
+  public void setWantedState(WantedState state) {
+    wantedState = state;
+  }
+
+  public boolean atSetpoint() {
+    return inputs.present
+        && Math.abs(inputs.positionDegrees - getClampedTargetDegrees())
+            < config.toleranceDegrees();
+  }
+
+  private double getClampedTargetDegrees() {
+    return MathUtil.clamp(targetDegrees.getAsDouble(), config.minDegrees(), config.maxDegrees());
+  }
+
+  @Override
+  protected void updateState() {
+    previousState = currentState;
+    if (wantedState == WantedState.IDLE) {
+      currentState = InternalState.OFF;
+    } else {
+      currentState = atSetpoint() ? InternalState.AT_SETPOINT : InternalState.MOVING;
+    }
+  }
+
+  @Override
+  protected void applyState() {
+    if (currentState == InternalState.OFF) {
+      stop();
+      return;
+    }
+
+    double target = getClampedTargetDegrees();
+    boolean nearLimit =
+        target <= config.minDegrees() + config.softLimitProximityDegrees()
+            || target >= config.maxDegrees() - config.softLimitProximityDegrees();
+    io.setPositionDegrees(
+        target, nearLimit ? PivotIO.PositionProfile.SMOOTH : PivotIO.PositionProfile.AGGRESSIVE);
+  }
+
+  @Override
+  protected void logOutputs() {
+    Logger.recordOutput(outputLogKey + "/WantedState", wantedState);
+    Logger.recordOutput(outputLogKey + "/CurrentState", currentState);
+    Logger.recordOutput(outputLogKey + "/PreviousState", previousState);
+    Logger.recordOutput(outputLogKey + "/ControlState", controlState);
+    Logger.recordOutput(outputLogKey + "/TargetDegrees", getClampedTargetDegrees());
+    Logger.recordOutput(outputLogKey + "/AtSetpoint", atSetpoint());
+  }
+
+  @Override
+  public void stop() {
+    io.stop();
+  }
+}

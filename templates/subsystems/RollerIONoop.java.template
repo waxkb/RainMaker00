@@ -1,0 +1,21 @@
+package frc.robot.mechanisms.roller;
+
+/** Safe absent-hardware implementation. Tune input health policy if alerts require it. */
+public final class RollerIONoop implements RollerIO {
+  @Override
+  public void updateInputs(RollerIOInputsAutoLogged inputs) {
+    for (int i = 0; i < inputs.connected.length; i++) {
+      inputs.connected[i] = true;
+      inputs.velocityRPM[i] = 0.0;
+      inputs.appliedVolts[i] = 0.0;
+      inputs.statorCurrentAmps[i] = 0.0;
+      inputs.supplyCurrentAmps[i] = 0.0;
+    }
+  }
+
+  @Override
+  public void setDutyCycle(double dutyCycle) {}
+
+  @Override
+  public void setVelocityRPM(double rpm) {}
+}

@@ -1,0 +1,73 @@
+package frc.robot.mechanisms.roller;
+
+import edu.wpi.first.wpilibj2.command.Command;
+import frc.robot.framework.subsystem.StateMachineSubsystem;
+import java.util.function.DoubleSupplier;
+import org.littletonrobotics.junction.Logger;
+
+/** Generic velocity/duty-cycle roller. Game-specific jam policy belongs above this class. */
+public final class Roller extends StateMachineSubsystem<RollerIOInputsAutoLogged, RollerIO> {
+  public enum State {
+    IDLE,
+    RUNNING,
+    REVERSING
+  }
+
+  private final double forwardRPM;
+  private final double reverseRPM;
+  private State wantedState = State.IDLE;
+  private State currentState = State.IDLE;
+  private State previousState = State.IDLE;
+
+  public Roller(RollerIO io, String name, double forwardRPM, double reverseRPM) {
+    super(io, new RollerIOInputsAutoLogged(), name);
+    this.forwardRPM = forwardRPM;
+    this.reverseRPM = reverseRPM;
+  }
+
+  public void setWantedState(State state) {
+    wantedState = state;
+  }
+
+  public State getState() {
+    return currentState;
+  }
+
+  @Override
+  protected void updateState() {
+    previousState = currentState;
+    currentState = wantedState;
+  }
+
+  @Override
+  protected void applyState() {
+    switch (currentState) {
+      case RUNNING -> io.setVelocityRPM(forwardRPM);
+      case REVERSING -> io.setVelocityRPM(reverseRPM);
+      case IDLE -> stop();
+    }
+  }
+
+  @Override
+  protected void logOutputs() {
+    Logger.recordOutput(outputLogKey + "/WantedState", wantedState);
+    Logger.recordOutput(outputLogKey + "/CurrentState", currentState);
+    Logger.recordOutput(outputLogKey + "/PreviousState", previousState);
+    Logger.recordOutput(outputLogKey + "/ControlState", controlState);
+  }
+
+  @Override
+  public void stop() {
+    io.stop();
+  }
+
+  /** Independent/test command. Switch ownership before scheduling in competition. */
+  public Command runDutyCycleCommand(DoubleSupplier dutyCycle) {
+    return runEnd(() -> io.setDutyCycle(dutyCycle.getAsDouble()), this::stop);
+  }
+
+  /** Independent/test command. Switch ownership before scheduling in competition. */
+  public Command runVelocityCommand(DoubleSupplier rpm) {
+    return runEnd(() -> io.setVelocityRPM(rpm.getAsDouble()), this::stop);
+  }
+}

@@ -1,0 +1,6 @@
+package frc.robot.framework.subsystem;
+
+/** IO implementations refresh every input before returning. */
+public interface StateMachineSubsystemIO<I> {
+  default void updateInputs(I inputs) {}
+}
