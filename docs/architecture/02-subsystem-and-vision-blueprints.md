@@ -1,6 +1,8 @@
-# 02 — Subsystem and Vision Template Blueprints (Semi-Permanent Shape)
+# 02 — Mechanism, Vision, and Physical-Control Blueprints
 
-The templates in this guide preserve mechanism structure while replacing game policy and annual calibration. Copyable Java skeletons are in [`../../templates/subsystems/`](../../templates/subsystems/) and [`../../templates/vision/`](../../templates/vision/). They are marked `.template` intentionally: rename/package them in a robot project and complete configuration before compiling.
+The reusable value here is the physical contract: units, timestamped validity, control/readiness semantics, independent safety, and verification. Copyable Java skeletons remain in [`../../templates/subsystems/`](../../templates/subsystems/) and [`../../templates/vision/`](../../templates/vision/), but they are secondary to this specification.
+
+Do not force a unique mechanism into a generic state machine. Use a custom controller with the same observation, intent, safety, trace and test contracts when that is more faithful. The cross-cutting requirements are defined in [06](06-deterministic-runtime-arbitration-and-safety.md) and [07](07-performance-controls-and-autonomy.md).
 
 ## 1. Standard mechanism anatomy
 
@@ -17,23 +19,23 @@ mechanisms/<name>/
   <Name>Visualizer.java       optional Mechanism2d presentation only
 ```
 
-### Generic base lifecycle
+### Runtime-participating lifecycle
 
-RainMaker26's `StateMachineSubsystem<I, IO>` is currently used only by `Indexer`; all other mechanisms repeat the same lifecycle. Standardize on the base rather than maintaining two patterns.
+RainMaker26's `StateMachineSubsystem<I, IO>` is currently used only by `Indexer`; other mechanisms repeat similar logic. Extract common behavior only where the contract is stable, and split the phases regardless of inheritance:
 
 ```text
-periodic()
-  1. io.updateInputs(inputs)
-  2. Logger.processInputs("Subsystems/<Name>", inputs)
-  3. if SUPERSTRUCTURE: updateState(); applyState()
-  4. log wanted/current/previous/control/readiness/setpoints
+AcquireInputs:   io.updateInputs(inputs) with timestamps/validity; process raw log
+EstimateState:   update measured state, readiness, jam/stall/fault evidence
+ProduceIntent:   coordinated owner submits/renews intent; no IO output
+PlanAndControl:  granted target becomes a feasible continuous reference
+ResolveSafety:   independent constraints select/modify/reject the request
+CommitOutputs:   one actuator write with cycle/owner/safety provenance
+Publish:         log measured/reference/committed state and limiting reasons
 
-onDisable()
-  1. invalidate requests as needed
-  2. stop() through the same IO boundary
+onDisable:       invalidate ordinary ownership and apply configured safe response
 ```
 
-`updateState()` reads inputs and computes states; `applyState()` selects outputs; logging has no behavioral side effects. `IntakeRoller.isJammed()` currently mutates a timer and is also called during logging—move that calculation into the update phase and log the cached result.
+`updateState()` consumes the frozen snapshot; logging has no behavioral side effects. `IntakeRoller.isJammed()` currently mutates a timer and is also called during logging—move that calculation into the update phase and log the cached result.
 
 ### Wanted versus internal states
 
@@ -48,18 +50,17 @@ RainMaker26's `SUPERSTRUCTURE`/`INDEPENDENT` switch is useful for tuning, but ma
 
 | Mode | Wanted-state writer | Output writer | Intended use |
 | --- | --- | --- | --- |
-| Coordinated | Game coordinator | Mechanism `applyState()` | Auto and teleop competition |
-| Independent | Test/tuning command | Command through mechanism API | Test mode only |
-| Disabled | Lifecycle | Zero output | Disabled |
+| Coordinated | Intent arbiter grants resource lease | Runtime control/output pipeline | Auto and teleop competition |
+| Independent | Restricted test owner through same arbiter | Runtime control/output pipeline with hard safety | Test mode only |
+| Disabled | Lifecycle invalidates ordinary leases | Mechanism-specific safe response | Disabled |
 
 Requirements:
 
-- One coordinator changes all mechanism modes atomically.
-- Entering independent mode cancels coordinated commands and sets safe wanted states.
-- Leaving independent mode cancels direct-output commands before the state machine resumes.
-- Direct-output commands use `runEnd(..., this::stop)` or a persistent closed-loop request with deliberate cleanup.
-- A one-shot position request may finish only if controller-side closed-loop control intentionally persists; document this difference from a duty-cycle request.
-- Disable always stops physical output regardless of mode.
+- Resource ownership transfers atomically with a new epoch; stale cleanup cannot change the new owner.
+- Entering independent mode revokes coordinated leases. Leaving it revokes direct-control leases before normal requests resume.
+- Independent mode cannot bypass hard travel, collision, validity or electrical safety.
+- Direct-output requests have finite scope and validated exit responses; a persistent device-side closed loop is explicitly owned and cleaned up.
+- Disable applies a validated response for each mechanism, which may be brake, coast, controlled stop or active hold rather than universally zero duty cycle.
 
 ## 2. Roller/indexer template
 
@@ -72,29 +73,31 @@ public interface RollerIO extends StateMachineSubsystemIO<RollerIOInputsAutoLogg
   @AutoLog
   public static class RollerIOInputs {
     public boolean[] connected = new boolean[] {false};
-    public double[] velocityRPM = new double[] {0.0};
+    public String validity = "UNKNOWN";
+    public double sampleTimestampSeconds = Double.NaN;
+    public double[] velocityRPM = new double[] {Double.NaN};
     public double[] appliedVolts = new double[] {0.0};
-    public double[] statorCurrentAmps = new double[] {0.0};
-    public double[] supplyCurrentAmps = new double[] {0.0};
+    public double[] statorCurrentAmps = new double[] {Double.NaN};
+    public double[] supplyCurrentAmps = new double[] {Double.NaN};
   }
 
   void setDutyCycle(double dutyCycle);
   void setVelocityRPM(double rpm);
-  default void stop() { setDutyCycle(0.0); }
+  void applySafeResponse(SafeResponse response); // explicit coast/brake/hold semantics
 }
 ```
 
 **Subsystem responsibilities:**
 
-- States such as `IDLE`, `RUNNING`, `REVERSING`; optional `UNJAMMING` belongs in a game/mechanism policy subclass or separate controller.
+- States such as `IDLE`, `RUNNING`, `REVERSING`; optional `UNJAMMING` belongs in a separate game/mechanism recovery policy.
 - Configures forward/reverse RPM or duty cycle and at-speed tolerance.
-- Exposes `runCommand`, `reverseCommand`, `stopCommand`, and `atSpeed(rpm, tolerance)` without naming a game piece.
+- Exposes intent-producing `runCommand`, `reverseCommand`, `stopCommand`, and snapshot-derived `atSpeed(rpm, tolerance)` without naming a game piece or bypassing arbitration.
 - Implements jam detection from a snapshot of current/velocity with one replay-aware timer. Return a `JAMMED` status; the game decides whether/how to reverse and how many attempts are allowed.
 - Supports one or multiple motors with independent health. If followers share a shaft, velocity checks may use the leader but disconnect alerts must cover every motor.
 
 **Do not embed:** `ASSIST_SHOOTING`, `PREVENT_JAM`, fuel-specific unjam attempts, or WoodBot robot-type switches. Inject a `RollerControlConfig` instead.
 
-**Tests:** state→correct setpoint, stop on end/disable, jam enters after exact debounce duration, jam recovery, retry cap in game policy, no-op safety, real/sim units.
+**Tests:** state→correct setpoint, configured safe response on end/disable, jam enters after exact debounce duration, jam recovery, retry cap in game policy, no-op safety, real/sim units.
 
 ## 3. Velocity flywheel template
 
@@ -105,7 +108,7 @@ public interface RollerIO extends StateMachineSubsystemIO<RollerIOInputsAutoLogg
 - `setSpinupVelocityControl(rpm)` — aggressive acceleration;
 - `setHoldVelocityControl(rpm)` — bounded/smooth holding;
 - `setCoastVelocityControl(rpm)` — low-power or PID hold;
-- `setDutyCycle(duty)` — direct test/stop.
+- `setDutyCycle(duty)` — restricted direct test control; shutdown uses an explicit configured safe response.
 
 Retain the state shape when appropriate:
 
@@ -140,11 +143,13 @@ public interface PivotIO extends StateMachineSubsystemIO<PivotIOInputsAutoLogged
   public static class PivotIOInputs {
     public boolean present = false; // physical presence, distinct from connectivity
     public boolean connected = false;
-    public double positionDegrees = 0.0;
-    public double velocityDegreesPerSec = 0.0;
+    public String validity = "UNKNOWN";
+    public double sampleTimestampSeconds = Double.NaN;
+    public double positionDegrees = Double.NaN;
+    public double velocityDegreesPerSec = Double.NaN;
     public double appliedVolts = 0.0;
-    public double statorCurrentAmps = 0.0;
-    public double supplyCurrentAmps = 0.0;
+    public double statorCurrentAmps = Double.NaN;
+    public double supplyCurrentAmps = Double.NaN;
     public boolean brakeMode = true;
   }
 
@@ -152,7 +157,7 @@ public interface PivotIO extends StateMachineSubsystemIO<PivotIOInputsAutoLogged
   void setDutyCycle(double dutyCycle);
   void zeroAtCurrentPosition();
   void setBrakeMode(boolean brake);
-  default void stop() { setDutyCycle(0.0); }
+  void applySafeResponse(SafeResponse response); // validated for gravity and feedback loss
 
   enum PositionProfile { NORMAL, SMOOTH, AGGRESSIVE }
 }
@@ -170,14 +175,16 @@ public record PivotConfig(
     double softLimitProximityDegrees,
     double stallCurrentAmps,
     double stallVelocityDegreesPerSec,
-    double safeDegrees) {}
+    double safeDegrees,
+    SafeResponse feedbackLossResponse,
+    SafeResponse disabledResponse) {}
 ```
 
 ### Subsystem behavior
 
 - Wanted states: `IDLE`, `HOLDING_POSITION`; target supplied in degrees.
 - Internal states: `OFF`, `MOVING`, `AT_SETPOINT`, optional `FAULTED`.
-- Clamp every target to travel limits. Select smooth/aggressive profile near limits if that behavior is still useful.
+- Validate/clamp every target to travel limits and log any modification. Select smooth/aggressive profile near limits if useful; coupled-motion safety still validates the complete transition.
 - `atSetpoint()` uses position tolerance and, where needed, low velocity. Add debounce for readiness used by firing/scoring.
 - Detect high current + low velocity as `STALLED`; generic pivot reports the condition while game policy decides whether to back off.
 - Zeroing is an explicit command with timeout, cleanup, and a known hard-stop/absolute-sensor strategy. Do not zero blindly on enable.
@@ -195,19 +202,22 @@ public interface LinearActuatorIO
   @AutoLog
   public static class LinearActuatorIOInputs {
     public boolean connected = false;
-    public double positionMeters = 0.0;
-    public double velocityMetersPerSec = 0.0;
+    public String validity = "UNKNOWN";
+    public double sampleTimestampSeconds = Double.NaN;
+    public double positionMeters = Double.NaN;
+    public double velocityMetersPerSec = Double.NaN;
     public double appliedVolts = 0.0;
-    public double statorCurrentAmps = 0.0;
-    public double supplyCurrentAmps = 0.0;
+    public double statorCurrentAmps = Double.NaN;
+    public double supplyCurrentAmps = Double.NaN;
     public boolean lowerLimitSwitch = false;
     public boolean upperLimitSwitch = false;
+    public boolean limitSwitchesValid = false;
   }
 
   void setPositionMeters(double meters, MotionProfile profile);
   void setDutyCycle(double dutyCycle);
   void zeroAtCurrentPosition();
-  default void stop() { setDutyCycle(0.0); }
+  void applySafeResponse(SafeResponse response); // no universal zero-duty assumption
 }
 ```
 
@@ -229,8 +239,10 @@ public interface SensorIO extends StateMachineSubsystemIO<SensorIOInputsAutoLogg
   @AutoLog
   public static class SensorIOInputs {
     public boolean connected = false;
+    public String validity = "UNKNOWN";
+    public double sampleTimestampSeconds = Double.NaN;
     public boolean activated = false;
-    public boolean activatedAvailable = true;
+    public boolean activatedAvailable = false;
     public double distanceMeters = Double.NaN;
     public double signalStrength = Double.NaN;
   }
@@ -239,8 +251,8 @@ public interface SensorIO extends StateMachineSubsystemIO<SensorIOInputsAutoLogg
 
 - IO performs hardware threshold/hysteresis only if using a hardware feature such as CANrange; otherwise subsystem performs it.
 - Debounce once in the mechanism using a replay-aware clock.
-- Expose `rawActivated`, `debouncedActivated`, `connected`, and `dataValid` separately.
-- Configure disconnected/no-op behavior explicitly (`FULL`, `EMPTY`, `UNKNOWN`, or unsafe-to-fire). Prefer an `UNKNOWN` state over disguising missing data as a valid measurement.
+- Expose `rawActivated`, `debouncedActivated`, `connected`, timestamp/age, and `dataValid` separately. Every consumer declares its freshness limit.
+- Represent disconnected/no-op as `UNKNOWN`/not present. `FULL`, `EMPTY`, or unsafe-to-fire is an explicit downstream capability/game policy, never disguised as a valid sensor measurement.
 - Latching behavior (current hopper `AGITATING` mode) is game policy above the sensor, not part of a generic distance sensor.
 
 ## 7. Mechanism simulation and visualization checklist
@@ -302,7 +314,9 @@ Preserve the current two-record split:
 
 ```java
 public record PoseObservation(
-    double timestampSeconds,       // FPGA epoch, seconds
+    double timestampSeconds,        // source/FPGA epoch documented by adapter, seconds
+    double receivedTimestampSeconds,
+    long sequence,
     Pose3d estimatedPose,
     double ambiguity,
     int tagCount,
@@ -329,40 +343,33 @@ Apply in a documented order and log a reason for every rejection:
 4. Reasonable tag-solve Z.
 5. Camera-specific gyro rate and heading consistency (currently in Limelight base).
 6. Field bounds with configurable margin.
-7. Optional age/future-timestamp check and robot-motion rejection.
-8. Compute trust; add to accepted batch.
+7. Mandatory age/future-timestamp check and consumer-specific freshness policy.
+8. Compute calibrated source-specific trust.
+9. Innovation/disagreement and pose-jump checks against timestamped pose history.
+10. Fuse, quarantine, or reject; update post-fit integrity and log the outcome.
 
 Current camera filters use max ambiguity `0.3`, max |Z| `0.75 m`, gyro rate `720°/s`, and heading mismatch `120°`. These are starting values, not universal constants.
 
 Trust policy:
 
-- Tag cameras: distance-interpolated x/y standard deviations; current code intentionally sets theta extremely high because MegaTag2 heading is gyro-constrained.
-- Quest: independent x/y/theta values; current starting point is `0.02 m`, `0.02 m`, `5°`.
-- Consider tag count, ambiguity, camera-specific calibration, update rate, and motion in the trust strategy. A single static map for every camera is simple but not necessarily optimal.
+- Tag cameras: distance-interpolated x/y standard deviations are only a starting hypothesis; current code intentionally sets theta extremely high because MegaTag2 heading is gyro-constrained.
+- Quest: independent x/y/theta values; current starting point is `0.02 m`, `0.02 m`, `5°`, not calibrated truth.
+- Fit trust by camera/source, tag geometry/count, ambiguity, range, motion and observed innovation. Validate reported uncertainty against measured error.
 - Reject non-finite distances/poses and invalid standard deviations before fusion.
+- A disagreeing source is rejected/quarantined using innovation and integrity, not majority vote alone. Tracking loss invalidates immediately; reacquisition requires stable fresh frames and bounded pose jump.
 - Do not describe a delivered measurement as accepted by the estimator unless CTRE confirms that distinction.
 
 ### 8.5 Pose-consumer integration
 
-Pose fusion should be an always-running service, not a game command that can be interrupted by a camera LED/pipeline command. Current `Vision` uses a default `consumeVisionMeasurements` command. Prefer constructor injection:
+Pose fusion is an always-running acquisition/estimation-stage service, not a game command or an unordered subsystem `periodic()` side effect. Camera control cannot interrupt it.
 
-```java
-public final class Vision extends SubsystemBase {
-  private final VisionMeasurementSink measurementSink;
+- Adapters timestamp and enqueue immutable observations; asynchronous callbacks never mutate estimator/game state.
+- At the cycle boundary, drain in deterministic `(sourceTimestamp, sourceId, sequence)` order with a documented overflow/backlog policy.
+- Filter/fuse all due measurements before publishing the cycle's `RobotSnapshot`; targeting therefore uses post-fusion pose from that same cycle.
+- The sink consumes an immutable batch synchronously and converts FPGA→CTRE time exactly once.
+- `Vision` depends only on `VisionMeasurementSink`, never `CommandSwerveDrivetrain`.
 
-  @Override
-  public void periodic() {
-    acceptedMeasurements.clear();
-    updateAllInputs();
-    filterAndAccumulateAcceptedMeasurements();
-    measurementSink.addVisionMeasurements(
-        Collections.unmodifiableList(acceptedMeasurements)); // consumed synchronously
-    logAcceptedAndRejectedMeasurements();
-  }
-}
-```
-
-If retaining the current command pattern, document that the consumer is synchronous and must not retain the mutable list. A dedicated service call avoids default-command conflicts and makes ordering explicit. Do not have `Vision` import `CommandSwerveDrivetrain`; depend only on `VisionMeasurementSink`.
+A default-command consumer and retained mutable list are not part of the target architecture.
 
 ### 8.6 Limelight adapter contract
 
@@ -411,9 +418,11 @@ The current source only implements PhotonVision simulation. For a real adapter, 
 | Timestamp tests | Old/future frames handled; exactly one FPGA→CTRE conversion at sink |
 | Multi-source sim | Two cameras + Quest produce independent measurements without list/name aliasing |
 | Disconnect/tracking loss | Alerts and rejection behavior; safe recovery |
-| Replay | Same logged observations produce same accepted measurements |
-| Hardware | Camera transform, gyro orientation, tag IDs, latency, field bounds, LL4 IMU mode transitions |
-| Stress | High gyro rate, no tags, single ambiguous tag, far tags, pose jump, loop overruns |
+| Replay | Same logged observations/sequence/config produce same accepted measurements and integrity transitions |
+| Hardware | Camera transform, gyro orientation, tag IDs, measured end-to-end latency, field bounds, LL4 IMU mode transitions |
+| Stress | High gyro rate, no tags, single ambiguous tag, far tags, pose jump, queue burst/overflow, loop overruns |
+| Calibration | Reported trust matches observed error by range/motion/tag regime; innovations expose mount/calibration drift |
+| Recovery | Tracking loss invalidates next cycle; reacquisition is stable, bounded and cannot be undone by old queued frames |
 
 ## 9. Telemetry/dashboard blueprint
 

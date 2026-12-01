@@ -8,7 +8,7 @@
 - **Gate:** minimum verification before reuse.
 - Paths are relative to `RainMaker26/src/main/java/frc/robot/` unless noted.
 
-These sheets describe the analyzed implementation and its recommended extraction; proposed APIs are not claims that those classes already exist.
+These sheets describe the analyzed implementation and its recommended extraction; proposed APIs are not claims that those classes already exist. All components also inherit the normative [runtime/arbitration/safety](06-deterministic-runtime-arbitration-and-safety.md), [performance](07-performance-controls-and-autonomy.md), and [verification/release](08-verification-replay-and-release.md) contracts.
 
 ## 2. Runtime, composition, and framework components
 
@@ -50,10 +50,10 @@ These sheets describe the analyzed implementation and its recommended extraction
 | Field | Specification |
 | --- | --- |
 | Tier | P/S |
-| Keep | Generic `I extends LoggableInputs`, injected IO, input refresh/process, coordinated update/apply, independent bypass |
+| Keep | Generic `I extends LoggableInputs`, injected IO and input processing where that abstraction genuinely fits |
 | Current use | Only `Indexer`; other mechanisms duplicate lifecycle manually |
-| Change | Inject name/log roots; add getter and `onDisable()`/`stop()` contract; standardize all mechanisms on it |
-| Gate | Fake IO unit test proves call order and independent mode; disable stops; logging has no side effects |
+| Change | Split acquisition/decision/control/output phases; add timestamp/validity, resource ownership and configured safe responses; do not force unique mechanisms into a base class |
+| Gate | Fake IO proves phase order and independent ownership; stale release cannot write; disable applies the configured response; logging has no side effects |
 
 ### 2.5 Command instrumentation — `utils/CommandLogger.java`
 
@@ -74,6 +74,37 @@ These sheets describe the analyzed implementation and its recommended extraction
 | Inputs | Enabled/auto/teleop/DS attached, alliance, game message, match time, replay timestamp |
 | Consumers | Auto chooser, alliance transforms, game rules; no direct DS reads in game transitions |
 | Gate | Same logged environment yields same game transitions during replay; missing DS/message defaults tested |
+
+### 2.7 Deterministic runtime and snapshot — proposed
+
+| Field | Specification |
+| --- | --- |
+| Tier | P |
+| Keep | Explicit phase execution, immutable per-cycle snapshot, timestamp/validity envelopes, bounded queues, decision provenance and per-stage timing |
+| Inputs | Raw AutoLogged IO/environment/OI, ordered asynchronous observations, replay clock, validated config |
+| Outputs | RobotSnapshot, SafetyState, GrantedIntentFrame, committed requests and complete trace |
+| Annual inputs | Freshness limits, resource declarations, loop/queue budgets and physical configuration |
+| Gate | Same-cycle consistency, no direct output bypass, deterministic queue ordering, bounded blocking, target-hardware timing and exact replay decisions |
+
+### 2.8 Intent arbiter — proposed
+
+| Field | Specification |
+| --- | --- |
+| Tier | P mechanism; V resource/priority policy |
+| Keep | Atomic resource sets, priorities, renewable leases, epochs, preemption/suspension, fallback and idempotent token-checked release |
+| Inputs | All candidates for a cycle, mode policy, existing leases |
+| Outputs | One immutable grant frame and grant/deny/preempt/expire/stale-release trace |
+| Gate | Candidate permutation independence, equal-priority policy, composite atomicity, stale-release protection, disable epoch invalidation and recovery/OI/auto conflict scenarios |
+
+### 2.9 Safety, fault, and capability manager — proposed
+
+| Field | Specification |
+| --- | --- |
+| Tier | P contracts; S physical policy; V legal degraded tasks |
+| Keep | Independent post-arbitration authority, request validation, collision/power constraints, fault latching/reset and capability degradation |
+| Inputs | Snapshot, granted/proposed requests, geometry, electrical/thermal state, fault policy |
+| Outputs | Modified/rejected requests, safe responses, capabilities and limiting-reason trace |
+| Gate | Malicious/invalid intents cannot bypass safety; stale feedback response; collision/power feasibility; fault detection/latch/reset/recovery and degraded-operation matrix |
 
 ## 3. Swerve and autonomous infrastructure
 
@@ -110,8 +141,8 @@ These sheets describe the analyzed implementation and its recommended extraction
 | Inputs | Pose/reset/speeds, `RobotConfig`, PID constants, alliance flip policy, robot-relative speeds and feedforwards |
 | Outputs | Discretized `ApplyRobotSpeeds`, path logs, named path commands |
 | Keep | AutoBuilder callback mapping, wheel force feedforwards, 20 ms discretization, warmup, current/target/active path logs |
-| Change | Constructor injection of `PathFollowerConfig`; validate against Tuner; explicit flip policy; scoped global rotation override |
-| Gate | Both alliances, path following with/without heading override, disable/interrupt cleanup, missing GUI config alert |
+| Change | Constructor injection of `PathFollowerConfig`; validate against Tuner; explicit flip policy; scoped global rotation override; final output becomes a post-arbitration control reference rather than a direct drive write |
+| Gate | Both alliances, arbitration handoff, path following with/without heading override, disable/interrupt cleanup, missing GUI config alert |
 
 ### 3.4 BLine adapter — `createBLinePathBuilder()` and logging
 
@@ -279,8 +310,8 @@ These sheets describe the analyzed implementation and its recommended extraction
 | Keep | Ordered source maps, one AutoLogged input per source, disconnect alerts, per-source accepted/rejected counts, cumulative rejection stats, field bounds, type-specific trust |
 | Current filters | Disconnected, no camera tags, single-tag ambiguity >0.3, |Z| >0.75 m, field bounds; Quest bypasses tag checks |
 | Current trust | Tag distance interpolation (0.25 m near to 3.0 m far x/y; theta effectively ignored); Quest 0.02 m and 5° |
-| Change | Inject field/filter/trust config; log accepted poses/std-devs and rejection reasons; duplicate-source detection; replace default-command consumer with synchronous sink or document mutable-list ownership |
-| Gate | Filter/trust/timestamp/replay tests, multi-source sim, camera/Quest loss and recovery |
+| Change | Inject field/filter/trust config; log accepted poses/std-devs and rejection reasons; duplicate-source detection; use deterministic acquisition-stage immutable batches with sequence/overflow policy; add innovation/integrity monitoring |
+| Gate | Filter/calibrated-trust/timestamp/replay tests, multi-source sim, camera/Quest loss and stable bounded recovery |
 
 ### 5.3 Limelight — `VisionIOLimelightBase.java`, `VisionIOLimelight3G.java`, `VisionIOLimelight4.java`
 
@@ -371,8 +402,8 @@ These sheets describe the analyzed implementation and its recommended extraction
 | Tier | V |
 | Keep as patterns | Coordinator owns child wanted states; nested update/apply/log; separate target selection/readiness; individual readiness logs; default/idle/unjam states |
 | Replace | Hub/outpost/auto-cycle/forced shots, trench/pass zones, fuel agitation, pre-shot unjam, match-dependent firing, concrete constructor graph |
-| Change | Consume small service interfaces/environment; scoped commands; one writer; move hardware-independent pure transitions into unit-tested classes |
-| Gate | Existing shooter/target tests plus complete transition table, timeouts, interruption, disconnected sensors, replay |
+| Change | Consume small service interfaces/snapshot; produce resource-scoped candidates; use lease/epoch arbitration; move pure transitions into unit-tested policies |
+| Gate | Existing shooter/target tests plus complete transition/conflict table, atomic resources, preemption/stale release, bounded recovery, disconnected sensors, safety interaction and replay |
 
 ## 7. Support and verification assets
 
@@ -381,9 +412,9 @@ These sheets describe the analyzed implementation and its recommended extraction
 | `utils/LimelightHelpers.java` | S vendor utility | Treat as vendor-generated code; update deliberately and avoid local game edits |
 | `commands/*TuneCommand.java` | S test tooling | Keep out of competition OI; log tunables and require/stop the mechanism |
 | `commands/XOutWhileAligningCommand.java` | S drive assist | Keep generic heading suppliers; inject alliance/drive policy; test FACING_ANGLE↔X_OUT transitions |
-| `test/AutomatedTestRobot.java` | P test harness | Keep startup→10 s auto→disable→exit smoke shape; add assertions/log health rather than only exception scanning |
-| `src/test/java` | Mixed | 107 passing tests at baseline; port pure utility/state tests with their owning tier |
-| `.github/workflows` | P | Build, unit test, format, static analysis, simulation smoke; add replay and package-dependency checks |
+| `test/AutomatedTestRobot.java` | P test harness | Keep smoke shape; add physical outcomes, fault injection, performance/resource assertions and scenario provenance |
+| `src/test/java` | Mixed | 107 passing tests at baseline; add property/model-based arbitration, safety, estimator and bounded-recovery tests with their owning tier |
+| `.github/workflows` | P | Build, unit/property test, format/static analysis, simulation assertions, full decision-replay corpus, package dependencies and algorithmic performance regression |
 | `src/main/deploy/elastic-layout.json` | M | Split generic drive/health/auto layout from REBUILT hub/match-phase widgets |
 | `scripts/*auto*.py`, deploy path assets | V | Regenerate per game; test transforms and audit missing/orphan paths in CI |
 
@@ -401,11 +432,16 @@ Configuration (IDs, geometry, gains, limits, setpoints):
 AutoLogged inputs (names + units + connection/validity):
 Outputs (vendor-neutral methods + units):
 Wanted states / internal states:
-Readiness/failure behavior:
-Commands (requirements, finish, interruption, cleanup):
+Observation timestamps/validity and consumer freshness limits:
+Readiness accuracy/latency/prediction and failure behavior:
+Intent resources, priority, lease, preemption and stale-release behavior:
+Independent interlocks, degraded capabilities and safe responses:
+Commands (requirements, measured finish, timeout, interruption, token cleanup):
 Disable/enable behavior:
-Simulation model:
-Log keys and dashboard widgets:
-Unit/simulation/replay/hardware tests:
+Execution/allocation budget and physical performance gates:
+Simulation model and injectable faults:
+Log keys, decision trace and dashboard widgets:
+Unit/property/simulation/replay/fault/hardware tests:
+Reuse evidence or reason for a custom mechanism:
 Game dependencies (must be none for P/S):
 ```

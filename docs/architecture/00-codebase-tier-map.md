@@ -1,4 +1,27 @@
-# 00 — Codebase Tier Map
+# 00 — Architecture and Codebase Tier Map
+
+## 0. North star
+
+Build a **measurable, deterministic, fault-tolerant control system**, not a universal robot framework. The desired robot can explain every action from a timestamped snapshot, resolve competing driver/auto/recovery intents without stale transitions, remain useful through partial failures, and improve against numerical latency/accuracy/reliability gates.
+
+The architecture separates:
+
+- **State:** timestamped observations, freshness, estimation and integrity.
+- **Intent:** resource-scoped requests, priorities, leases and deterministic preemption.
+- **Control:** continuous references, characterized dynamics and constrained trajectories.
+- **Safety:** independent interlocks, collision/power limits, capability degradation and mechanism-specific safe responses.
+- **Evidence:** complete decision traces, automated replay regression and hardware performance distributions.
+
+The canonical specifications are:
+
+1. [Core framework and hardware integration](01-core-framework-spec.md).
+2. [Mechanism and vision integration](02-subsystem-and-vision-blueprints.md).
+3. [Game intent and autonomous behavior](03-game-specific-guidelines.md).
+4. [Deterministic runtime, arbitration and safety](06-deterministic-runtime-arbitration-and-safety.md).
+5. [Performance, controls, estimation and autonomy](07-performance-controls-and-autonomy.md).
+6. [Verification, replay and release engineering](08-verification-replay-and-release.md).
+
+**Reuse constraint:** reuse concrete code only when its contract is demonstrably stable. Otherwise reuse observations, ownership, safety, logging and test contracts. A unique mechanism gets a custom controller; it is not distorted to fit a generic base class. New abstraction must remove real duplication or enable a measured capability.
 
 ## 1. Architectural objective
 
@@ -55,13 +78,13 @@ Generated Tuner constants, CAN IDs, PID gains, camera transforms, wheel dimensio
 | Current asset | Reusable responsibility | Extraction decision |
 | --- | --- | --- |
 | `Main.java` | Robot entry point | Copy structurally |
-| `Robot.java` | `LoggedRobot`, metadata, WPILOG/NT4/replay receivers, scheduler lifecycle, loop timings | Keep shell; remove `AUTO_WINNER`/REBUILT teleop logic and make brownout/logging paths configuration |
-| `subsystems/StateMachineSubsystem.java` | Input refresh → state update → output apply → logging lifecycle | Keep and adopt consistently; inject log prefix and add explicit safe-stop lifecycle |
-| `subsystems/StateMachineSubsystemIO.java` | Generic IO update contract | Keep |
-| `subsystems/ControlState.java` | Coordinated versus independent mechanism control | Keep, but replace stringly/global propagation with a clear owner |
+| `Robot.java` | `LoggedRobot`, metadata, WPILOG/NT4/replay receivers, scheduler lifecycle, loop timings | Keep shell; remove game logic and evolve pre/scheduler/post into the explicit deterministic cycle pipeline |
+| `subsystems/StateMachineSubsystem.java` | Input refresh → state update → output apply → logging lifecycle | Reuse only where this lifecycle genuinely fits; split input/decision/output phases and add mechanism-specific safe responses |
+| `subsystems/StateMachineSubsystemIO.java` | Generic IO update contract | Keep where useful; add timestamp/validity metadata and do not force unique mechanisms into it |
+| `subsystems/ControlState.java` | Coordinated versus independent mechanism control | Replace global propagation with resource arbitration and restricted test ownership |
 | `utils/CommandLogger.java` | Command start/end telemetry | Keep or replace with scheduler-wide command hooks |
 | AdvantageKit annotation processor and `BuildConstants` generation in `build.gradle` | AutoLogged inputs and build provenance | Preserve pattern; update versions annually |
-| `Robot.robotPeriodic()` pre/scheduler/post phases | Deterministic service ordering and loop timing | Preserve; move game cache invalidation out of the permanent shell |
+| `Robot.robotPeriodic()` pre/scheduler/post phases | Deterministic service ordering and loop timing | Preserve as a migration seam; final contract is acquire → estimate → safety → intent → arbitrate → control → constraints → commit → publish |
 | `CommandSwerveDrivetrain` pose, module telemetry, CTRE odometry, simulation loop, SysId, PathPlanner adapter concepts | Swerve and localization foundation | Extract into a game-free drive package; do not copy the current 1,040-line class unchanged |
 
 ### 3.2 Semi-permanent structural blueprint
@@ -136,17 +159,24 @@ These are the principal barriers to true plug-and-play reuse:
 | Field tag layout and dimensions | Season `FieldConfig` | `Robot`, mechanism IO, drivetrain |
 | Mechanism travel limits and safe positions | Mechanism config | Game coordinator |
 | Game landmarks, zones, piece rules, match timeline | Season game config/state machines | Framework, drive, vision, generic mechanisms |
+| Resources, mode-specific priorities, leases and recovery budgets | Season arbitration/behavior config | IO adapters or individual commands as hidden defaults |
+| Freshness limits, interlocks, safe responses, collision and power budgets | Validated physical safety config | Game wanted states or a universal `stop()` implementation |
+| Loop/latency/accuracy/reliability gates and characterization results | Versioned performance/release config | Dashboard-only notes or undocumented tuning |
 | Controller ports and button mapping | Season OI | Drive and mechanism classes |
 | Log paths, PDH ID, brownout threshold | Robot runtime config | Game logic |
 
 ## 6. Reuse acceptance rule for every component
 
-Before calling a component permanent or semi-permanent, answer all five questions:
+Before calling a component permanent or semi-permanent, answer all nine questions:
 
 1. **Contract:** What vendor-neutral inputs and outputs does it expose?
-2. **Ownership:** Which single class writes its outputs or wanted state?
-3. **Configuration:** Which values vary by robot or season, and are they constructor-injected?
-4. **Lifecycle:** What happens on construction, disable, enable, interruption, and destruction?
-5. **Verification:** Which pure unit test, replay check, simulation assertion, and hardware validation prove the contract?
+2. **Ownership:** Which resources does it request, and how do lease/epoch/preemption rules prevent conflicting or stale writes?
+3. **Timing:** What timestamps, freshness limits, latency and execution budget does it require?
+4. **Configuration:** Which values vary by robot or season, and are they constructor-injected and hash-provenanced?
+5. **Lifecycle:** What happens on construction, disable, enable, interruption, preemption, and destruction?
+6. **Safety:** Which independent interlocks and mechanism-specific degraded/safe responses apply?
+7. **Performance:** What accuracy, response, recovery and resource metrics define success?
+8. **Verification:** Which pure/property test, replay check, simulation assertion, fault injection and hardware validation prove the contract?
+9. **Reuse evidence:** Is this a genuinely stable repeated contract, or should only its interfaces/tests/conventions be reused?
 
 If a reusable class cannot be instantiated without constructing `SuperStructure`, reading `FieldConstants.Hub`, or selecting a REBUILT shot map, it has not passed the boundary test.

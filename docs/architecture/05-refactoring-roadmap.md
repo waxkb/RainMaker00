@@ -6,6 +6,19 @@ RainMaker26 already has the right foundational ideas: AdvantageKit AutoLogged IO
 
 The safest strategy is a sequence of behavior-preserving extraction PRs, not a clean rewrite. Keep the 107-test baseline green and compare WPILOG state/output streams at each step.
 
+**Extraction is only the entry ticket.** The roadmap is not complete when code is reusable. It must then deliver the canonical [runtime/arbitration/safety](06-deterministic-runtime-arbitration-and-safety.md), [controls/autonomy performance](07-performance-controls-and-autonomy.md), and [replay/release](08-verification-replay-and-release.md) capabilities. Start timing/accuracy instrumentation before optimization and stop adding generic mechanism abstractions once existing behavior is isolated.
+
+### Priority order for competitive value
+
+1. Establish cycle timestamps, freshness, full decision/output tracing and honest on-robot performance baselines.
+2. Establish the deterministic runtime seam and automated decision replay while extracting current behavior.
+3. Replace unscoped wanted-state writes with formal arbitration and make safety independent of game states.
+4. Implement capability-specific degraded modes and validate them through fault injection.
+5. Characterize and improve drive, estimator, mechanism, targeting and auto performance against numerical gates.
+6. Build the match-log corpus into routine CI and promote changes by measured outcomes.
+
+These workstreams can overlap after their contracts are stable; they do not require a universal mechanism framework first.
+
 ## 2. Prioritized coupling findings and concrete fixes
 
 ### P0 — Required before calling the framework reusable
@@ -62,12 +75,12 @@ The safest strategy is a sequence of behavior-preserving extraction PRs, not a c
 **Refactor:**
 
 1. Inject mechanism behavior config (`useVelocityIntake`, `coastRPM`, `kickerPreloadStrategy`) rather than query robot type.
-2. Extract `Pivot` from `IntakePivot`/`Hood` and `Roller` from indexer/hopper/intake roller.
-3. Move agitation, ducking, shooting assistance, unjam attempts, and forced behavior to game controllers.
-4. Adopt `StateMachineSubsystem` across mechanisms and inject log names.
-5. Define one coordinated/independent ownership manager with safe transitions and disable stop.
+2. Extract `Pivot` from `IntakePivot`/`Hood` and `Roller` from indexer/hopper/intake roller only where measured contracts actually match; retain custom mechanisms otherwise.
+3. Move agitation, ducking, shooting assistance, unjam attempts, and forced behavior to game policies producing intents.
+4. Split acquisition, decision, control and output phases; reuse `StateMachineSubsystem` only where it fits and inject log names.
+5. Route coordinated/independent ownership through resource leases and define mechanism-specific disabled/fault responses.
 
-**Acceptance:** generic mechanism tests instantiate without `Constants` or `SuperStructure`; state/output behavior matches old code for each robot config; game-only tests own agitation/shooting transitions.
+**Acceptance:** generic mechanism tests instantiate without `Constants` or `SuperStructure`; state/output behavior matches old code for each robot config; stale releases cannot write; disabled/fault responses are validated; game-only tests own agitation/shooting transitions.
 
 ### P1 — Required for robust multi-robot, vision, auto, and replay reuse
 
@@ -81,7 +94,7 @@ The safest strategy is a sequence of behavior-preserving extraction PRs, not a c
 2. Inject field layout/dimensions and source-specific filters/trust.
 3. Validate unique `VisionIO.getName()` values instead of silently overwriting a map entry.
 4. Log accepted measurement poses/std-devs, frame age, and per-reason rejection counts.
-5. Replace the default-command measurement drain with a synchronous `VisionMeasurementSink`, or explicitly document synchronous consumption of the mutable list.
+5. Replace the default-command measurement drain with deterministic acquisition-stage delivery through an immutable `VisionMeasurementSink` batch, including source/sequence ordering and queue-overflow policy.
 6. Separate generic pose service from camera control commands.
 
 **Acceptance:** the same vision package runs against a different field layout by changing config only; multi-camera + Quest sim and replay pass; no camera command interrupts localization.
@@ -142,7 +155,9 @@ The safest strategy is a sequence of behavior-preserving extraction PRs, not a c
 
 **Acceptance:** repeated replay of the same WPILOG yields equivalent mechanism requests/state transitions at every logged cycle; no wall-clock dependence in pure game tests.
 
-### P2 — Improve maintainability, diagnostics, and performance
+### P2 — Existing hygiene follow-ups (not competitive completion)
+
+These remain useful, but none substitutes for measured controls, independent safety, fault recovery or performance verification.
 
 #### F11. Hardware adapters are duplicated and have inconsistent health/sim semantics
 
@@ -183,8 +198,11 @@ src/main/java/frc/robot/
   RobotContainer.java              composition + lifecycle delegation only
 
   framework/
-    logging/                       metadata, environment IO, command instrumentation
-    subsystem/                     StateMachineSubsystem, ControlState
+    runtime/                       explicit cycle phases, immutable snapshots, output commit
+    arbitration/                   resources, candidates, leases/epochs, grant trace
+    safety/                        interlocks, faults, capabilities, power/collision constraints
+    logging/                       metadata, environment IO, command/decision instrumentation
+    subsystem/                     small lifecycle contracts, optional stable base classes
     time/                          replay-aware clock/timers
     util/                          generic geometry/alliance utilities
 
@@ -232,7 +250,10 @@ src/main/java/frc/robot/
     scoring/
     autos/
 
-  test/                            framework simulation harness
+  performance/                     scorecards, budgets, characterization result readers
+
+  test/                            deterministic simulation/fault-injection harness
+  replay/                          decision replay runner and corpus tooling
 ```
 
 This is a destination, not a recommendation to rename everything in one PR. First split responsibilities, then move packages with compatibility tests.
@@ -285,7 +306,9 @@ Validate at construction:
 - Roller jam timing and game retry policy.
 - Vision each rejection reason, std-dev selection, duplicate source names, timestamps.
 - Game coordinator full transition table using fake readiness and environment.
-- Auto metadata filtering and command timeout/cleanup.
+- Arbitration candidate permutation, atomic resources, priority/lease/epoch, preemption and stale-release properties.
+- Safety/fault/capability tables, stale feedback, safe responses and collision/power constraints.
+- Auto metadata filtering, measured-state completion and command timeout/cleanup.
 - Config validation and CAN uniqueness.
 
 ### Simulation tests
@@ -295,16 +318,19 @@ The current automated sim runs 2 seconds startup, 10 seconds autonomous, 2 secon
 - Finite/bounded poses and mechanism states; no unexpected alerts.
 - A drive path changes pose in the expected direction and ends.
 - Vision produces accepted measurements and no unbounded list growth.
-- State requests reach expected mechanism outputs; disable zeroes them.
+- Granted intents reach expected committed mechanism outputs; disable/faults apply the configured safe responses.
 - No loop-overrun explosion; no unhandled exception/error.
 - Drive-only sim starts without game objects.
 
-### Replay tests
+### Replay and performance tests
 
-- Log a scripted drive/vision/game scenario.
-- Replay twice and compare accepted vision measurements, wanted/internal states, mechanism requests, and auto transitions.
+- Log scripted and real-match drive/vision/game scenarios with config/calibration hashes and async sequence ordering.
+- Replay twice and compare accepted vision measurements, intent grants/epochs, faults, safety transformations, mechanism requests, and auto transitions at the first divergent cycle.
 - Treat vendor physics/logging differences intentionally; compare deterministic decision outputs separately from floating-point physics.
-- Test missing DS/message and tunables as logged inputs.
+- Test missing DS/message, tunables, queue bursts, stale observations and injected faults as logged inputs.
+- Maintain a versioned full-match regression corpus in routine CI; never automatically bless changed golden outputs.
+- Measure p50/p95/p99/p99.9/max stage and total loop duration, overrun/GC/queue rates and physical latency/accuracy distributions on the roboRIO and hardware.
+- Publish per-auto phase/total time, tracking error, mechanism readiness, target convergence/failure and recovery scorecards.
 
 ### Hardware checkouts
 
@@ -331,35 +357,46 @@ game/**     must not import com.ctre/com.revrobotics hardware or LimelightHelper
 Also run:
 
 - `./gradlew build test spotlessCheck`
-- `./gradlew simulateJava -PautomatedTest=true` with assertions
+- `./gradlew simulateJava -PautomatedTest=true` with physical/fault assertions
+- Full deterministic decision-replay corpus and randomized arbitration/fault sequences
 - PathPlanner/BLine missing/orphan path audit
-- Optional package-cycle and logging-schema checks
+- Package-cycle, forbidden-clock/DS/dashboard-read and logging-schema checks
+- Algorithmic allocation/work-budget regression checks; absolute timing gates on target hardware
 
 ## 7. Migration sequence and acceptance gates
 
 | Stage | Scope | Gate to proceed |
 | --- | --- | --- |
-| 0. Baseline | Freeze current behavior, retain 107 tests, capture representative logs | Build/test/sim green; reference WPILOG available |
-| 1. Dead-code/config inventory | Remove or mark unused config, document actual call sites, add config validation | No behavior diff; all robot variants construct |
-| 2. Composition split | Extract factories, game commands, OI, auto providers | `RobotContainer` composition-only; existing bindings/auto compare equal |
-| 3. Neutral drive | Neutral CTRE base, injected drive/path config, optional BLine adapter | All drivetrains drive/fuse/follow paths; no WoodBot/global dependency |
-| 4. Environment/replay | AutoLogged DS/time inputs, pure game rules | Replay decision diff passes; game removed from `Robot` |
-| 5. Generic mechanisms | Roller/pivot/flywheel/sensor extraction and shared base | No game imports; state/output logs match; independent/disable safe |
-| 6. Vision config/service | Injected field/source config, lifecycle fix, sink integration | Multi-source sim/replay/hardware vision gates pass |
-| 7. Auto/game finalization | Metadata chooser, finite game commands, full cleanup | Both alliances/all autos, timeout/interrupt/disable tests pass |
-| 8. Optimization | Logging schema, REV health, sim battery, CI architecture rules | No loop regression; full CI and robot sign-off |
+| 0. Baseline and measurement | Freeze behavior/tests; capture match logs; instrument cycle stages, freshness, latency, accuracy and current behavior | Reference WPILOG/corpus and numerical baseline available; no unexplained timing blind spots |
+| 1. Config/dead-code inventory | Validate configuration, hashes and actual call sites; remove unused alternates | No behavior diff; all robot variants construct with explicit identity/calibration |
+| 2. Composition split | Extract factories, game commands, OI and auto providers | Composition-only root; existing bindings/auto compare equal; no new generic mechanism hierarchy |
+| 3. Deterministic runtime seam | Explicit acquire/estimate/intent/control/commit phases; neutral drive; logged environment/time/queue order | Same-cycle consistency; all drivetrains operate; decision replay matches baseline |
+| 4. Formal arbitration | Resource candidates, priorities, leases/epochs, atomic grants and token cleanup | Permutation/preemption/stale-release/disable tests pass; OI/auto/recovery conflict scenarios replay exactly |
+| 5. Independent safety and faults | Mechanism safe responses, interlocks, collision/power policy, capabilities and degraded modes | Full fault matrix, stale feedback, collision/power and reset/recovery tests pass |
+| 6. Physical control extraction | Extract only stable mechanism contracts; continuous references, readiness, real/sim health parity | No game imports; output traces match or approved improvements are measured; custom mechanisms remain custom |
+| 7. Estimation and vision integrity | Injected config, calibrated trust, innovation/quarantine/reset transactions and lifecycle fix | Multi-source sim/replay/hardware, loss/reacquisition and covariance/error gates pass |
+| 8. Bounded autonomous behavior | Metadata chooser, measured-state phase triggers, deadlines and bounded recovery | Both alliances/all autos; timeout/fault/interrupt/disable; auto time/success gates pass |
+| 9. Performance optimization | Drive traction/power, coupled motion, latency compensation, targeting/readiness and measured replanning only where justified | Candidate beats baseline on accuracy/time/reliability without timing or safety regression |
+| 10. Competition release system | Full corpus CI, endurance/resource tests, hardware scorecards and immutable release provenance | All numerical gates and physical robot sign-off pass for the exact deployed hashes |
 
-## 8. Definition of true plug-and-play
+## 8. Definition of done: foundation and competitive system
 
-A future season is plug-and-play when all of the following are true:
+The **foundation** is reusable when:
 
-1. Starting a drive-only robot requires editing only robot identity/generated drive config and vision calibration—no dummy shooter/game maps.
-2. Adding a standard mechanism requires a config plus real/sim IO implementation, not changes to swerve, `Robot`, or game-independent framework code.
-3. Replacing field layout, game rules, OI, shot logic, and autos occurs inside `game` and season config only.
-4. No permanent/semi-permanent class imports a game class or global mutable game constant.
-5. Real, sim, no-op, and replay configurations share mechanism logic and unit contracts.
-6. Disabling or interrupting any action leaves mechanisms and global path controls safe.
-7. Logs contain enough environment/input/state/output data to reproduce and diagnose behavior.
-8. Build, unit, simulation, replay, package-boundary, and physical robot gates all pass.
+1. Drive-only startup needs only robot identity/generated drive config and vision calibration—no dummy game maps.
+2. Adding a standard mechanism does not require changes to swerve, `Robot`, or unrelated framework code; unique mechanisms need no artificial template.
+3. Replacing field layout, rules, OI, targeting and autos occurs inside `game` and season config only.
+4. No lower class imports game/global mutable state; real, sim, no-op and replay share explicit unit/validity contracts.
+5. Dependency, build, simulation and basic hardware gates pass.
 
-Until those gates hold, describe assets as “reusable patterns” rather than “zero-change code.”
+The **competitive system** is complete only when additionally:
+
+1. Every cycle has an immutable timestamped snapshot and every output has arbitration/control/safety provenance.
+2. OI, auto, assistance and recovery coexist through tested leases/epochs without stale releases or ambiguous conflicts.
+3. Disabling/interruption/faults select validated mechanism-specific responses, and partial failures retain explicitly legal capabilities.
+4. Match/test logs automatically regression-test decisions, with configuration/calibration provenance and first-divergence diagnostics.
+5. Runtime latency/jitter/resource use, drive/pose/mechanism/target accuracy, auto time/success and recovery meet numerical gates on hardware.
+6. Power, traction, collision and feedback-validity constraints hold independently of game requests.
+7. Performance work is promoted against a simpler measured baseline; abstraction growth alone earns no release credit.
+
+Until the first group holds, describe assets as “reusable patterns.” Until both groups hold, do not describe the result as an elite robot architecture.

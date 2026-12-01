@@ -1,84 +1,54 @@
-# 03 — Game-Specific Architecture Guidelines (Volatile Logic)
+# 03 — Game Intent, OI, Commands, and Autonomous Behavior
 
-## 1. Boundary: the game is a replaceable client
+## 1. The game is a replaceable client, not an output controller
 
-The permanent and semi-permanent layers provide motion, sensing, localization, path following, logging, and lifecycle. The volatile layer answers only:
+The permanent and semi-permanent layers provide snapshots, motion, sensing, localization, path following, arbitration, safety, and lifecycle. The volatile layer answers:
 
 - What is the robot trying to do?
-- Which game piece/target/zone is relevant?
-- Are game rules and mechanism readiness conditions satisfied?
-- What should happen next, and when should the action stop?
-- Which physical input requests that behavior?
+- Which target, piece, zone, or task is relevant?
+- Which capabilities and readiness conditions are required?
+- How long should the intent own resources, and what may preempt it?
+- What measured condition means success, failure, or recovery?
 
-It must not answer how a TalonFX is configured, how a CANrange is read, how CTRE fuses vision, or how PathPlanner applies wheel feedforward.
-
-### Target package boundary
+It does not configure motor controllers, read camera NetworkTables directly, fuse vision, or commit mechanism outputs.
 
 ```text
 frc.robot
-  framework/                    permanent
-  drive/                        permanent core + annual drive config
-  vision/                       semi-permanent localization
-  mechanisms/                   semi-permanent generic hardware wrappers
-  config/                       physical robot composition/calibration
+  framework/                    runtime, snapshots, arbitration, safety, time, logging
+  drive/                        drive state, controllers, path adapters, annual config
+  vision/                       source adapters and estimator integration
+  mechanisms/                   physical controls and mechanism-specific safety
+  config/                       validated robot composition/calibration
   game/
-    GameCoordinator.java        volatile wanted/internal states
-    GameCommands.java           volatile reusable sequences
-    GameOI.java                 volatile controller bindings
-    GameField.java              volatile landmarks/zones
-    GameRules.java              volatile match/game-piece rules
-    GameConfig.java             volatile setpoints/maps/timing
-    autos/                      volatile auto compositions
+    GameModel.java              pure game state derived from snapshots
+    GameField.java              landmarks, zones, geometry
+    GameRules.java              match/game-piece rules
+    GameConfig.java             setpoints, priorities, maps, timing, performance gates
+    intents/                    season intent/resource payloads
+    behaviors/                  scoring, intake, climb, recovery policies
+    GameCommands.java           command-to-lease lifecycle adapters
+    GameOI.java                 physical controls → intent-producing commands
+    autos/                      bounded behavior graphs and route assets
 ```
 
-`RobotContainer` is allowed to import both `config` and `game` because it is the composition root. No arrow points from framework/drive/vision/mechanisms back into `game`.
+`RobotContainer` may import `config` and `game` solely to construct and connect them. No lower package imports `game`.
 
-## 2. Stable services exposed to the game
+## 2. Small services and immutable inputs
 
-Prefer a small set of explicit dependencies over passing the entire `RobotContainer` or a service locator.
+Prefer explicit dependencies over a service locator or `RobotContainer` reference:
 
 ```java
-// Conceptual API; names may match the new season's mechanisms.
 public record GameServices(
-    DriveSignals driveSignals,
-    DriveCommands driveCommands,
+    DriveSignals drive,
+    DriveIntentSink driveIntents,
     IntakeMechanism intake,
     ScoringMechanism scoring,
     GamePieceSensors sensors,
-    RobotEnvironmentInputs environment) {}
-
-public interface ShotSource {
-  ShotSolution calculateShot();
-}
-
-public record ShotSolution(
-    Rotation2d robotHeading,
-    double flywheelRPM,
-    double hoodDegrees,
-    double timeOfFlightSeconds,
-    boolean valid) {}
+    IntentSubmitter intents,
+    CapabilityReader capabilities) {}
 ```
 
-The existing `ShotCalculator` is a good dependency-inversion example: pose, target, and velocity enter through suppliers; maps/offsets/range enter through `RobotShootingInfo`. Remove its Hub-specific log before treating it as generic.
-
-### Game coordinator contract
-
-A coordinator such as the current `SuperStructure` should:
-
-- Extend `SubsystemBase` or be updated by exactly one scheduler service.
-- Expose wanted-state requests and read-only internal state/readiness.
-- Own all writes to child mechanism **wanted states**.
-- Consume generic mechanism state, drive signals, sensor inputs, and an immutable logged match environment.
-- Contain no motor objects, CAN IDs, NT camera objects, `SwerveRequest`, controller objects, or filesystem paths.
-- Split large independent policies into nested classes like current `IntakeStateMachine`, `ShooterStateMachine`, and `TargetSelectionStateMachine`.
-- Run `update` before `apply`, cache each calculated shot once per loop, and log every readiness gate.
-- Define `IDLE`/disable/default behavior and reset timers/latches on entry/exit.
-
-A coordinator should not grow into a second hardware layer. If it calls `setDutyCycle`, `setPosition`, `setControl`, or a concrete motor directly, move that behavior into the mechanism.
-
-### Environment input boundary
-
-Replace direct game reads of `DriverStation` with one logged snapshot:
+These are conceptual roles, not mandatory class names. Game logic consumes the current `RobotSnapshot`, `SafetyState`, and `RobotEnvironmentInputs`; it does not poll hardware or read a different time/pose halfway through evaluation.
 
 ```java
 @AutoLog
@@ -94,262 +64,232 @@ public class RobotEnvironmentInputs {
 }
 ```
 
-A framework IO adapter fills this once per loop. Game rules consume the snapshot. This makes REBUILT-style auto-winner and match-phase rules testable and replayable without embedding them in `Robot` or static `Constants.AUTO_WINNER`.
+Unknown alliance/game data is an explicit state with tested behavior. `Robot` and static `Constants` do not own game-message interpretation.
 
-## 3. Two valid state-request command patterns
+## 3. Intent ownership replaces wanted-state writes
 
-RainMaker26 intentionally uses fire-and-forget state transitions. Keep the pattern, but choose explicitly between persistent and scoped requests.
+### 3.1 Coordinator responsibilities
 
-### Persistent wanted-state transition
+A game coordinator may organize pure policies, but it is not a giant state enum with privileged output access. It:
 
-Use for PathPlanner event markers and mode changes where later game logic owns the next transition:
+- Derives game state and target/task solutions from the immutable snapshot.
+- Converts behaviors into resource-scoped intent candidates.
+- Declares priority, lease, preemption and recovery policy in one visible place.
+- Reads mechanism state/capabilities through vendor-neutral interfaces.
+- Logs every candidate, readiness gate, target solution and behavior transition.
+- Contains no motor objects, CAN IDs, direct camera objects, `SwerveRequest`, controllers, or filesystem paths.
 
-```java
-public Command requestState(GameState state) {
-  return Commands.runOnce(() -> setWantedState(state), this);
-}
+The runtime arbiter, not the coordinator, owns lease/epoch mechanics. The safety plane independently constrains the granted result.
+
+Split independent policies into small pure components such as `IntakeBehavior`, `ScoringBehavior`, `TargetSelection`, and `RecoveryBehavior`. They should be testable without constructing a coordinator or hardware.
+
+### 3.2 Candidate, not side effect
+
+A behavior evaluation conceptually returns:
+
+```text
+resources requested
+payload (goal/trajectory/target, not motor output)
+priority for this robot mode
+renewal/expiry policy
+preemption and release behavior
+reason and diagnostic metadata
 ```
 
-This ends immediately; the coordinator's periodic state machine continues. It requires a single state writer and an explicit safe default at the end of auto/disable.
+All candidates are evaluated before grants. `GameCoordinator.setWantedState(...)` as an unscoped persistent side effect is not the target design. A thin compatibility implementation may exist during migration, but it cannot provide the required ownership guarantees.
 
-### Scoped request with automatic release
+### 3.3 Scoped commands
 
-Use for held buttons and command sequences:
+Commands adapt WPILib lifecycle to lease lifecycle:
+
+- On initialize/execute, submit or renew a request and retain the granted `OwnerToken`.
+- On normal end/interruption, release only that token.
+- Release is idempotent; a stale token cannot install `DEFAULT` or clear a newer owner.
+- If preempted, the command follows its declared policy: end, wait/suspend and renew, or request reacquisition. It never continues writing outputs.
+- A persistent auto mode has an explicit mode-manager owner and renewal/expiry policy. It is not a fire-and-forget global write.
+
+Conceptual shape:
 
 ```java
-public Command holdState(GameState active, GameState released) {
-  return Commands.startEnd(
-      () -> setWantedState(active),
-      () -> setWantedState(released),
+public Command holdIntent(IntentRequest request) {
+  return Commands.runEnd(
+      () -> currentToken = intents.submitOrRenew(request, currentToken),
+      () -> intents.releaseIfOwned(currentToken),
       this);
 }
 ```
 
-This runs until interrupted and guarantees release on normal end/interruption. It is preferable to separate `whileTrue` and `onFalse` bindings when the active/released states form one action.
+The real adapter must store tokens per command instance and handle initialization, denied grants, epoch 0 acquisition, token changes, preemption and exact renewal timing; this snippet is not a complete arbiter implementation.
 
-### Direct mechanism commands
+### 3.4 Default and manual behavior
 
-Use only in independent/test mode or for mechanisms not owned by a coordinator:
+- Fallback applies when no request owns a resource; it is not an old command's cleanup write.
+- Driver release normally ends renewal. The resulting fallback or still-active higher-priority owner wins according to policy.
+- Manual protective override has explicit resource scope and priority. It can cancel automatic recovery but cannot suppress independent safety.
+- Simultaneous operator requests follow a documented priority/tie rule. Test the combination rather than relying on binding order.
 
-```java
-roller.runDutyCycleCommand(() -> 0.4) // requires roller; runEnd stops on exit
-pivot-zero command                    // owns pivot; has timeout and stop cleanup
-```
+## 4. Pure game model and targeting
 
-Never run direct mechanism output commands while the same mechanism's coordinated `applyState()` is active.
+### Game model
 
-## 4. Command composition contract
+A pure `GameModel` derives:
 
-Use WPILib composition semantics exactly:
+- Match phase and rule-dependent legal actions.
+- Piece acquisition/presence estimates with confidence and validity.
+- Field zone, target candidates and prohibited regions.
+- Task completion and launch/score events from mechanism/sensor observations.
+- Available/degraded game capabilities and why actions are unavailable.
+
+Do not infer a physical event directly from motor hardware in an auto command. Use a tested mechanism/game event detector with timestamp and validity.
+
+### Targeting
+
+Where shooting applies, retain the useful dependency inversion of `ShotCalculator`: pose, velocity and target enter through data/suppliers; maps and offsets enter through configuration. The target architecture additionally requires:
+
+- Continuously updated solutions from the cycle snapshot.
+- Iterative time-of-flight plus characterized sensing/actuation latency.
+- Configured iteration cap, convergence tolerance, range/domain checks and failure reason.
+- Predicted readiness at the release/intercept event, not only current boolean readiness.
+- A solution cycle ID consumed consistently by drive and mechanism controllers.
+- No automatic release on invalid pose integrity or stale feedback.
+
+See [the performance specification](07-performance-controls-and-autonomy.md#7-targeting-and-shottask-solutions).
+
+## 5. Command composition contract
+
+Commands orchestrate intent; they never create a second output path. WPILib composition semantics remain important:
 
 | Composition | Ends when | Typical use |
 | --- | --- | --- |
-| `a.andThen(b)` | Both complete in order | Path, then score |
+| `a.andThen(b)` | Both complete in order | Path phase, then scoring phase |
 | `a.alongWith(b)` | **All** commands complete | Two finite actions together |
 | `a.raceWith(b)` | **Any** command completes | Wait versus competing condition |
-| `a.deadlineFor(b)` | **`a` (the deadline)** completes; interrupts `b` | Path drives while intake runs |
+| `a.deadlineFor(b)` | **`a` (the deadline)** completes; interrupts `b` | Path drives while a scoped intake request runs |
 | `a.withTimeout(t)` | `a` ends or timeout expires | Bounded readiness wait |
-| `runOnce` | Immediately | Wanted-state transition |
-| `run`/`runEnd`/`startEnd` | Not on its own | Continuous control; needs interruption/deadline |
+| `runOnce` | Immediately | Submit a transaction to an explicit mode manager |
+| `run`/`runEnd`/`startEnd` | Not on its own | Continuous intent renewal; needs ownership and exit semantics |
 
-Every game sequence must document:
+Every composed action documents:
 
-- Subsystem requirements and single writer.
-- Normal finish condition.
-- Timeout for every external readiness wait that could stall auto.
-- Interruption and release state.
-- Global cleanup (especially `PPHolonomicDriveController.clearRotationFeedbackOverride()`).
-- Sensor/no-data behavior and whether a timeout counts as success or failure.
-- Logging name and key transitions.
+- Resources requested and whether acquisition is atomic.
+- Requirements and the fact that subsystem requirements alone do not arbitrate fine-grained intent.
+- Normal measured-state finish condition.
+- Soft/hard timeout and whether timeout means `RETRY`, `SKIP`, `SWITCH_ROUTE`, or `ABORT_TO_SAFE`.
+- Interruption, preemption, token release and fallback behavior.
+- Cleanup of static/global controls, especially PathPlanner rotation overrides.
+- Sensor-invalid/no-data behavior and recovery budget.
+- Log name, request owner ID and key transition reasons.
 
-### Proposed game command factory
+### Anti-patterns
 
-```java
-public final class GameCommands {
-  private static final double SCORING_TIMEOUT_SECONDS = 5.0;
+- `finallyDo(() -> game.setState(DEFAULT))` after another behavior may have acquired the same resource.
+- An auto event marker making an unowned permanent state change.
+- A recovery routine writing a mechanism directly while normal arbitration continues.
+- `stop()` cleanup that assumes zero duty cycle is universally safe.
+- A command reading live time, pose or sensors through ad hoc suppliers while other logic uses the snapshot.
 
-  private final GameCoordinator game;
-  private final DriveCommands drive;
-  private final ShotSource shotSource;
+## 6. Operator interface
 
-  public Command scoreWhileDriving(DoubleSupplier xMps, DoubleSupplier yMps) {
-    return game
-        .holdState(GameState.SCORING, GameState.DEFAULT)
-        .alongWith(drive.faceHeading(xMps, yMps, () -> shotSource.calculateShot().robotHeading()))
-        .withTimeout(SCORING_TIMEOUT_SECONDS)
-        .finallyDo(game::stopScoring);
-  }
+### 6.1 Responsibilities
 
-  public Command scoreUntilEmpty(double timeoutSeconds) {
-    return Commands.waitUntil(game::scoringContainerEmpty)
-        .withTimeout(timeoutSeconds)
-        .deadlineFor(game.holdState(GameState.SCORING, GameState.DEFAULT))
-        .finallyDo(game::stopScoring);
-  }
-}
-```
+`GameOI` translates physical controls into intent-producing commands and exposes sampled drive-axis requests. It does not calculate shots, infer game state, perform recovery, or change motor configuration.
 
-In the second example, the wait is the deadline; the continuous scoring request ends when empty or timeout occurs. Check whether timeout should be considered success before advancing the auto.
+- Controller state enters the cycle's logged snapshot. Command decisions use that sample.
+- Default field-centric driving submits ordinary drive intents and remains independent of game policy where possible.
+- Held actions renew leases; release stops renewal. Toggles are owned by an explicit mode manager.
+- Driver translation and rotation/aim assistance can request separate resources.
+- Test/direct-output controls are isolated in a non-competition configuration and still obey hard safety.
+- Driver feedback exposes arbitration denial/degraded reasons when an action cannot run; a nonfunctional button should not be mysterious.
 
-### Current code to relocate, not generalize blindly
-
-- `RobotContainer.shootAtHubCommand()` combines auto-cycle shooting, heading calculation, intake agitation, and a 5-second deadline. Move to `GameCommands`.
-- `hopperEmptyAndNotShooting()` and its launch timestamp tracking belong in a game auto completion policy. Its reset helper currently has no call site; a reusable condition must have explicit initialization on command start.
-- `PRE_SHOT_UNJAM_SECONDS` exists separately in `RobotContainer` (`0.05`) and `SuperStructure` (`0.03`). Keep timing with the policy that actually uses it and remove unused duplicates.
-- `XOutWhileAligningCommand` is generic drive assistance and may remain below the game; its heading supplier is the game connection.
-
-## 5. Operator interface (OI) template
-
-### OI class responsibilities
-
-`GameOI` should only translate controls into commands and expose drive-axis suppliers. It should not implement scoring transitions, read sensors, calculate shots, or change motor config.
-
-```java
-public final class GameOI {
-  private final CommandXboxController driver;
-  private final CommandXboxController operator;
-  private final CommandXboxController testController;
-
-  public GameOI(
-      int driverPort,
-      int operatorPort,
-      int testPort,
-      DriveCommands drive,
-      GameCommands commands,
-      GameCoordinator game,
-      BooleanSupplier independentMode) {
-    driver = new CommandXboxController(driverPort);
-    operator = new CommandXboxController(operatorPort);
-    testController = new CommandXboxController(testPort);
-
-    // Default drive is framework-owned and has no game dependency.
-    // The composition root sets the actual default command using axis suppliers.
-
-    driver.leftTrigger().whileTrue(commands.intakeWhileHeld());
-    driver.rightTrigger().whileTrue(commands.scoreWhileDriving(driverAxesX(), driverAxesY()));
-    operator.start().onTrue(commands.toggleIntakeStow());
-    driver.back().onTrue(drive.zeroHeading());
-
-    // Every independent binding is explicitly gated to test mode.
-    testController.a().and(independentMode).whileTrue(commands.testRoller());
-  }
-
-  public DoubleSupplier driverAxesX() { return () -> -driver.getLeftY(); }
-  public DoubleSupplier driverAxesY() { return () -> -driver.getLeftX(); }
-}
-```
-
-The example is structural, not a recommended button map. Scale axes to m/s in the drive layer or a dedicated drive OI adapter; keep units explicit.
-
-### New-game OI checklist
-
-#### A. Define behavior before buttons
+### 6.2 Define behavior before buttons
 
 - [ ] List driver intent (`intake`, `score`, `eject`, `climb`, `defense`) and operator intent separately.
-- [ ] Mark each intent as momentary, toggle, held, or automatic.
-- [ ] Define release/default behavior and manual override behavior.
-- [ ] Define game-state names and command factories before binding them.
-- [ ] Decide which actions require drive aiming and which permit translation.
+- [ ] Mark each as momentary, toggle, held, automatic, or manual protective override.
+- [ ] Define resource set, priority, preemption, release/fallback and manual override behavior.
+- [ ] Define simultaneous-button behavior and recovery cancellation.
+- [ ] Define which actions require aim, pose integrity, piece confidence, or mechanism readiness.
+- [ ] Decide what remains available in each degraded mode.
 
-#### B. Wire controls safely
+### 6.3 Wiring and lifecycle
 
-- [ ] Put controller ports in OI config; current 2026 ports are driver 0, operator 1, test 5.
-- [ ] Keep default field-centric driving independent of game state where possible.
-- [ ] Gate test/direct-output bindings with independent mode and use a separate test controller where practical.
-- [ ] Avoid ungated duplicate bindings. Current 2026 bindings reuse buttons across coordinated/independent modes using triggers; preserve that gating if reused.
-- [ ] Use `whileTrue` for continuous actions, `onTrue` for transitions/toggles, and scoped state requests for cleanup.
-- [ ] Confirm trigger combination order (`.and(mode)`), axis signs, deadbands, response curves, and alliance perspective.
-- [ ] Ensure heading lock/snap/aim commands reset stale PID state on entry/exit.
-- [ ] Provide accessible stop/eject/unjam controls without allowing two writers to fight.
+- [ ] Controller ports and response configuration live in OI/drive config.
+- [ ] Axis signs, deadbands, response curves, alliance perspective and units are tested.
+- [ ] Test bindings are excluded or visibly gated in competition.
+- [ ] Assist acquisition/release initializes from measured state and clears stale PID/global overrides.
+- [ ] Disable invalidates leases; auto/teleop entry requires fresh requests.
+- [ ] Accessible stop/eject/recovery controls use the arbitration policy rather than fighting it.
+- [ ] Dashboard shows active owner, requested action, readiness limiter and critical capability/fault reasons.
 
-#### C. Lifecycle and feedback
+### 6.4 OI verification
 
-- [ ] `onEnable` sets a known default state; `onDisable` requests idle and stops all mechanisms.
-- [ ] Test mode cancels coordinated commands before direct control; leaving test mode cancels direct commands.
-- [ ] Auto rotation override and other static/global controls clear in `finallyDo` and disable.
-- [ ] Show current wanted/internal state, readiness, active control mode, and critical alerts on the dashboard.
-- [ ] Keep high-bandwidth/debug values in WPILOG; publish only driver-useful values to NT.
+Test every press, hold, release, toggle and simultaneous-button combination in simulation and on hardware. For each, test interruption, disable, stale sensor, missing alliance, recovery preemption and auto↔teleop transition. Verify the actual winner and committed output, not only the command's running flag.
 
-#### D. Verification
+## 7. Autonomous behavior graphs
 
-- [ ] Test every press, hold, release, toggle, simultaneous-button combination, and mode transition in sim.
-- [ ] Verify command interruption and disable with each action active.
-- [ ] Verify behavior with disconnected/no-op sensors and no alliance/game message.
-- [ ] Run a real-robot controls audit with mechanisms disabled before power-on testing.
-- [ ] Confirm operator documentation matches actual bindings.
-
-## 6. Autonomous architecture and checklist
-
-### Layering
+### 7.1 Layering
 
 ```text
-Path library adapter (permanent/semi-permanent)
-  → follows path and drives robot; knows no scoring
+Path library adapter
+  → trajectory/path intent and path-following control; knows no scoring
 
-GameCommands (volatile)
-  → finite intake/scoring actions; knows no JSON/path parsing
+Game behaviors
+  → finite measured-state actions and resource intents
 
-Season auto routines (volatile)
-  → compose paths + game commands
+Season auto behavior graph
+  → phases, success/failure conditions, deadlines, recovery and route choices
 
-Auto registry/chooser (semi-permanent)
-  → NamedAutoWithPose(name, command, startingPose, metadata)
-  → selection, disabled-time pose preview, start-pose seeding
+Auto registry/chooser
+  → stable metadata, selection, preview and validated start-pose seeding
 ```
 
-RainMaker26 registers PathPlanner named commands in `RobotContainer`, combines PathPlanner and BLine routines in `AutoChooser`, previews the selected starting pose while disabled until auto has run, and logs path poses. Preserve those concepts after moving game registration and routines out of the composition root.
+A phase is not complete merely because a timer elapsed. Use measured state and explicit deadlines as described in [the autonomy specification](07-performance-controls-and-autonomy.md#8-autonomous-behavior-architecture).
 
-### New auto setup checklist
+### 7.2 Phase requirements
 
-- [ ] Select and validate the correct physical drivetrain `RobotConfig`; module order/location, wheel radius, mass, MOI, COF, gearing, and current limit match reality.
-- [ ] Decide one alliance strategy: runtime flip **or** pre-generated variants. Document the blue-origin coordinate convention.
-- [ ] Configure AutoBuilder before building autos; register all named commands before `AutoBuilder.buildAuto(...)`.
-- [ ] Warm up supported path-following code during startup; prove any custom path cache is actually used.
-- [ ] Give every routine a stable name, starting pose, command, and optional metadata (`alliance`, `zone`, `robotType`) instead of filtering by name prefixes.
-- [ ] Ensure each named command terminates or is explicitly scoped by the path/auto. A bare `run()` command can stall a sequential auto.
-- [ ] Give readiness waits and scoring actions bounded timeouts and explicit fallback/continuation behavior.
-- [ ] Initialize stateful completion conditions in `initialize()` (launch counts, timers, previous sensor state).
-- [ ] Reset only the intended pose source; coordinate drivetrain/Quest seeding and do not continually reset pose after auto has run.
-- [ ] On auto end/interruption, clear rotation overrides, stop/release scoring, restore default wanted states, and leave no stale path command.
-- [ ] Log selected auto, starting pose, path current/target poses, named command state, and game state.
-- [ ] Test both alliances, every zone, missing paths, no selection, invalid start pose, and early disable.
-- [ ] Run full simulation and low-speed real-field validation before increasing speed.
+Every phase declares:
 
-### Auto registry improvement
+- Entry assumptions, required capabilities/resources and initial controller state.
+- Continuous intent and measured-state success condition.
+- Expected duration, soft deadline, hard deadline and shared auto time-budget consumption.
+- Recovery attempt/time limits and route alternatives.
+- Terminal handoff, interruption cleanup and safe abort behavior.
+- Scenario tests and historical performance distribution.
 
-Replace string prefix checks such as `[Drivebase]` with metadata:
+Event markers submit intents through the same arbiter as OI and recovery. They do not have hidden write authority.
 
-```java
-public record AutoRoutine(
-    String name,
-    Command command,
-    Pose2d startingPose,
-    Set<RobotType> supportedRobots,
-    Set<Alliance> supportedAlliances,
-    String zone) {}
-```
+### 7.3 Auto setup and release checklist
 
-Keep `AutoZone` and its trench/bump/hub boundaries in the season package. The reusable chooser should filter on metadata and not import `FieldConstants.Hub` or `DrivebaseAutos`.
+- [ ] Validate physical drivetrain/path geometry, mass, MOI, friction/current and module ordering against one configuration source.
+- [ ] Choose runtime alliance transformation or pre-generated variants, never both accidentally.
+- [ ] Register named behaviors before constructing path autos; every one has ownership and bounded lifetime.
+- [ ] Validate missing/orphan paths and warm up supported path-following code; measure first-path delay.
+- [ ] Give routines stable metadata (`name`, `command/graph`, `startingPose`, supported robots/alliances/zones), not name-prefix behavior.
+- [ ] Seed/reset pose through one coordinated estimator transaction; do not continually reset after auto starts.
+- [ ] Use measured acquisition/launch/readiness/pose conditions with explicit timeout outcomes.
+- [ ] Bound every recovery and the complete routine; retain a known feasible fallback.
+- [ ] On end/interruption, release owned tokens, clear rotation overrides and stop/retain mechanisms according to safety policy.
+- [ ] Log selected auto/config hash, phase transitions, time budget, path errors and recovery outcomes.
+- [ ] Pass both alliances, all zones, invalid selection/start, early disable and the fault-injection matrix.
+- [ ] Meet full-speed hardware success/time gates before competition selection.
 
-## 7. New-season implementation sequence
+## 8. RainMaker26 migration guidance
 
-1. **Freeze contracts:** create the new WPILib project, port the permanent shell, and establish package dependency checks.
-2. **Drive-only bring-up:** generated swerve config, PathPlanner config, field layout, drive/vision simulation, logging, replay, and hardware validation. No game classes needed.
-3. **Mechanism inventory:** for each physical mechanism choose roller, flywheel, pivot, linear actuator, sensor, or a justified custom template.
-4. **Robot configs:** enter IDs/geometry/gains/limits/camera transforms once; construct real/sim/no-op IO and validate config at startup.
-5. **Mechanism tests:** unit state tests, sim bounds/readiness, independent test commands, then hardware characterization.
-6. **Game model:** implement field landmarks/zones, game-piece/match rules, and pure target calculations with unit tests.
-7. **Coordinator:** implement wanted/internal states and readiness gates against generic mechanism APIs. Keep state transitions pure where possible.
-8. **Commands and OI:** add scoped command factories and bindings only after the coordinator works in sim.
-9. **Autos:** compose finite game commands with validated paths; test cleanup and alliance behavior.
-10. **Replay/competition hardening:** compare logged versus replay outputs, inspect loop overruns, verify disconnect alerts and disable behavior, then lock competition config.
+Move current game behavior without preserving its hidden writers:
 
-## 8. Volatile-layer definition of done
+- `SuperStructure`, `IntakeStateMachine`, `ShooterStateMachine`, and `TargetSelectionStateMachine` become pure policies producing candidates and game state.
+- `shootAtHubCommand()` becomes a bounded behavior with explicit drive/feeder/shooter resources and measured completion/failure outcomes.
+- Hopper-empty/launch tracking becomes an initialized game event/completion service with replay tests, not composition-root state.
+- Hub/outpost/passing/trench logic stays in `game`; generic field/vision/alliance utilities receive geometry and alliance as inputs.
+- `PRE_SHOT_UNJAM_SECONDS` and similar timings live with the policy using them; duplicate unused constants are removed.
+- Existing scoped commands are migrated to ownership-checked leases before adding new recovery or assist behavior.
 
-- [ ] Replacing the game package does not require edits below `RobotContainer`/composition config.
-- [ ] Game state machines can be unit-tested with fake mechanism interfaces and logged environment inputs.
-- [ ] No game class imports CTRE/REV hardware, `SwerveRequest`, LimelightHelpers, or controller configuration classes.
-- [ ] No generic mechanism imports game states or `FieldConstants`.
-- [ ] Every OI action has release semantics; every auto action has finish/timeout/interrupt semantics.
-- [ ] All game decisions and readiness gates are logged and replayable.
-- [ ] Drive-only simulation and hardware configurations compile/run without dummy game objects.
+## 9. Volatile-layer definition of done
+
+- [ ] Replacing `game` requires no edits below composition/config.
+- [ ] Pure game policies run against fake snapshots with no hardware/DS/clock access.
+- [ ] All OI, auto, background and recovery actions use the same arbitration and safety planes.
+- [ ] No stale release can overwrite a newer request; all conflict/tie/preemption cases are tested.
+- [ ] Every auto phase has measured completion, bounded timeout/recovery and explicit cleanup.
+- [ ] All decisions, candidates, readiness gates and target solutions are replayable.
+- [ ] Degraded-mode legality is explicit and useful driver feedback exists.
+- [ ] Drive-only simulation and hardware configurations construct without dummy game objects.

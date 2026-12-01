@@ -2,7 +2,9 @@
 
 ## 1. Scope and technology baseline
 
-The permanent shell owns robot lifecycle, logging/replay, command scheduling, hardware abstraction conventions, swerve/pose estimation integration, and path-following adapters. It must not know the game, field landmarks, scoring pieces, or button assignments.
+The permanent shell owns robot lifecycle, logging/replay, deterministic cycle execution, hardware abstraction conventions, intent/safety infrastructure, swerve/pose estimation integration, and path-following adapters. It must not know the game, field landmarks, scoring pieces, or button assignments.
+
+The detailed contracts in [06 — Deterministic Runtime, Arbitration, and Safety](06-deterministic-runtime-arbitration-and-safety.md), [07 — Performance, Controls, Estimation, and Autonomy](07-performance-controls-and-autonomy.md), and [08 — Verification, Replay Regression, and Release Engineering](08-verification-replay-and-release.md) are normative parts of this foundation. Hardware abstraction without those contracts is only a reusable skeleton, not the complete robot architecture.
 
 Observed RainMaker26 versions are a **historical baseline**, not versions to freeze for future seasons:
 
@@ -65,14 +67,14 @@ Mechanism (units, states, readiness, safety, commands)
 
 Rules:
 
-1. IO inputs are the only mechanism sensor state used by decision logic.
+1. IO inputs enter one timestamped snapshot and are the only mechanism sensor state used by decision logic; suppliers do not re-read hardware mid-cycle.
 2. IO methods express mechanism units (`degrees`, `meters`, `RPM`, duty cycle), not vendor requests.
 3. Subsystem code never imports CTRE/REV device classes.
 4. Conversion from rotor to mechanism units occurs in IO, preferably using controller sensor ratios/conversion factors.
-5. `updateInputs()` refreshes signals before reading them and fills connection/health state.
+5. `updateInputs()` refreshes bounded signal groups before reading them and fills timestamp, connection, health, and validity state.
 6. Control request objects are allocated once and reused; avoid periodic device configuration and allocations.
-7. Output writes have one logical owner. Safety lifecycle may force stop, but commands and a state machine must not fight in the same mode.
-8. Public command factories declare subsystem requirements. Fire-and-forget wanted-state commands are allowed only when the coordinator is the sole state writer.
+7. Output writes go through the cycle's arbitration/constraint/output pipeline. Safety can constrain or replace any request; commands and state machines cannot write IO independently.
+8. Public command factories declare subsystem requirements and intent resources. Requirements alone do not arbitrate fine-grained drive/mechanism intent or prevent stale releases.
 
 ### 3.2 Minimum motor input contract
 
@@ -82,12 +84,15 @@ Use explicit unit suffixes in new code, even though many 2026 fields rely on com
 @AutoLog
 public class MechanismIOInputs {
   public boolean connected = false;
-  public double positionDegrees = 0.0;       // or positionMeters
-  public double velocityDegreesPerSec = 0.0; // or metersPerSec / RPM
+  public String validity = "UNKNOWN";       // VALID/STALE/DISCONNECTED/INVALID/etc.
+  public double sampleTimestampSeconds = Double.NaN;
+  public long sequence = 0L;
+  public double positionDegrees = Double.NaN;       // or positionMeters
+  public double velocityDegreesPerSec = Double.NaN; // or metersPerSec / RPM
   public double appliedVolts = 0.0;
-  public double statorCurrentAmps = 0.0;
-  public double supplyCurrentAmps = 0.0;
-  public double temperatureCelsius = 0.0;
+  public double statorCurrentAmps = Double.NaN;     // NaN when unavailable
+  public double supplyCurrentAmps = Double.NaN;     // never fake an unavailable measurement
+  public double temperatureCelsius = Double.NaN;
 }
 ```
 
@@ -129,7 +134,7 @@ Two working RainMaker26 patterns should remain:
 - **CTRE:** controller output voltage → WPILib physics model → raw rotor position/velocity written to `TalonFXSimState` → inputs read from physics.
 - **REV:** controller output voltage → WPILib physics model → `Spark*Sim.iterate(...)` → inputs read from physics.
 
-Use `FlywheelSim` for rollers/flywheels, `SingleJointedArmSim` for pivots, and `ElevatorSim` for linear elevators. General mechanism sim timestep is 20 ms; CTRE swerve simulation uses a 4 ms notifier. Simulation inputs must use the same units and state transitions as real IO.
+Use `FlywheelSim` for rollers/flywheels, `SingleJointedArmSim` for pivots, and `ElevatorSim` for linear elevators. RainMaker26 currently uses a general 20 ms mechanism timestep and a 4 ms CTRE swerve notifier. The target uses deterministic fixed physics substeps (normally 1–4 ms where dynamics require them) within each robot cycle rather than wall-clock-dependent asynchronous stepping. Simulation inputs use the same units, validity and state transitions as real IO.
 
 Simulation requirements:
 
@@ -137,15 +142,15 @@ Simulation requirements:
 - Mirror real control semantics. If real flywheel spinup/hold uses different bang-bang modes but sim maps both to one PID request, label that as a model limitation and test transitions independently.
 - Do not let each mechanism overwrite global `RoboRioSim` voltage with only its own current. Accumulate all mechanism currents once per timestep and call `BatterySim.calculateDefaultBatteryLoadedVoltage(totalCurrent)` centrally.
 - Make fault/jam/disturbance injection a sim input model, not an alternate production state machine.
-- Drive sim-only clocks from the logged/replay clock if replay determinism is required.
+- Drive sim-only decision clocks and timers from the logged/replay clock; wall-clock stepping is never part of deterministic decisions.
 
 ### 3.6 No-op contract
 
-No-op output methods do nothing and `updateInputs()` is safe. Choose input defaults intentionally:
+No-op output methods do nothing and `updateInputs()` marks data `NOT_PRESENT` (or another explicit non-valid state). Choose semantics intentionally:
 
-- Motor no-op: connected/healthy if the framework uses connectivity to suppress false missing-hardware alerts; zero motion and zero current.
-- Sensor no-op: an explicit configured safe value, not an accidental Java default. RainMaker26's disconnected hopper sensor resolves to `FULL`; that is a game safety decision and must be documented rather than inherited accidentally.
-- No-op must never make a game coordinator believe a launch occurred or an unsafe motion completed physically. For drive-only configurations, prefer not constructing the game at all.
+- Absence is distinct from connected, healthy, valid data. Suppress false missing-hardware alerts through presence configuration rather than fabricating healthy feedback.
+- A sensor no-op is `UNKNOWN`/not present, not an accidental Java default or a fabricated `FULL`/`EMPTY`. A deliberate degraded-mode interpretation belongs to game/safety policy.
+- No-op must never make a game coordinator believe a launch occurred, a sensor is valid, or an unsafe motion completed physically. For drive-only configurations, prefer not constructing the game at all.
 
 ## 4. Swerve, odometry, and pose fusion pipeline
 
@@ -167,6 +172,9 @@ The game should consume a small interface rather than CTRE types:
 
 ```java
 public interface DriveSignals {
+  DriveStateSnapshot getSnapshot(); // one cycle's timestamped state, never repeated device reads
+
+  // Convenient accessors all derive from that same snapshot.
   Pose2d getPose();
   Rotation2d getHeading();
   ChassisSpeeds getRobotRelativeSpeeds();
@@ -189,6 +197,8 @@ public interface VisionMeasurementSink {
 ```
 
 `DriveSignals` and `DriveCommands` may be implemented by one subsystem. Keeping them as conceptual seams prevents game code from constructing `SwerveRequest`, reading Pigeon signals, or knowing PathPlanner static methods. The existing `Supplier<Rotation2d>` aiming boundary is good and should remain.
+
+In the target runtime, drive command factories are lifecycle adapters that submit/renew drive intents; they do not write CTRE requests. Translation and rotation may be separate resources. `zeroHeading()` is a coordinated estimator-reset transaction, and alignment is read from the current snapshot. Path and assist controllers run only after their intent wins arbitration.
 
 ### 4.3 Vision-to-odometry data flow
 
@@ -226,6 +236,7 @@ PathPlanner logs current pose, target pose, and active path through AdvantageKit
 
 The reusable pipeline should additionally:
 
+- Adapt PathPlanner's output callback into a path/trajectory intent or post-arbitration controller reference. The current direct `ApplyRobotSpeeds` write is migration behavior, not the final output path.
 - Inject one `PathFollowerConfig` rather than branching on global robot type inside the drivetrain.
 - Derive/validate PathPlanner module geometry, wheel radius, gearing, and speed against Tuner output. Current values are duplicated in `Constants` and can drift.
 - Make alliance path transformation an explicit policy. Do not combine pre-flipped auto variants with `() -> true` or `flipPath` accidentally.
@@ -243,41 +254,33 @@ The reusable pipeline should additionally:
 
 ## 6. Scheduler and lifecycle specification
 
-Current loop:
+The target runtime is an explicit phase pipeline, not an emergent ordering of subsystem `periodic()` methods:
 
 ```text
-LoggedRobot.robotPeriodic()
-  1. RobotContainer.preSchedulerUpdate()
-       - read Logger timestamp; measure loop/overruns
-       - clear drivetrain state cache
-       - clear game shot caches (move to game service)
-  2. CommandScheduler.run()
-       - subsystem periodic input update/state/apply/log
-       - default and scheduled commands
-  3. RobotContainer.postSchedulerUpdate()
-       - NetworkTableInstance.flush() for Limelight NoFlush orientation writes
-  4. log pre/scheduler/post durations
+BeginCycle
+  → AcquireInputs (timestamped raw batch)
+  → EstimateState (one immutable RobotSnapshot)
+  → AssessSafety (faults, capabilities, interlocks)
+  → ProduceIntent (CommandScheduler; no output writes)
+  → Arbitrate (leases, epochs, priorities, preemption)
+  → PlanAndControl
+  → ResolveConstraints (physical, electrical, collision, safety)
+  → CommitOutputs (one request per actuator)
+  → Publish (decision trace, health, timing, throttled dashboard)
 ```
+
+[06 — Deterministic Runtime, Arbitration, and Safety](06-deterministic-runtime-arbitration-and-safety.md) defines same-cycle semantics, asynchronous queue handling, freshness, arbitration and output provenance. In particular, vision accepted during acquisition is fused before targeting; all control logic in that cycle sees the resulting same pose snapshot.
+
+Current RainMaker26's `preSchedulerUpdate → CommandScheduler.run → postSchedulerUpdate` shell is a useful migration starting point, but its current subsystem `periodic()` input/update/apply behavior must be split into the explicit phases. `RobotService.beforeScheduler/afterScheduler` hooks alone are not a sufficiently precise final contract.
 
 Lifecycle:
 
-- `disabledInit`: force safe outputs, return to coordinated mode, clear auto rotation, enable IMU seeding, throttle vision.
-- `autonomousInit`/`teleopInit`: restore safe default wanted states, enable services, select/cancel auto as appropriate.
-- `testInit`: cancel commands and enter independent mode.
+- `disabledInit`: invalidate ordinary intent leases, clear auto rotation and controller state, enable IMU seeding/throttling, and apply each mechanism's configured safe response. “Zero duty cycle” is not universally safe.
+- `autonomousInit`/`teleopInit`: start a fresh arbitration epoch, enable services and select/cancel auto as appropriate; fallback intents apply only until a new owner acquires resources.
+- `testInit`: cancel coordinated commands and enter restricted independent mode without disabling hard safety.
 - `onEnableVision()` currently changes throttle only. `Vision.enableIMUAssist()` exists but has no call site; the LL4 constructor/onDisable selects external seed. Verify and explicitly call the intended IMU assist transition on enable before treating the LL4 pipeline as complete.
 
-Proposed framework lifecycle interface:
-
-```java
-public interface RobotService {
-  default void beforeScheduler() {}
-  default void afterScheduler() {}
-  default void onDisable() {}
-  default void onEnable() {}
-}
-```
-
-Avoid a broad service locator; this is only for ordered cache/telemetry hooks. Game caches belong to a game implementation of the hook, not permanent `RobotContainer` fields.
+A lifecycle interface may delegate ordered service transitions, but output safety does not depend on every service remembering a cleanup callback. The runtime owns global lease invalidation and final output enforcement.
 
 ## 7. Logging, telemetry, and replay specification
 
@@ -322,11 +325,13 @@ RainMaker26 currently mixes `Vision/Total Detections` with spaces, `Swerve/Using
 
 ### 7.3 Required outputs per cycle
 
-- All raw IO inputs, connectivity, requested setpoint/output mode, wanted/internal/previous states.
-- Readiness gates individually, not only one combined boolean.
-- Pose, module measured/target states, path current/target poses, vision accepted/rejected reasons and standard deviations.
-- Loop duration and overruns, auto init durations, selected auto/start pose.
-- Command initialize/finish/interrupt. Current `CommandLogger` wraps only selected commands; scheduler-wide hooks are preferable for complete coverage.
+- All raw IO inputs with timestamps/sequence/validity, connectivity, requested setpoint/output mode, wanted/internal/previous states.
+- Readiness gates individually, predicted readiness where available, and limiting reason—not only one combined boolean.
+- Pose/module measured/target states, estimator integrity, path current/target poses, vision accepted/rejected reasons and standard deviations.
+- Intent candidates/grants/denials, resource epochs, preemptions/stale releases, capability/fault/interlock transitions and safety request transformations.
+- Intended, proposed and committed actuator requests with cycle/owner provenance and available output acknowledgements.
+- Per-stage and total loop duration, overrun rate, queue depth/drops, auto init durations, selected auto/start pose.
+- Command initialize/finish/interrupt and arbitration preemption. Current `CommandLogger` wraps only selected commands; scheduler-wide hooks are preferable for complete coverage.
 
 ### 7.4 Deterministic replay rules
 
@@ -341,6 +346,8 @@ For deterministic replay:
 5. Keep dashboard publication one-way. Dashboard values must not silently become robot state except explicit logged chooser/tuning inputs.
 6. Avoid wall-clock time, unseeded randomness, filesystem state, and hardware statics in pure game logic.
 7. Record the game wanted state and every readiness input so replay mismatches can be localized.
+8. Log asynchronous observation sequence/receipt order and configuration/calibration hashes so queue scheduling and changed tuning cannot masquerade as nondeterminism.
+9. Replay and compare arbitration grants, faults, safety decisions and committed requests cycle by cycle using [the replay regression contract](08-verification-replay-and-release.md).
 
 ## 8. Dashboard and telemetry layout
 
@@ -362,10 +369,13 @@ Game tabs are volatile. The current Elastic file contains REBUILT-specific “Ca
 - [ ] Status signals are refreshed and connection status is real, not hard-coded for physical IO.
 - [ ] Mechanism units are explicit and consistent across real/sim/no-op.
 - [ ] Requests and log keys are cached; periodic configuration and avoidable allocation are absent.
-- [ ] Every command has requirement, finish/interrupt, and cleanup semantics.
-- [ ] Disable stops outputs and global path overrides; enable restores known wanted states.
+- [ ] Every command has requirement, resource, lease, finish/interruption, preemption and ownership-checked cleanup semantics.
+- [ ] Disable applies validated mechanism-specific safe responses and clears global path overrides; enable starts a fresh arbitration epoch.
+- [ ] Every control decision consumes one immutable timestamped snapshot with explicit freshness.
+- [ ] Safety, collision, power and traction constraints run after arbitration and before output commit.
 - [ ] Pose observation timestamps use one documented epoch and one conversion at the CTRE sink.
-- [ ] Replay does not read unlogged wall clock, DS, or dashboard state in decisions.
+- [ ] Replay does not read unlogged wall clock, DS, queue order, config, or dashboard state in decisions.
+- [ ] On-robot timing, accuracy and reliability meet numerical release gates.
 - [ ] Drive-only and full robots construct without dummy game shot maps.
 - [ ] Unit, simulation, replay, and hardware smoke tests cover the contract.
 
@@ -396,5 +406,6 @@ A new project is ready for mechanism work when it can:
 4. Fuse simulated vision with correct timestamp/trust behavior and publish Field2d.
 5. Run one terminating path-following command and clean up on disable/interruption.
 6. Record metadata, IO, commands, pose, path, health, and loop timing to WPILOG; open it in AdvantageScope.
-7. Replay a recorded drive/vision segment without unlogged decision inputs.
-8. Pass build, unit tests, simulation smoke test, and a real-robot drive/vision checkout.
+7. Replay a recorded drive/vision segment and compare grants, faults and committed requests without unlogged decision inputs.
+8. Demonstrate arbitration preemption/stale-release protection, safety projection and at least one degraded-mode recovery.
+9. Pass build, unit/property tests, simulation assertions, decision-replay corpus, target-hardware timing gates, and a real-robot drive/vision checkout.

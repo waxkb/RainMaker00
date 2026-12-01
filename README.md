@@ -1,6 +1,14 @@
-# RainMaker Reusable Robot Framework
+# RainMaker Robot Architecture
 
-This repository contains an architecture extraction of **FRC 360's RainMaker26** code. It is a reusable engineering guide and template set, not yet a runnable robot project.
+This repository contains an architecture extraction of **FRC 360's RainMaker26** and a target design for a deterministic, measurable, fault-tolerant FRC control system. It is an engineering guide and template set, not yet a runnable robot project.
+
+The target is not “a generic framework for every robot.” It is a small, sharp runtime plus season-specific controls that can:
+
+- Make every decision from one timestamped, freshness-checked snapshot.
+- Arbitrate driver, auto, assistance, and recovery intents with explicit leases, priorities, and preemption.
+- Constrain every output through independent physical, electrical, collision, and feedback-validity safety.
+- Degrade capability deliberately instead of treating health as telemetry only.
+- Replay match decisions automatically and release against measured latency, accuracy, timing, and reliability gates.
 
 ## Source and verification baseline
 
@@ -11,41 +19,60 @@ This repository contains an architecture extraction of **FRC 360's RainMaker26**
 - Template verification: all `.java.template` files compiled with the actual AdvantageKit annotation processor (with only the intentionally season-specific `GameCommands` stub supplied)
 - The source repository was not modified
 
-Existing RainMaker26 documentation was used as a guide, but the specifications here are based on the actual source. Where current behavior and the desired reusable design differ, the documents explicitly say **current**, **extract**, or **proposed**.
+Existing RainMaker26 documentation was a starting point. Where current behavior and the target design differ, the documents say **current**, **extract**, or **proposed**. The target contracts are not claims that those capabilities already exist.
 
-## Deliverables
+## Architecture documents
 
 | Document | Purpose |
 | --- | --- |
-| [Codebase Tier Map](docs/architecture/00-codebase-tier-map.md) | Classifies permanent, semi-permanent, and volatile assets and defines dependency rules |
-| [Core Framework Spec Sheet](docs/architecture/01-core-framework-spec.md) | Hardware IO, simulation, swerve/odometry, path following, scheduler, logging, and copy manifest |
-| [Subsystem and Vision Blueprints](docs/architecture/02-subsystem-and-vision-blueprints.md) | Rollers, flywheels, pivots, linear actuators, sensors, simulation, vision fusion, and telemetry templates |
-| [Game-Specific Guidelines](docs/architecture/03-game-specific-guidelines.md) | Game coordinator boundaries, OI template, command rules, autonomous checklist, and new-season workflow |
-| [Component Spec Sheets](docs/architecture/04-component-spec-sheets.md) | Component-by-component contracts, annual inputs, reuse decisions, and test requirements |
-| [Refactoring Roadmap](docs/architecture/05-refactoring-roadmap.md) | Concrete coupling findings, prioritized extraction steps, target package layout, and acceptance gates |
+| [00 — Architecture and Codebase Tier Map](docs/architecture/00-codebase-tier-map.md) | North star, dependency rules, reuse limits, and classification of current assets |
+| [01 — Core Framework Spec](docs/architecture/01-core-framework-spec.md) | Hardware IO, simulation, swerve/odometry, path following, deterministic shell, and logging |
+| [02 — Mechanism and Vision Blueprints](docs/architecture/02-subsystem-and-vision-blueprints.md) | Physical contracts, mechanism-specific safety, estimation integrity, and hardware/sim parity |
+| [03 — Game Intent, OI, Commands, and Autos](docs/architecture/03-game-specific-guidelines.md) | Replaceable game policies, resource intents, command lifecycle, and bounded autonomous behavior |
+| [04 — Component Spec Sheets](docs/architecture/04-component-spec-sheets.md) | Component-by-component current responsibilities, extraction decisions, and acceptance gates |
+| [05 — Refactoring and Performance Roadmap](docs/architecture/05-refactoring-roadmap.md) | Concrete coupling findings, migration sequence, and foundation/competitive release gates |
+| [06 — Deterministic Runtime, Arbitration, and Safety](docs/architecture/06-deterministic-runtime-arbitration-and-safety.md) | **Canonical cycle contract**, snapshots/freshness, intent leases/epochs, independent safety, faults, and degraded operation |
+| [07 — Performance, Controls, Estimation, and Autonomy](docs/architecture/07-performance-controls-and-autonomy.md) | Latency compensation, constrained drive/mechanism control, calibrated estimation, continuous targeting, auto budgets, and numerical targets |
+| [08 — Verification, Replay Regression, and Release Engineering](docs/architecture/08-verification-replay-and-release.md) | Decision replay, match-log corpus, property/fault tests, performance distributions, and immutable release provenance |
 
-## Copyable template directories
+Read **00 → 06 → 07 → 08** for the target system. Read 01–05 for source-specific extraction and implementation guidance.
 
-- [`templates/subsystems/`](templates/subsystems/) — generic state-machine base, roller, and pivot contracts/implementations
-- [`templates/vision/`](templates/vision/) — source-neutral observations, filtering/trust service, lifecycle, and pose-estimator sink
-- [`templates/game/`](templates/game/) — replaceable game coordinator, OI, logged environment, and auto metadata examples
+## The runtime in one view
 
-## Three-tier model
+```text
+timestamped IO / OI / environment / asynchronous observations
+  → immutable per-cycle snapshot
+  → state estimation and freshness/integrity validation
+  → independent safety and capability assessment
+  → OI/auto/recovery intent candidates
+  → deterministic resource arbitration (leases + epochs)
+  → continuous trajectory/control calculation
+  → physical + collision + traction + power + safety constraints
+  → one validated output request per actuator
+  → complete decision/performance trace
+```
 
-1. **Permanent foundation:** robot lifecycle, AdvantageKit setup, command instrumentation, generic state-machine lifecycle, swerve/pose/path-following integration, and vendor-neutral contracts. “Zero change” applies to structure and API, not library versions or robot calibration.
-2. **Semi-permanent shape:** mechanism IO implementations and control wrappers, multi-camera localization, drivetrain driver-assist features, robot configuration records, and standard dashboard diagnostics. Retain the shape; replace dimensions, IDs, gains, setpoints, and device models.
-3. **Volatile game layer:** `SuperStructure` policy, game-piece state machines, field landmarks and zones, match-phase rules, shot maps, driver/operator bindings, command sequences, auto routines, and game-specific dashboard widgets.
+The WPILib command scheduler orchestrates intent. It is not the output-safety mechanism. Vision callbacks do not mutate state concurrently, game commands do not write hardware, and an old command's cleanup cannot release a newer owner's lease.
 
-## Recommended first use
+## Three-tier reuse model
 
-1. Read the [tier map](docs/architecture/00-codebase-tier-map.md) and adopt its dependency rules before copying classes.
-2. Create the new season's WPILib project and update vendor dependencies deliberately; do not blindly carry forward 2026 versions.
-3. Port the permanent shell using the [copy manifest](docs/architecture/01-core-framework-spec.md#10-copy-manifest-for-a-new-season).
-4. Define one validated `RobotConfig`/drivetrain configuration per physical robot and run the swerve, pose, replay, and simulation smoke tests.
-5. Instantiate only the mechanism templates needed by the new robot, always including real/sim/no-op implementations as appropriate.
-6. Implement the new game in a separate `game` package against mechanism and drivetrain APIs. Do not add game imports to framework, drive, vision, or generic mechanism packages.
-7. Use the [refactoring acceptance gates](docs/architecture/05-refactoring-roadmap.md#7-migration-sequence-and-acceptance-gates) to verify that deleting the game package leaves a buildable drive/vision/framework project.
+1. **Permanent foundation:** deterministic cycle execution, snapshots, arbitration/safety contracts, lifecycle, AdvantageKit setup, replay/decision tracing, swerve/pose/path integration, and vendor-neutral interfaces.
+2. **Semi-permanent physical implementation:** mechanism IO/controllers, calibrated localization, drive assistance, robot configuration, and diagnostics. Retain contracts only where physically appropriate; replace geometry, IDs, gains, models, and setpoints.
+3. **Volatile game layer:** resources/priorities, targets and zones, game rules, driver/operator intent, bounded behavior graphs, auto routines, and game dashboards.
+
+**Reuse concrete code only when the contract is genuinely stable.** Otherwise reuse interfaces, decision traces, safety rules, tests, and logging conventions. Unique mechanisms deserve custom control; hypothetical future configurability does not justify another abstraction layer.
+
+## Recommended implementation order
+
+1. Adopt the dependency rules and preserve a green behavior/test baseline.
+2. Instrument cycle stages, timestamps/freshness, decision/output provenance, latency, and physical performance before optimizing.
+3. Establish the explicit runtime and deterministic decision replay, then extract composition/game boundaries.
+4. Introduce formal arbitration and independent safety before adding more automatic recovery or driver assistance.
+5. Define fault/capability matrices and prove degraded operation through simulation and safe hardware injection.
+6. Characterize drive, mechanisms, actuation latency, and estimator trust; implement continuous control and measured-state autos.
+7. Run the growing match-log corpus in CI and promote changes using the performance scorecard.
+8. Stop generalizing when only hypothetical reuse remains. Spend the effort on control quality, reliability, recovery, and driver assistance.
 
 ## Most important architectural decision
 
-**`RobotContainer` should be a composition root, not the game.** It selects robot-specific IO implementations, constructs framework services, constructs the game coordinator, and delegates OI/auto registration. Game rules must not migrate into `Robot`, `Constants`, `CommandSwerveDrivetrain`, generic mechanisms, or vision.
+**`RobotContainer` is a composition root, and the deterministic runtime—not a superstructure or subsystem `periodic()`—owns the cycle.** Intent decides what is desired; arbitration decides who may request it; safety decides what is legal; controls decide how to execute it; logs prove what happened.
