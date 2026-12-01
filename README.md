@@ -34,8 +34,9 @@ Existing RainMaker26 documentation was a starting point. Where current behavior 
 | [06 — Deterministic Runtime, Arbitration, and Safety](docs/architecture/06-deterministic-runtime-arbitration-and-safety.md) | **Canonical cycle contract**, snapshots/freshness, intent leases/epochs, independent safety, faults, and degraded operation |
 | [07 — Performance, Controls, Estimation, and Autonomy](docs/architecture/07-performance-controls-and-autonomy.md) | Latency compensation, constrained drive/mechanism control, calibrated estimation, continuous targeting, auto budgets, and numerical targets |
 | [08 — Verification, Replay Regression, and Release Engineering](docs/architecture/08-verification-replay-and-release.md) | Decision replay, match-log corpus, property/fault tests, performance distributions, and immutable release provenance |
+| [09 — Pragmatic Autonomy, Independent Liveness, and Match Operations](docs/architecture/09-pragmatic-autonomy-and-match-operations.md) | Device-level failure containment, match-day preflight, authored temporal skill scheduling, and optional time-synced external perception |
 
-Read **00 → 06 → 07 → 08** for the target system. Read 01–05 for source-specific extraction and implementation guidance.
+Read **00 → 06 → 07 → 08 → 09** for the target system. Read 01–05 for source-specific extraction and implementation guidance. Document 09 also defines small delivery slices so these capabilities can be adopted without building a general planner or ML platform.
 
 ## The runtime in one view
 
@@ -65,13 +66,14 @@ The WPILib command scheduler orchestrates intent. It is not the output-safety me
 ## Recommended implementation order
 
 1. Adopt the dependency rules and preserve a green behavior/test baseline.
-2. Instrument cycle stages, timestamps/freshness, decision/output provenance, latency, and physical performance before optimizing.
+2. Instrument cycle stages, timestamps/freshness, decision/output provenance, latency, and physical performance before optimizing. Establish the device-level liveness baseline and a reporting-only match-day preflight.
 3. Establish the explicit runtime and deterministic decision replay, then extract composition/game boundaries.
 4. Introduce formal arbitration and independent safety before adding more automatic recovery or driver assistance.
 5. Define fault/capability matrices and prove degraded operation through simulation and safe hardware injection.
 6. Characterize drive, mechanisms, actuation latency, and estimator trust; implement continuous control and measured-state autos.
 7. Run the growing match-log corpus in CI and promote changes using the performance scorecard.
-8. Stop generalizing when only hypothetical reuse remains. Spend the effort on control quality, reliability, recovery, and driver assistance.
+8. Add authored temporal scheduling only where measured waiting exists. Add time-synced external perception as an optional observation source with bounded tracks and a driver/path fallback.
+9. Stop generalizing when only hypothetical reuse remains. Spend the effort on control quality, reliability, recovery, and driver assistance.
 
 ## Most important architectural decision
 

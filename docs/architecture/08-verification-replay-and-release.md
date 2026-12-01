@@ -39,10 +39,12 @@ Every replayable run records:
 - Build SHA/dirty state, dependency versions, decision-schema version and replay format version.
 - Complete immutable robot/game configuration and a canonical configuration hash.
 - Raw AutoLogged IO, environment, OI and chooser/tuning inputs.
+- External observation payloads, source/model/configuration identity, time-sync quality/uncertainty, source restarts, and resulting world-model association/track decisions.
 - Source and receipt timestamps, asynchronous sequence numbers and queue drop/coalescing events.
 - Cycle ID, replay timestamp and nominal period.
 - Intent candidates, ownership tokens/epochs, grants/denials/preemptions and stale releases.
-- Fault/capability/interlock transitions and safety transformations.
+- Fault/capability/interlock transitions, preflight findings/acknowledgements, liveness/restart events, and safety transformations.
+- Temporal plan/template/version, trigger/readiness predictions, replan/fallback reasons, and plan-owned intent lifecycle.
 - Proposed and committed actuator requests, path/target references and solver outcomes.
 
 A configuration mismatch fails replay unless an explicit migration maps the old schema/config. Do not silently replay old logs under new shot maps, priorities or geometry.
@@ -183,6 +185,8 @@ Fault injection is a first-class simulation/test input and, where safe, a contro
 | High current/brownout | Deterministic allocation/shed order and preserved essential control |
 | Jam/stall/backdrive | Detection bounds, limited recovery attempts, no unsafe endless reversal |
 | Main-loop/GC stall | Safety/control continuity where possible, overrun logging and no queue corruption |
+| Robot process crash/hang or stopped output heartbeat | Demonstrated device/system-level containment, safe restart behavior, and no stale intent restoration; an in-process watchdog alone is insufficient evidence |
+| Preflight identity/calibration/device failure | Correct capability-specific RED/YELLOW result, visible reason, and no suppression of safe responses or unrelated healthy capabilities |
 | Invalid target/NaN/non-finite input | Request rejection and reason; no actuator request escapes validation |
 | Rapid OI/auto/recovery conflicts | Correct lease/preemption behavior and no stale release |
 | Disable/restart at every phase | Configured safe responses and no stale request/global override on restart |
@@ -235,7 +239,13 @@ decision schema and log schema versions
 
 Deploy code, configuration, calibration and auto assets as one validated bundle. Startup refuses a mixed/mismatched bundle rather than running new code against stale maps or paths. Retain the previous known-good bundle and its scorecard for immediate rollback; rollback does not erase the failed run's logs.
 
-### Required gates
+### 7.1 Match-day preflight
+
+The exact deployed bundle produces a current preflight report with `GREEN`, explicitly acknowledged/degraded `YELLOW`, or output-arming-inhibiting `RED` findings. Findings are capability-specific where possible and include human-readable reasons. The report covers robot identity, required device/configuration health, mechanism starting-state validity, source/calibration health, auto/OI assets, and logging/runtime policy as defined in [09](09-pragmatic-autonomy-and-match-operations.md#2-independent-liveness-and-match-day-preflight).
+
+Preflight never moves mechanisms during construction and never suppresses safe responses. Active diagnostics are restricted to disabled/test workflows. Reporting-only validation precedes any new output gate so a false RED cannot unnecessarily disable a competition robot; existing invalid-feedback and hard-limit enforcement remains active throughout.
+
+### 7.2 Required gates
 
 - [ ] Build, static analysis, format, dependency-direction and package-cycle checks pass.
 - [ ] No forbidden direct hardware/DS/clock/dashboard reads in decision code.
@@ -246,6 +256,7 @@ Deploy code, configuration, calibration and auto assets as one validated bundle.
 - [ ] Drive, estimator, mechanism, targeting and auto scorecards meet configured physical gates.
 - [ ] Required fault/degraded-mode tests pass with documented safety responses.
 - [ ] Real robot identity and every deployed calibration/config hash match the tested release.
+- [ ] Current preflight is GREEN or has an explicitly reviewed YELLOW degraded state; no unresolved RED capability is used, and process/stall/restart containment has hardware evidence.
 - [ ] No placeholder calibration, unknown robot fallback, test-only interlock relaxation or stale global path override remains.
 - [ ] Driver/operator documentation and dashboard agree with actual priority/degraded behavior.
 

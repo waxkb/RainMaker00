@@ -36,6 +36,7 @@ The planes have different authority:
 6. Decision logic uses logged time and logged external inputs. Thread scheduling, map iteration, wall-clock time, and dashboard state cannot change a decision.
 7. Every release is ownership-checked. An old command cannot release or overwrite a newer owner's request.
 8. Performance degradation reduces telemetry or optional planning work, never input validity checks, safety evaluation, or output control.
+9. Behavior required after a main-loop/JVM failure must have a demonstrated device/system-level containment mechanism. An in-process watchdog is not independent of that failure.
 
 ## 2. Rate and execution model
 
@@ -353,12 +354,26 @@ Per-motor current limits are not a robot power budget. A central power allocator
 - **Estimator reset/reseed:** atomic, logged, timestamped, and coordinated across drive/Quest/consumers. Individual vision sources cannot reset global pose independently.
 - **Exceptions:** a behavior failure cannot skip safety/output commit. Catch at a defined runtime boundary, revoke the failed owner's lease, enter its fault response, log the failure, and keep remaining capabilities alive where safe.
 
+### 8.1 Independent liveness
+
+The runtime records successful acquisition and output-commit heartbeats, but a monitor in the same process is diagnostic rather than independent protection against a process/main-loop failure. Supported device timeouts, neutral/disable behavior, and hardware limits provide the final containment layer where appropriate. Their actual behavior is validated for each mechanism; a stale device-side closed-loop request is not assumed safe merely because the Java loop stopped.
+
+A heartbeat represents a successful control cycle, not a live helper thread. Background threads must not continue refreshing a device watchdog while control is stuck. Process kill, main-loop stall, CAN loss, restart, and optional-compute loss are required fault scenarios. Exact contracts and tests are defined in [09](09-pragmatic-autonomy-and-match-operations.md#2-independent-liveness-and-match-day-preflight).
+
+### 8.2 Preflight and output arming
+
+Preflight evaluates the current snapshot and deployed identity/config/calibration bundle and produces capability-specific `GREEN`, `YELLOW`, or `RED` findings. Safety consumes those findings when deciding which normal actions may arm. `RED` never suppresses acquisition, health reporting, or a configured safe response.
+
+Preflight does not write actuators, and no construction-time check may move or zero a mechanism. Active diagnostics run only in disabled/test workflows with explicit energy controls. Continuous enabled checks are cheap and non-blocking. Begin with reporting-only integration and enable output gating only after its false-positive behavior and degraded-mode policy are validated; this does not relax existing hard limits or feedback-validity requirements.
+
 ## 9. Required decision trace and acceptance gates
 
 Log at least:
 
 ```text
 Runtime/<cycleId>/timestamps, stage durations, queue depths, overruns
+Liveness/lastAcquireTimestamp, lastCommitTimestamp, heartbeatAge, restart events
+Preflight/revision, overallStatus, capability-specific findings and acknowledgements
 Snapshot/<source>/timestamp, age, validity, freshness failures
 Intent/candidates, grants, denials, lease expiry, epoch, preemption reason
 Safety/<fault>/state, capability, interlock, original/final request, limiting constraint
@@ -379,3 +394,4 @@ A runtime implementation is complete only when tests demonstrate:
 - [ ] Collision, power and current constraints hold even for malicious/invalid game requests.
 - [ ] Replaying the same observations/config produces the same grants, faults and control requests.
 - [ ] On-robot timing meets the numerical budgets in the performance and verification specifications.
+- [ ] Process/main-loop failure has demonstrated device/system-level containment, and preflight findings arm or degrade only their intended capabilities.
