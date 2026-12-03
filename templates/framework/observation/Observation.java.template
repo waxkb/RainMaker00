@@ -1,0 +1,35 @@
+package frc.robot.framework.observation;
+
+/**
+ * The common envelope for every control-relevant observation. The value is annotated by when it
+ * was sampled, when it arrived, and whether it is usable.
+ */
+public record Observation<T>(
+    T value,
+    long sequence,
+    double sourceTimestampSeconds,
+    double receivedTimestampSeconds,
+    Validity validity,
+    String source) {
+
+  public Observation {
+    if (source == null || source.isBlank()) {
+      throw new IllegalArgumentException("source is required");
+    }
+    if (validity == null) {
+      throw new IllegalArgumentException("validity is required");
+    }
+  }
+
+  public double ageSeconds(double decisionTimestampSeconds) {
+    return decisionTimestampSeconds - sourceTimestampSeconds;
+  }
+
+  public double transportLatencySeconds() {
+    return receivedTimestampSeconds - sourceTimestampSeconds;
+  }
+
+  public boolean isFresh(double decisionTimestampSeconds, Freshness freshness) {
+    return freshness.isFresh(this, decisionTimestampSeconds);
+  }
+}

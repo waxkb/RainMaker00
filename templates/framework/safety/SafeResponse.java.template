@@ -1,0 +1,15 @@
+package frc.robot.framework.safety;
+
+/**
+ * An explicit mechanism response. {@code stop()} is not a safety specification: a gravity-loaded
+ * arm may need active hold, while a roller may need coast.
+ */
+public enum SafeResponse {
+  COAST_NO_TORQUE,
+  BRAKE_NO_TORQUE,
+  ACTIVE_HOLD,
+  CONTROLLED_STOP,
+  SAFE_RETREAT,
+  LIMIT_ONLY,
+  NO_OUTPUT
+}

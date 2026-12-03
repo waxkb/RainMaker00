@@ -1,0 +1,23 @@
+package frc.robot.drive;
+
+import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.wpilibj2.command.Command;
+import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
+
+/** Intent-level drive commands. Implementations submit drive intents; they do not write CTRE requests. */
+public interface DriveCommands {
+  Command fieldCentricDrive(
+      DoubleSupplier xMetersPerSec, DoubleSupplier yMetersPerSec, DoubleSupplier omegaRadPerSec);
+
+  Command faceHeading(
+      DoubleSupplier xMetersPerSec,
+      DoubleSupplier yMetersPerSec,
+      Supplier<Rotation2d> heading);
+
+  Command xOut();
+
+  Command zeroHeading();
+
+  boolean isAlignedToTarget();
+}

@@ -1,0 +1,29 @@
+package frc.robot.tests;
+
+import frc.robot.framework.safety.SafetyState;
+import frc.robot.framework.snapshot.RobotEnvironmentInputs;
+import frc.robot.framework.snapshot.RobotSnapshot;
+import java.util.List;
+
+/** Builds a minimal snapshot for pure arbiter/safety tests. */
+public final class FakeSnapshot {
+  private FakeSnapshot() {}
+
+  public static RobotSnapshot create(long cycleId) {
+    RobotEnvironmentInputs environment = new RobotEnvironmentInputs();
+    environment.enabled = true;
+    environment.teleop = true;
+    environment.timestampSeconds = 10.0;
+    return new RobotSnapshot(
+        cycleId,
+        10.0,
+        9.98,
+        0.02,
+        environment,
+        RobotSnapshot.DriveState.unknown(),
+        List.of(),
+        List.of(),
+        SafetyState.unknown(),
+        RobotSnapshot.PowerState.unknown());
+  }
+}

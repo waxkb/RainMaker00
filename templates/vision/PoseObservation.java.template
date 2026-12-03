@@ -1,0 +1,35 @@
+package frc.robot.vision;
+
+import edu.wpi.first.math.geometry.Pose3d;
+
+/**
+ * One source observation. Timestamps are seconds in the source/FPGA epoch documented by the
+ * adapter; the sink converts to the estimator clock exactly once.
+ */
+public record PoseObservation(
+    double timestampSeconds,
+    double receivedTimestampSeconds,
+    long sequence,
+    Pose3d estimatedPose,
+    double ambiguity,
+    int tagCount,
+    double closestTagDistanceMeters,
+    Type type,
+    String sourceName) {
+
+  public enum Type {
+    MEGATAG_1,
+    MEGATAG_2,
+    PHOTONVISION,
+    QUESTNAV
+  }
+
+  public PoseObservation {
+    if (sourceName == null || sourceName.isBlank()) {
+      throw new IllegalArgumentException("sourceName is required");
+    }
+    if (type == null) {
+      throw new IllegalArgumentException("type is required");
+    }
+  }
+}

@@ -1,0 +1,49 @@
+package frc.robot.framework.mechanism;
+
+import frc.robot.framework.intent.OwnerToken;
+import frc.robot.framework.safety.SafeResponse;
+
+/** A closed-loop velocity mechanism: shooter flywheel, launcher, high-inertia roller. */
+public abstract class FlywheelMechanism<G extends Enum<G> & SingleMotorMechanism.Goal>
+    extends SingleMotorMechanism<G> {
+
+  protected FlywheelMechanism(MechanismConfig config, MotorIO io, Class<G> goalType) {
+    super(config, io, goalType);
+  }
+
+  protected FlywheelMechanism(
+      MechanismConfig config, MotorIO io, Class<G> goalType, frc.robot.framework.config.TuningConfig tuning) {
+    super(config, io, goalType, tuning);
+  }
+
+  @Override
+  protected MechanismRequest requestForGoal(G goal, OwnerToken owner, long cycleId) {
+    return MechanismRequest.velocity(config.name, goalValue(goal), owner, cycleId);
+  }
+
+  @Override
+  protected MechanismRequest requestForIdle(OwnerToken owner, long cycleId) {
+    SafeResponse response =
+        config.brakeMode ? SafeResponse.BRAKE_NO_TORQUE : SafeResponse.COAST_NO_TORQUE;
+    return MechanismRequest.idle(config.name, response, owner, cycleId);
+  }
+
+  @Override
+  protected boolean isNear(double goalValue) {
+    return Math.abs(inputs.velocity - goalValue) <= config.velocityTolerance;
+  }
+
+  @Override
+  protected double measuredValue() {
+    return inputs.velocity;
+  }
+
+  @Override
+  protected double tolerance() {
+    return config.velocityTolerance;
+  }
+
+  public boolean atSpeed() {
+    return atGoal();
+  }
+}

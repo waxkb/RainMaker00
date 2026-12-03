@@ -1,0 +1,25 @@
+package frc.robot.framework.mechanism;
+
+/** Position mechanism with linear units and explicit limit-switch telemetry. */
+public abstract class LinearActuatorMechanism<G extends Enum<G> & SingleMotorMechanism.Goal>
+    extends PositionMechanism<G> {
+
+  protected LinearActuatorMechanism(MechanismConfig config, MotorIO io, Class<G> goalType) {
+    super(config, io, goalType);
+    if (!"m".equals(config.unitName)) {
+      throw new IllegalArgumentException(config.name + ": linear actuator must use meters(...)");
+    }
+  }
+
+  public boolean lowerLimitSwitch() {
+    return inputs.lowerLimitSwitch;
+  }
+
+  public boolean upperLimitSwitch() {
+    return inputs.upperLimitSwitch;
+  }
+
+  public boolean limitSwitchesValid() {
+    return inputs.limitSwitchesValid;
+  }
+}

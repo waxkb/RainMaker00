@@ -1,0 +1,21 @@
+package frc.robot.framework.snapshot;
+
+import org.littletonrobotics.junction.AutoLog;
+
+/**
+ * External decision inputs captured once per loop. Game logic consumes this snapshot instead of
+ * reading DriverStation or wall-clock time directly.
+ */
+@AutoLog
+public class RobotEnvironmentInputs {
+  public boolean enabled = false;
+  public boolean autonomous = false;
+  public boolean teleop = false;
+  public boolean test = false;
+  public boolean dsAttached = false;
+  public String alliance = "UNKNOWN";
+  public String gameSpecificMessage = "";
+  public double matchTimeSeconds = Double.NaN;
+  public double timestampSeconds = 0.0;
+  public String replayId = "";
+}

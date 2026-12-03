@@ -1,0 +1,154 @@
+package frc.robot.vision;
+
+import edu.wpi.first.math.Matrix;
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.numbers.N1;
+import edu.wpi.first.math.numbers.N3;
+import frc.robot.framework.runtime.ControlParticipant;
+import frc.robot.framework.runtime.CycleContext;
+import frc.robot.framework.runtime.SnapshotBuilder;
+import frc.robot.framework.snapshot.RobotSnapshot;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.littletonrobotics.junction.Logger;
+
+/**
+ * Multi-source localization service. It runs in acquisition/estimation, not as a default command,
+ * and hands the estimator an immutable batch once per cycle.
+ */
+public final class VisionService implements ControlParticipant {
+  private final VisionConfig config;
+  private final VisionMeasurementSink sink;
+  private final VisionFilter filter;
+  private final Map<String, VisionIO> ios = new LinkedHashMap<>();
+  private final Map<String, VisionIOInputsAutoLogged> inputs = new LinkedHashMap<>();
+  private final List<VisionMeasurement> accepted = new ArrayList<>();
+
+  public VisionService(VisionConfig config, VisionMeasurementSink sink, VisionIO... sources) {
+    this.config = config;
+    this.sink = sink;
+    this.filter = new VisionFilter(config);
+    for (VisionIO source : sources) {
+      if (ios.putIfAbsent(source.getName(), source) != null) {
+        throw new IllegalArgumentException("duplicate vision source: " + source.getName());
+      }
+      inputs.put(source.getName(), new VisionIOInputsAutoLogged());
+    }
+  }
+
+  @Override
+  public void acquire(CycleContext context) {
+    for (Map.Entry<String, VisionIO> entry : ios.entrySet()) {
+      VisionIOInputsAutoLogged sourceInputs = inputs.get(entry.getKey());
+      entry.getValue().updateInputs(sourceInputs);
+      Logger.processInputs("Vision/" + entry.getKey(), sourceInputs);
+    }
+  }
+
+  @Override
+  public void estimate(CycleContext context, SnapshotBuilder builder) {
+    accepted.clear();
+    double now = context.timestampSeconds();
+
+    for (Map.Entry<String, VisionIOInputsAutoLogged> entry : inputs.entrySet()) {
+      String sourceName = entry.getKey();
+      VisionIOInputsAutoLogged sourceInputs = entry.getValue();
+      int acceptedCount = 0;
+      int rejectedCount = 0;
+      String lastReason = "";
+
+      PoseObservation[] observations =
+          sourceInputs.poseObservations == null
+              ? new PoseObservation[0]
+              : sourceInputs.poseObservations.clone();
+      Arrays.sort(
+          observations,
+          Comparator.comparingDouble(PoseObservation::timestampSeconds)
+              .thenComparing(PoseObservation::sourceName)
+              .thenComparingLong(PoseObservation::sequence));
+      for (PoseObservation observation : observations) {
+        VisionFilter.Result result =
+            filter.evaluate(observation, sourceInputs.connected, sourceInputs.tracking);
+        if (!result.accepted()) {
+          rejectedCount++;
+          lastReason = result.reason();
+          continue;
+        }
+        double age = now - observation.timestampSeconds();
+        if (age > config.maxObservationAgeSeconds()
+            || age < -config.filter().futureToleranceSeconds()) {
+          rejectedCount++;
+          lastReason = age > 0.0 ? "STALE" : "FUTURE_TIMESTAMP";
+          continue;
+        }
+
+        Matrix<N3, N1> stdDevs = config.trustModel().standardDeviations(observation);
+        if (!validStdDevs(stdDevs)) {
+          rejectedCount++;
+          lastReason = "INVALID_STD_DEVS";
+          continue;
+        }
+
+        accepted.add(new VisionMeasurement(
+            observation.timestampSeconds(), observation.estimatedPose().toPose2d(), stdDevs, sourceName));
+        acceptedCount++;
+      }
+
+      builder.addVision(
+          new RobotSnapshot.VisionIntegrity(sourceName, sourceInputs.connected, acceptedCount, rejectedCount, lastReason));
+      Logger.recordOutput("Vision/" + sourceName + "/Accepted", acceptedCount);
+      Logger.recordOutput("Vision/" + sourceName + "/Rejected", rejectedCount);
+      Logger.recordOutput("Vision/" + sourceName + "/LastRejectionReason", lastReason);
+    }
+
+    sink.addVisionMeasurements(List.copyOf(accepted));
+    Logger.recordOutput("Vision/AcceptedMeasurements", accepted.size());
+  }
+
+  @Override
+  public void publish(CycleContext context, RobotSnapshot snapshot) {
+    for (VisionMeasurement measurement : accepted) {
+      Logger.recordOutput("Vision/LastAcceptedPose", measurement.estimatedPose());
+    }
+  }
+
+  @Override
+  public void onDisable(CycleContext context) {
+    for (VisionIO io : ios.values()) {
+      io.enableIMUSeeding();
+      io.setThrottle(config.disabledThrottleSkipFrames());
+    }
+  }
+
+  @Override
+  public void onEnable(CycleContext context) {
+    for (VisionIO io : ios.values()) {
+      io.enableIMUAssist();
+      io.setThrottle(config.enabledThrottleSkipFrames());
+    }
+  }
+
+  public void setPose(Pose2d robotPose) {
+    for (VisionIO io : ios.values()) {
+      io.setPose(robotPose);
+    }
+    Logger.recordOutput("Vision/PoseReset", robotPose);
+  }
+
+  private static boolean validStdDevs(Matrix<N3, N1> stdDevs) {
+    if (stdDevs == null) {
+      return false;
+    }
+    for (int row = 0; row < 3; row++) {
+      double value = stdDevs.get(row, 0);
+      if (!Double.isFinite(value) || value < 0.0) {
+        return false;
+      }
+    }
+    return true;
+  }
+}

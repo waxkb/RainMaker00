@@ -1,0 +1,14 @@
+package frc.robot.framework.time;
+
+import org.littletonrobotics.junction.Logger;
+
+/**
+ * AdvantageKit's replay-aware clock. In replay it returns the logged time, so debounces,
+ * readiness timers and state machines behave the same way they did on the robot.
+ */
+public final class ReplayClock implements TimeSource {
+  @Override
+  public double nowSeconds() {
+    return Logger.getTimestamp();
+  }
+}

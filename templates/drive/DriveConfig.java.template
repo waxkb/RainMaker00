@@ -1,0 +1,45 @@
+package frc.robot.drive;
+
+import com.ctre.phoenix6.CANBus;
+import com.ctre.phoenix6.configs.CANcoderConfiguration;
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
+import com.ctre.phoenix6.swerve.SwerveDrivetrainConstants;
+import com.ctre.phoenix6.swerve.SwerveModuleConstants;
+import edu.wpi.first.math.geometry.Translation2d;
+import edu.wpi.first.units.measure.LinearVelocity;
+
+/**
+ * Everything the drive code needs about one physical drivebase. RobotContainer selects one config;
+ * no drive class reads generated constants statically.
+ *
+ * <p>Generate each module/drivetrain block with Tuner X, then add a factory method for the robot.
+ */
+public record DriveConfig(
+    CANBus canBus,
+    SwerveDrivetrainConstants drivetrainConstants,
+    LinearVelocity speedAt12Volts,
+    SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration> frontLeft,
+    SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration> frontRight,
+    SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration> backLeft,
+    SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration> backRight,
+    double robotMassKg,
+    double robotMoiKgMetersSq,
+    double wheelCoefficientOfFriction) {
+
+  public Translation2d[] moduleTranslations() {
+    return new Translation2d[] {
+      new Translation2d(frontLeft.LocationX, frontLeft.LocationY),
+      new Translation2d(frontRight.LocationX, frontRight.LocationY),
+      new Translation2d(backLeft.LocationX, backLeft.LocationY),
+      new Translation2d(backRight.LocationX, backRight.LocationY)
+    };
+  }
+
+  public double driveBaseRadiusMeters() {
+    double radius = 0.0;
+    for (Translation2d translation : moduleTranslations()) {
+      radius = Math.max(radius, translation.getNorm());
+    }
+    return radius;
+  }
+}

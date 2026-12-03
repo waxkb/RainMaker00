@@ -1,0 +1,402 @@
+package frc.robot.framework.mechanism;
+
+import edu.wpi.first.wpilibj.Alert;
+import edu.wpi.first.wpilibj.Alert.AlertType;
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import frc.robot.framework.config.LoggedTunableNumber;
+import frc.robot.framework.config.TuningConfig;
+import frc.robot.framework.intent.GrantedIntentFrame;
+import frc.robot.framework.intent.IntentPayload;
+import frc.robot.framework.intent.IntentSubmitter;
+import frc.robot.framework.intent.OwnerToken;
+import frc.robot.framework.observation.Validity;
+import frc.robot.framework.runtime.ControlParticipant;
+import frc.robot.framework.runtime.CycleContext;
+import frc.robot.framework.runtime.ProposedOutputs;
+import frc.robot.framework.runtime.SnapshotBuilder;
+import frc.robot.framework.snapshot.RobotSnapshot;
+import java.util.EnumMap;
+import java.util.Optional;
+import org.littletonrobotics.junction.Logger;
+
+/**
+ * Base class for a mechanism driven by one motor plus followers.
+ *
+ * <p>It deliberately does not write outputs in {@code periodic()}. The runtime calls
+ * {@link #acquire}, {@link #estimate}, {@link #propose} and {@link #commit} in order. Commands only
+ * submit {@link MechanismIntent}s through {@link IntentSubmitter}.
+ */
+public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechanism.Goal>
+    extends SubsystemBase implements ControlParticipant {
+
+  public interface Goal {
+    double value();
+  }
+
+  protected final MechanismConfig config;
+  protected final MotorIO io;
+  protected final MotorIOInputsAutoLogged inputs = new MotorIOInputsAutoLogged();
+
+  private final Class<G> goalType;
+  private final EnumMap<G, LoggedTunableNumber> goalValues;
+  private final LoggedTunableNumber kP;
+  private final LoggedTunableNumber kI;
+  private final LoggedTunableNumber kD;
+  private final LoggedTunableNumber kS;
+  private final LoggedTunableNumber kV;
+  private final LoggedTunableNumber kA;
+  private final LoggedTunableNumber kG;
+  private final Alert disconnectedAlert;
+  private final Alert followerDisconnectedAlert;
+
+  private G grantedGoal;
+  private MechanismIntent.Mode activeMode = MechanismIntent.Mode.IDLE;
+  private OwnerToken activeToken;
+  private double readySinceSeconds = Double.NaN;
+  private boolean validFeedback;
+  private MechanismReadiness readiness = MechanismReadiness.unknown(config.name);
+  protected double holdPosition;
+  protected boolean homed;
+
+  protected SingleMotorMechanism(MechanismConfig config, MotorIO io, Class<G> goalType) {
+    this(config, io, goalType, TuningConfig.disabled());
+  }
+
+  protected SingleMotorMechanism(
+      MechanismConfig config, MotorIO io, Class<G> goalType, TuningConfig tuning) {
+    super(config.name);
+    this.config = config;
+    this.io = io;
+    this.goalType = goalType;
+    this.homed = config.feedbackSource != MechanismConfig.FeedbackSource.HOMING_REQUIRED;
+    this.holdPosition = config.startingPosition;
+
+    goalValues = new EnumMap<>(goalType);
+    for (G goal : goalType.getEnumConstants()) {
+      goalValues.put(
+          goal, new LoggedTunableNumber(config.name + "/Goals/" + goal.name(), goal.value(), tuning));
+    }
+
+    String gainsKey = config.name + "/Gains/";
+    kP = new LoggedTunableNumber(gainsKey + "kP", config.gains.kP(), tuning);
+    kI = new LoggedTunableNumber(gainsKey + "kI", config.gains.kI(), tuning);
+    kD = new LoggedTunableNumber(gainsKey + "kD", config.gains.kD(), tuning);
+    kS = new LoggedTunableNumber(gainsKey + "kS", config.gains.kS(), tuning);
+    kV = new LoggedTunableNumber(gainsKey + "kV", config.gains.kV(), tuning);
+    kA = new LoggedTunableNumber(gainsKey + "kA", config.gains.kA(), tuning);
+    kG = new LoggedTunableNumber(gainsKey + "kG", config.gains.kG(), tuning);
+
+    disconnectedAlert = new Alert(config.name + " motor disconnected.", AlertType.kError);
+    followerDisconnectedAlert =
+        new Alert(config.name + " follower motor disconnected.", AlertType.kError);
+  }
+
+  @Override
+  public void periodic() {
+    // Intentionally empty. The deterministic runtime owns acquisition, estimation and output.
+  }
+
+  @Override
+  public void acquire(CycleContext context) {
+    io.updateInputs(inputs);
+    Logger.processInputs("Subsystems/" + config.name, inputs);
+
+    disconnectedAlert.set(config.installed && !inputs.connected);
+    boolean followersOk = true;
+    for (boolean connected : inputs.followersConnected) {
+      followersOk &= connected;
+    }
+    followerDisconnectedAlert.set(config.installed && !followersOk);
+
+    LoggedTunableNumber.ifChanged(
+        id(),
+        values -> io.setGains(new MechanismConfig.Gains(
+            values[0], values[1], values[2], values[3], values[4], values[5], values[6])),
+        kP, kI, kD, kS, kV, kA, kG);
+  }
+
+  @Override
+  public void estimate(CycleContext context, SnapshotBuilder builder) {
+    validFeedback = Validity.parse(inputs.validity).usable()
+        && Double.isFinite(inputs.position)
+        && Double.isFinite(inputs.velocity);
+
+    double error = Double.NaN;
+    double tolerance = tolerance();
+    boolean atSetpoint = false;
+
+    if (validFeedback && grantedGoal != null) {
+      double target = goalValue(grantedGoal);
+      error = Math.abs(measuredValue() - target);
+      boolean near = isNear(target);
+      if (near) {
+        if (Double.isNaN(readySinceSeconds)) {
+          readySinceSeconds = context.timestampSeconds();
+        }
+        atSetpoint = context.timestampSeconds() - readySinceSeconds >= config.settleTimeSeconds;
+      } else {
+        readySinceSeconds = Double.NaN;
+      }
+    } else {
+      readySinceSeconds = Double.NaN;
+    }
+
+    updateSpecialState(context);
+    readiness = new MechanismReadiness(
+        config.name,
+        validFeedback,
+        atSetpoint,
+        error,
+        tolerance,
+        Double.isNaN(readySinceSeconds) ? 0.0 : context.timestampSeconds() - readySinceSeconds,
+        Double.NaN,
+        limitingReason(atSetpoint));
+
+    builder.addMechanism(new RobotSnapshot.MechanismState(
+        config.name,
+        Validity.parse(inputs.validity),
+        inputs.sampleTimestampSeconds,
+        inputs.sequence,
+        inputs.position,
+        inputs.velocity,
+        inputs.appliedVolts,
+        inputs.statorCurrentAmps,
+        inputs.supplyCurrentAmps,
+        atSetpoint,
+        readiness.limitingReason()));
+  }
+
+  @Override
+  public void propose(
+      CycleContext context,
+      RobotSnapshot snapshot,
+      GrantedIntentFrame grants,
+      ProposedOutputs outputs) {
+    activeToken = grants.token(config.resource).orElse(null);
+    OwnerToken owner = activeToken != null
+        ? activeToken
+        : OwnerToken.unowned("unowned/" + config.name);
+
+    Optional<IntentPayload> payload = grants.payload(config.resource);
+    if (payload.isEmpty()
+        || !(payload.get() instanceof MechanismIntent intent)
+        || !intent.mechanism().equals(config.name)) {
+      activeMode = MechanismIntent.Mode.IDLE;
+      grantedGoal = null;
+      outputs.putMechanism(requestForIdle(owner, context.cycleId()));
+      return;
+    }
+
+    switch (intent.mode()) {
+      case GOAL -> {
+        G goal = resolveGoal(intent.goalName());
+        activeMode = MechanismIntent.Mode.GOAL;
+        grantedGoal = goal;
+        outputs.putMechanism(
+            goal == null
+                ? requestForIdle(owner, context.cycleId())
+                : requestForGoal(goal, owner, context.cycleId()));
+      }
+      case MANUAL_VOLTAGE -> {
+        activeMode = MechanismIntent.Mode.MANUAL_VOLTAGE;
+        grantedGoal = null;
+        outputs.putMechanism(
+            MechanismRequest.voltage(config.name, intent.value(), owner, context.cycleId()));
+      }
+      case HOME -> {
+        activeMode = MechanismIntent.Mode.HOME;
+        grantedGoal = null;
+        outputs.putMechanism(requestForHome(owner, context.cycleId()));
+      }
+      case IDLE -> {
+        activeMode = MechanismIntent.Mode.IDLE;
+        grantedGoal = null;
+        outputs.putMechanism(requestForIdle(owner, context.cycleId()));
+      }
+    }
+  }
+
+  @Override
+  public void commit(CycleContext context, RobotSnapshot snapshot, ProposedOutputs outputs) {
+    MechanismRequest request = outputs.mechanism(config.name);
+    if (request == null) {
+      return;
+    }
+    if (activeToken != null && request.owner() != null && !activeToken.equals(request.owner())) {
+      Logger.recordOutput("Control/" + config.name + "/StaleRequestDropped", true);
+      return;
+    }
+
+    switch (request.mode()) {
+      case VOLTAGE -> io.setVoltage(request.value());
+      case VELOCITY -> io.setVelocity(request.value());
+      case POSITION -> io.setPosition(request.value(), request.profile());
+      case IDLE -> io.applySafeResponse(request.safeResponse());
+      case SAFE_RESPONSE -> io.applySafeResponse(request.safeResponse());
+    }
+    onRequestCommitted(request);
+
+    Logger.recordOutput("Control/" + config.name + "/ProposedMode", request.mode().name());
+    Logger.recordOutput("Control/" + config.name + "/ProposedValue", request.value());
+    Logger.recordOutput("Control/" + config.name + "/SafeResponse", request.safeResponse().name());
+  }
+
+  @Override
+  public void publish(CycleContext context, RobotSnapshot snapshot) {
+    Logger.recordOutput("Mechanisms/" + config.name + "/Goal", grantedGoal == null ? "NONE" : grantedGoal.name());
+    Logger.recordOutput(
+        "Mechanisms/" + config.name + "/GoalValue",
+        grantedGoal == null ? 0.0 : goalValue(grantedGoal));
+    Logger.recordOutput("Mechanisms/" + config.name + "/Mode", activeMode.name());
+    Logger.recordOutput("Mechanisms/" + config.name + "/Readiness/Valid", readiness.valid());
+    Logger.recordOutput("Mechanisms/" + config.name + "/Readiness/AtSetpoint", readiness.atSetpoint());
+    Logger.recordOutput("Mechanisms/" + config.name + "/Readiness/Error", readiness.error());
+    Logger.recordOutput("Mechanisms/" + config.name + "/Readiness/Tolerance", readiness.tolerance());
+    Logger.recordOutput(
+        "Mechanisms/" + config.name + "/Readiness/StableForSeconds", readiness.stableForSeconds());
+    Logger.recordOutput(
+        "Mechanisms/" + config.name + "/Readiness/LimitingReason", readiness.limitingReason());
+    Logger.recordOutput("Mechanisms/" + config.name + "/Homed", homed);
+  }
+
+  @Override
+  public void onDisable(CycleContext context) {
+    grantedGoal = null;
+    activeMode = MechanismIntent.Mode.IDLE;
+    activeToken = null;
+    readySinceSeconds = Double.NaN;
+    io.applySafeResponse(config.disabledResponse);
+  }
+
+  public MechanismReadiness readiness() {
+    return readiness;
+  }
+
+  public boolean validFeedback() {
+    return validFeedback;
+  }
+
+  public boolean atGoal() {
+    return readiness.atSetpoint() && readiness.valid();
+  }
+
+  public boolean atGoal(G goal) {
+    return grantedGoal == goal && atGoal();
+  }
+
+  public MechanismConfig config() {
+    return config;
+  }
+
+  public String ownerId() {
+    return "Mechanism/" + config.name;
+  }
+
+  protected MechanismIntent.Mode activeMode() {
+    return activeMode;
+  }
+
+  public G getGoal() {
+    return grantedGoal;
+  }
+
+  public double getPosition() {
+    return inputs.position;
+  }
+
+  public double getVelocity() {
+    return inputs.velocity;
+  }
+
+  public double goalValue(G goal) {
+    return goalValues.get(goal).getAsDouble();
+  }
+
+  public boolean isHomed() {
+    return homed;
+  }
+
+  public Command runGoal(IntentSubmitter intents, G goal) {
+    return MechanismCommands.runGoal(this, intents, goal);
+  }
+
+  public Command goToAndWait(IntentSubmitter intents, G goal) {
+    return MechanismCommands.goToAndWait(this, intents, goal);
+  }
+
+  public Command goToAndWait(IntentSubmitter intents, G goal, double timeoutSeconds) {
+    return MechanismCommands.goToAndWait(this, intents, goal, timeoutSeconds);
+  }
+
+  public Command runVoltage(IntentSubmitter intents, double volts) {
+    return MechanismCommands.runVoltage(this, intents, () -> volts);
+  }
+
+  public Command runVoltage(IntentSubmitter intents, java.util.function.DoubleSupplier volts) {
+    return MechanismCommands.runVoltage(this, intents, volts);
+  }
+
+  public Command stop(IntentSubmitter intents) {
+    return MechanismCommands.stop(this, intents);
+  }
+
+  public Command home(IntentSubmitter intents) {
+    return MechanismCommands.home(this, intents);
+  }
+
+  protected abstract MechanismRequest requestForGoal(G goal, OwnerToken owner, long cycleId);
+
+  protected abstract MechanismRequest requestForIdle(OwnerToken owner, long cycleId);
+
+  protected abstract boolean isNear(double goalValue);
+
+  protected abstract double measuredValue();
+
+  protected double tolerance() {
+    return config.positionTolerance;
+  }
+
+  protected MechanismRequest requestForHome(OwnerToken owner, long cycleId) {
+    if (!config.homingConfigured()) {
+      return requestForIdle(owner, cycleId);
+    }
+    return MechanismRequest.voltage(config.name, config.homingVolts, owner, cycleId);
+  }
+
+  protected void updateSpecialState(CycleContext context) {}
+
+  protected void onRequestCommitted(MechanismRequest request) {}
+
+  protected G resolveGoal(String name) {
+    if (name == null || name.isBlank()) {
+      return null;
+    }
+    try {
+      return Enum.valueOf(goalType, name);
+    } catch (IllegalArgumentException e) {
+      Logger.recordOutput("Mechanisms/" + config.name + "/UnknownGoal", name);
+      return null;
+    }
+  }
+
+  protected int id() {
+    return (config.name + "/" + goalType.getSimpleName()).hashCode();
+  }
+
+  private String limitingReason(boolean atSetpoint) {
+    if (!validFeedback) {
+      return "INVALID_FEEDBACK";
+    }
+    if (activeMode == MechanismIntent.Mode.HOME) {
+      return "HOMING";
+    }
+    if (!homed) {
+      return "NOT_HOMED";
+    }
+    if (grantedGoal == null) {
+      return "NO_GOAL";
+    }
+    return atSetpoint ? "AT_SETPOINT" : "MOVING";
+  }
+}

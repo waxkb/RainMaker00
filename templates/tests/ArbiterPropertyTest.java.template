@@ -1,0 +1,71 @@
+package frc.robot.tests;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import frc.robot.framework.intent.GrantedIntentFrame;
+import frc.robot.framework.intent.IntentArbiter;
+import frc.robot.framework.intent.IntentPayload;
+import frc.robot.framework.intent.IntentRequest;
+import frc.robot.framework.intent.LeasePolicy;
+import frc.robot.framework.intent.OwnerToken;
+import frc.robot.framework.intent.PreemptionPolicy;
+import frc.robot.framework.intent.ReleasePolicy;
+import frc.robot.framework.intent.Resource;
+import frc.robot.framework.intent.ResourceSet;
+import frc.robot.framework.snapshot.RobotSnapshot;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class ArbiterPropertyTest {
+  private record Payload(String name) implements IntentPayload {}
+
+  private static IntentRequest request(
+      long id, String owner, int priority, Resource... resources) {
+    return new IntentRequest(
+        id,
+        owner,
+        0L,
+        ResourceSet.of(resources),
+        new Payload(owner),
+        priority,
+        LeasePolicy.held(),
+        PreemptionPolicy.PREEMPT,
+        ReleasePolicy.RELEASE_ON_END);
+  }
+
+  @Test
+  void higherPriorityWinsRegardlessOfListOrder() {
+    RobotSnapshot snapshot = FakeSnapshot.create(1L);
+    IntentRequest low = request(1L, "low", 100, Resource.FEED);
+    IntentRequest high = request(2L, "high", 300, Resource.FEED);
+
+    IntentArbiter first = new IntentArbiter();
+    GrantedIntentFrame a = first.resolve(snapshot, List.of(low, high), List.of());
+
+    IntentArbiter second = new IntentArbiter();
+    GrantedIntentFrame b = second.resolve(snapshot, List.of(high, low), List.of());
+
+    assertEquals("high", a.grant(Resource.FEED).orElseThrow().token().ownerId());
+    assertEquals("high", b.grant(Resource.FEED).orElseThrow().token().ownerId());
+  }
+
+  @Test
+  void staleReleaseCannotRemoveNewOwner() {
+    RobotSnapshot snapshot = FakeSnapshot.create(1L);
+    IntentArbiter arbiter = new IntentArbiter();
+    IntentRequest first = request(1L, "first", 300, Resource.SHOOTER);
+    IntentRequest second = request(2L, "second", 500, Resource.SHOOTER);
+
+    GrantedIntentFrame initial = arbiter.resolve(snapshot, List.of(first), List.of());
+    OwnerToken oldToken = initial.grant(Resource.SHOOTER).orElseThrow().token();
+
+    GrantedIntentFrame replaced = arbiter.resolve(snapshot, List.of(second), List.of());
+    OwnerToken newToken = replaced.grant(Resource.SHOOTER).orElseThrow().token();
+    assertFalse(oldToken.equals(newToken));
+
+    GrantedIntentFrame afterStaleRelease = arbiter.resolve(snapshot, List.of(second), List.of(oldToken));
+    assertTrue(afterStaleRelease.grant(Resource.SHOOTER).orElseThrow().token().equals(newToken));
+  }
+}

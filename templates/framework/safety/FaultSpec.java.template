@@ -1,0 +1,32 @@
+package frc.robot.framework.safety;
+
+/** Data-driven fault policy. A fault has a capability impact and a concrete safe response. */
+public record FaultSpec(
+    String id,
+    String description,
+    Severity severity,
+    String capability,
+    SafeResponse response,
+    boolean latching,
+    double debounceSeconds) {
+
+  public enum Severity {
+    INFO,
+    DEGRADE,
+    DISABLE_CAPABILITY,
+    SAFE_MECHANISM,
+    SAFE_ROBOT
+  }
+
+  public FaultSpec {
+    if (id == null || id.isBlank()) {
+      throw new IllegalArgumentException("fault id is required");
+    }
+    if (severity == null || response == null) {
+      throw new IllegalArgumentException("fault severity and response are required");
+    }
+    if (debounceSeconds < 0.0 || !Double.isFinite(debounceSeconds)) {
+      throw new IllegalArgumentException("fault debounce must be finite and >= 0");
+    }
+  }
+}

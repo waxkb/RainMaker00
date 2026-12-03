@@ -1,0 +1,21 @@
+package frc.robot.tests;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import frc.robot.framework.time.ReplayDebouncer;
+import org.junit.jupiter.api.Test;
+
+class ReplayDebouncerTest {
+  @Test
+  void usesInjectedClockNotWallTime() {
+    FakeClock clock = new FakeClock(100.0);
+    ReplayDebouncer debouncer = new ReplayDebouncer(0.05, clock);
+
+    assertFalse(debouncer.calculate(true));
+    clock.advance(0.040);
+    assertFalse(debouncer.calculate(true));
+    clock.advance(0.011);
+    assertTrue(debouncer.calculate(true));
+  }
+}

@@ -1,0 +1,31 @@
+package frc.robot.game;
+
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Commands;
+import edu.wpi.first.wpilibj2.command.Subsystem;
+import frc.robot.framework.intent.IntentRequest;
+import frc.robot.framework.intent.IntentSubmitter;
+import frc.robot.framework.intent.OwnerToken;
+
+/** Adapts a WPILib command lifecycle to one intent lease. */
+public final class GameCommands {
+  private final IntentSubmitter intents;
+  private final Subsystem requirement;
+
+  public GameCommands(IntentSubmitter intents, Subsystem requirement) {
+    this.intents = intents;
+    this.requirement = requirement;
+  }
+
+  public Command holdIntent(IntentRequest request) {
+    OwnerToken[] token = {null};
+    return Commands.runEnd(
+            () -> token[0] = intents.submitOrRenew(request, token[0]),
+            () -> {
+              intents.releaseIfOwned(token[0]);
+              token[0] = null;
+            },
+            requirement)
+        .withName(request.ownerId());
+  }
+}

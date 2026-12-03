@@ -1,0 +1,63 @@
+package frc.robot.vision;
+
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Pose3d;
+
+/**
+ * Pure, ordered vision filter. Every rejection has a reason; the service logs it. Add gyro/heading
+ * and innovation checks here when the adapters provide those measurements.
+ */
+public final class VisionFilter {
+  public record Result(boolean accepted, String reason) {}
+
+  private final VisionConfig config;
+
+  public VisionFilter(VisionConfig config) {
+    this.config = config;
+  }
+
+  public Result evaluate(PoseObservation observation, boolean connected, boolean tracking) {
+    if (!connected) {
+      return new Result(false, "DISCONNECTED");
+    }
+    if (!isFinite(observation.estimatedPose())) {
+      return new Result(false, "NON_FINITE_POSE");
+    }
+    if (!Double.isFinite(observation.timestampSeconds())) {
+      return new Result(false, "NON_FINITE_TIMESTAMP");
+    }
+    if (observation.type() == PoseObservation.Type.QUESTNAV && !tracking) {
+      return new Result(false, "TRACKING_LOST");
+    }
+    if (observation.type() != PoseObservation.Type.QUESTNAV) {
+      if (observation.tagCount() <= 0) {
+        return new Result(false, "NO_TAGS");
+      }
+      if (observation.tagCount() == 1
+          && observation.ambiguity() > config.filter().maxSingleTagAmbiguity()) {
+        return new Result(false, "SINGLE_TAG_AMBIGUITY");
+      }
+      if (Math.abs(observation.estimatedPose().getZ()) > config.filter().maxAbsZMeters()) {
+        return new Result(false, "Z_ERROR");
+      }
+    }
+    if (isOutOfBounds(observation.estimatedPose().toPose2d())) {
+      return new Result(false, "OUT_OF_BOUNDS");
+    }
+    return new Result(true, "ACCEPTED");
+  }
+
+  private boolean isOutOfBounds(Pose2d pose) {
+    double margin = config.filter().fieldMarginMeters();
+    return pose.getX() < -margin
+        || pose.getX() > config.fieldLengthMeters() + margin
+        || pose.getY() < -margin
+        || pose.getY() > config.fieldWidthMeters() + margin;
+  }
+
+  private static boolean isFinite(Pose3d pose) {
+    return Double.isFinite(pose.getX())
+        && Double.isFinite(pose.getY())
+        && Double.isFinite(pose.getZ());
+  }
+}

@@ -1,0 +1,103 @@
+package frc.robot.framework.snapshot;
+
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import frc.robot.framework.observation.Validity;
+import frc.robot.framework.safety.SafetyState;
+import java.util.List;
+
+/**
+ * One immutable, timestamped view of the robot. Every decision in a cycle sees the same instance.
+ * Build it with the runtime's SnapshotBuilder; do not mutate it afterwards.
+ */
+public record RobotSnapshot(
+    long cycleId,
+    double decisionTimestampSeconds,
+    double previousCycleTimestampSeconds,
+    double nominalPeriodSeconds,
+    RobotEnvironmentInputs environment,
+    DriveState drive,
+    List<MechanismState> mechanisms,
+    List<VisionIntegrity> vision,
+    SafetyState safety,
+    PowerState power) {
+
+  public RobotSnapshot {
+    mechanisms = mechanisms == null ? List.of() : List.copyOf(mechanisms);
+    vision = vision == null ? List.of() : List.copyOf(vision);
+  }
+
+  public MechanismState mechanism(String name) {
+    for (MechanismState state : mechanisms) {
+      if (state.name().equals(name)) {
+        return state;
+      }
+    }
+    return MechanismState.unknown(name);
+  }
+
+  public record DriveState(
+      Pose2d pose,
+      ChassisSpeeds robotRelativeSpeeds,
+      ChassisSpeeds commandedSpeeds,
+      Rotation2d heading,
+      double angularRateDegreesPerSec,
+      boolean poseValid,
+      String estimatorIntegrity) {
+
+    public static DriveState unknown() {
+      return new DriveState(
+          new Pose2d(),
+          new ChassisSpeeds(),
+          new ChassisSpeeds(),
+          new Rotation2d(),
+          0.0,
+          false,
+          "UNKNOWN");
+    }
+  }
+
+  public record MechanismState(
+      String name,
+      Validity validity,
+      double sampleTimestampSeconds,
+      long sequence,
+      double position,
+      double velocity,
+      double appliedVolts,
+      double statorCurrentAmps,
+      double supplyCurrentAmps,
+      boolean atReference,
+      String limitingReason) {
+
+    public static MechanismState unknown(String name) {
+      return new MechanismState(
+          name,
+          Validity.UNKNOWN,
+          Double.NaN,
+          0L,
+          Double.NaN,
+          Double.NaN,
+          0.0,
+          Double.NaN,
+          Double.NaN,
+          false,
+          "NO_DATA");
+    }
+  }
+
+  public record VisionIntegrity(
+      String source, boolean connected, int accepted, int rejected, String lastRejectionReason) {}
+
+  public record PowerState(
+      double batteryVoltage,
+      double totalCurrentAmps,
+      double requestedCurrentAmps,
+      double allocatedCurrentAmps) {
+
+    public static PowerState unknown() {
+      return new PowerState(Double.NaN, Double.NaN, Double.NaN, Double.NaN);
+    }
+  }
+}

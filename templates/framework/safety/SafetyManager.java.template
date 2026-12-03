@@ -1,0 +1,15 @@
+package frc.robot.framework.safety;
+
+import frc.robot.framework.runtime.ProposedOutputs;
+import frc.robot.framework.snapshot.RobotSnapshot;
+
+/**
+ * Independent safety plane. It consumes the snapshot and proposed requests after arbitration and
+ * may modify, defer or reject any of them. It never depends on game state classes.
+ */
+public interface SafetyManager {
+  SafetyState assess(RobotSnapshot snapshot);
+
+  ProposedOutputs resolve(
+      RobotSnapshot snapshot, SafetyState safety, ProposedOutputs proposed);
+}

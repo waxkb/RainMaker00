@@ -1,0 +1,38 @@
+package frc.robot.mechanisms.arm;
+
+import frc.robot.framework.config.TuningConfig;
+import frc.robot.framework.mechanism.MechanismConfig;
+import frc.robot.framework.mechanism.MotorIO;
+import frc.robot.framework.mechanism.PositionMechanism;
+
+/** Example position mechanism. Goals are physical presets in degrees; 0 is horizontal. */
+public class Arm extends PositionMechanism<Arm.Goal> {
+  public enum Goal implements frc.robot.framework.mechanism.SingleMotorMechanism.Goal {
+    STOW(-15.0),
+    INTAKE(5.0),
+    SCORE(80.0);
+
+    private final double degrees;
+
+    Goal(double degrees) {
+      this.degrees = degrees;
+    }
+
+    @Override
+    public double value() {
+      return degrees;
+    }
+  }
+
+  public Arm(MechanismConfig config, MotorIO io) {
+    super(config, io, Goal.class);
+  }
+
+  public Arm(MechanismConfig config, MotorIO io, TuningConfig tuning) {
+    super(config, io, Goal.class, tuning);
+  }
+
+  public boolean isLow() {
+    return getPosition() < 20.0;
+  }
+}

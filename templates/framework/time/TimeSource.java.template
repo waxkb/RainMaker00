@@ -1,0 +1,6 @@
+package frc.robot.framework.time;
+
+/** The single clock decision code may use. On a robot this is replay-aware. */
+public interface TimeSource {
+  double nowSeconds();
+}

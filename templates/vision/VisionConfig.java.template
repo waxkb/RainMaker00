@@ -1,8 +1,9 @@
 package frc.robot.vision;
 
 import edu.wpi.first.apriltag.AprilTagFieldLayout;
+import java.util.Objects;
 
-/** Annual field/filter/lifecycle configuration; source transforms live in each IO adapter. */
+/** Annual field/filter/trust configuration. Source transforms live in each IO adapter. */
 public record VisionConfig(
     AprilTagFieldLayout tagLayout,
     double fieldLengthMeters,
@@ -10,26 +11,35 @@ public record VisionConfig(
     FilterConfig filter,
     VisionTrustModel trustModel,
     int disabledThrottleSkipFrames,
-    int enabledThrottleSkipFrames) {
+    int enabledThrottleSkipFrames,
+    double maxObservationAgeSeconds) {
+
   public VisionConfig {
-    if (tagLayout == null || filter == null || trustModel == null) {
-      throw new IllegalArgumentException("Vision layout, filter, and trust model are required");
-    }
+    Objects.requireNonNull(tagLayout, "tagLayout");
+    Objects.requireNonNull(filter, "filter");
+    Objects.requireNonNull(trustModel, "trustModel");
     if (!(fieldLengthMeters > 0.0) || !(fieldWidthMeters > 0.0)) {
-      throw new IllegalArgumentException("Field dimensions must be positive");
+      throw new IllegalArgumentException("field dimensions must be positive");
     }
     if (disabledThrottleSkipFrames < 0 || enabledThrottleSkipFrames < 0) {
-      throw new IllegalArgumentException("Throttle values cannot be negative");
+      throw new IllegalArgumentException("throttle skip frames must be >= 0");
+    }
+    if (!(maxObservationAgeSeconds > 0.0)) {
+      throw new IllegalArgumentException("maxObservationAgeSeconds must be > 0");
     }
   }
 
   public record FilterConfig(
       double maxSingleTagAmbiguity,
       double maxAbsZMeters,
-      double fieldMarginMeters) {
+      double fieldMarginMeters,
+      double futureToleranceSeconds) {
     public FilterConfig {
-      if (maxSingleTagAmbiguity < 0.0 || maxAbsZMeters < 0.0 || fieldMarginMeters < 0.0) {
-        throw new IllegalArgumentException("Vision filter limits cannot be negative");
+      if (maxSingleTagAmbiguity < 0.0
+          || maxAbsZMeters < 0.0
+          || fieldMarginMeters < 0.0
+          || futureToleranceSeconds < 0.0) {
+        throw new IllegalArgumentException("vision filter limits must be >= 0");
       }
     }
   }

@@ -1,0 +1,91 @@
+package frc.robot.framework.safety;
+
+import frc.robot.framework.mechanism.MechanismRequest;
+import frc.robot.framework.observation.Validity;
+import frc.robot.framework.runtime.ProposedOutputs;
+import frc.robot.framework.snapshot.RobotSnapshot;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Small reference safety manager. It is intentionally conservative and easy to replace:
+ *
+ * <ul>
+ *   <li>non-finite requests are replaced by the mechanism's configured response;
+ *   <li>invalid/stale feedback blocks position and velocity requests;
+ *   <li>disabled mode replaces normal requests with configured disabled responses.
+ * </ul>
+ *
+ * <p>Add collision, power and coupled-motion checks here as the robot acquires them.
+ */
+public final class DefaultSafetyManager implements SafetyManager {
+  private final Map<String, SafeResponse> feedbackLossResponses;
+  private final Map<String, SafeResponse> disabledResponses;
+
+  public DefaultSafetyManager(
+      Map<String, SafeResponse> feedbackLossResponses,
+      Map<String, SafeResponse> disabledResponses) {
+    this.feedbackLossResponses = Map.copyOf(feedbackLossResponses);
+    this.disabledResponses = Map.copyOf(disabledResponses);
+  }
+
+  @Override
+  public SafetyState assess(RobotSnapshot snapshot) {
+    Map<String, Capability> capabilities = new LinkedHashMap<>();
+    capabilities.put("DRIVE", snapshot.drive().poseValid() ? Capability.AVAILABLE : Capability.DEGRADED);
+    capabilities.put("LOCALIZATION", snapshot.drive().poseValid() ? Capability.AVAILABLE : Capability.UNAVAILABLE);
+    for (RobotSnapshot.MechanismState mechanism : snapshot.mechanisms()) {
+      capabilities.put(
+          "MECHANISM_" + mechanism.name(),
+          mechanism.validity() == Validity.VALID ? Capability.AVAILABLE : Capability.UNAVAILABLE);
+    }
+    capabilities.putAll(snapshot.safety().capabilities());
+
+    boolean ready = snapshot.environment().enabled();
+    String status = ready ? "ENABLED" : "DISABLED";
+    return new SafetyState(ready, status, capabilities, snapshot.safety().activeFaults());
+  }
+
+  @Override
+  public ProposedOutputs resolve(
+      RobotSnapshot snapshot, SafetyState safety, ProposedOutputs proposed) {
+    ProposedOutputs resolved = new ProposedOutputs();
+    resolved.setDriveSpeeds(proposed.driveSpeeds());
+
+    for (Map.Entry<String, MechanismRequest> entry : proposed.mechanisms().entrySet()) {
+      String name = entry.getKey();
+      MechanismRequest request = entry.getValue();
+      MechanismRequest safe =
+          MechanismRequest.safe(
+              name,
+              disabledResponses.getOrDefault(name, SafeResponse.BRAKE_NO_TORQUE),
+              request.owner(),
+              request.cycleId());
+      MechanismRequest feedbackLoss =
+          MechanismRequest.safe(
+              name,
+              feedbackLossResponses.getOrDefault(name, SafeResponse.BRAKE_NO_TORQUE),
+              request.owner(),
+              request.cycleId());
+
+      if (!snapshot.environment().enabled()) {
+        resolved.putMechanism(safe);
+        continue;
+      }
+
+      RobotSnapshot.MechanismState state = snapshot.mechanism(name);
+      boolean feedbackValid = state.validity() == Validity.VALID;
+      boolean needsFeedback =
+          request.mode() == MechanismRequest.Mode.POSITION
+              || request.mode() == MechanismRequest.Mode.VELOCITY
+              || request.mode() == MechanismRequest.Mode.IDLE;
+
+      if (!request.isFinite() || (needsFeedback && !feedbackValid)) {
+        resolved.putMechanism(feedbackLoss);
+      } else {
+        resolved.putMechanism(request);
+      }
+    }
+    return resolved;
+  }
+}

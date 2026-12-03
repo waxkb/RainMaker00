@@ -1,0 +1,53 @@
+package frc.robot.framework.config;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.DoubleSupplier;
+import org.littletonrobotics.junction.networktables.LoggedNetworkNumber;
+
+/**
+ * A number that can be changed from the dashboard under {@code /Tuning/<key>} only when tuning is
+ * enabled. The dashboard value is a logged AdvantageKit input, so replay sees the same value the
+ * robot saw. With tuning disabled, a stray dashboard edit cannot change the robot.
+ */
+public final class LoggedTunableNumber implements DoubleSupplier {
+  private static final String TABLE = "/Tuning";
+
+  private final double defaultValue;
+  private final LoggedNetworkNumber dashboardNumber;
+  private final Map<Integer, Double> lastValues = new HashMap<>();
+
+  public LoggedTunableNumber(String key, double defaultValue, TuningConfig tuning) {
+    this.defaultValue = defaultValue;
+    this.dashboardNumber =
+        tuning != null && tuning.enabled()
+            ? new LoggedNetworkNumber(TABLE + "/" + key, defaultValue)
+            : null;
+  }
+
+  @Override
+  public double getAsDouble() {
+    return dashboardNumber != null ? dashboardNumber.get() : defaultValue;
+  }
+
+  public boolean hasChanged(int id) {
+    double value = getAsDouble();
+    Double previous = lastValues.put(id, value);
+    return previous == null || previous != value;
+  }
+
+  public static void ifChanged(int id, Consumer<double[]> action, LoggedTunableNumber... numbers) {
+    boolean changed = false;
+    for (LoggedTunableNumber number : numbers) {
+      changed |= number.hasChanged(id);
+    }
+    if (changed) {
+      double[] values = new double[numbers.length];
+      for (int i = 0; i < numbers.length; i++) {
+        values[i] = numbers[i].getAsDouble();
+      }
+      action.accept(values);
+    }
+  }
+}

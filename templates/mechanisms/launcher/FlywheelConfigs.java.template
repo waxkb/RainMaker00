@@ -1,0 +1,43 @@
+package frc.robot.mechanisms.launcher;
+
+import frc.robot.framework.intent.Resource;
+import frc.robot.framework.mechanism.MechanismConfig;
+import frc.robot.framework.mechanism.MechanismConfig.MotorModel;
+import frc.robot.framework.safety.SafeResponse;
+
+/** Flywheel configs, one factory per robot. */
+public final class FlywheelConfigs {
+  private FlywheelConfigs() {}
+
+  public static MechanismConfig trainingBot() {
+    return MechanismConfig.builder("Flywheel", 32)
+        .follower(33, true)
+        .rotations()
+        .reduction(1.0)
+        .brakeMode(false)
+        .currentLimits(80.0, 40.0)
+        .kV(0.12)
+        .kP(0.2)
+        .tolerance(0.0, 2.0)
+        .settleTime(0.1)
+        .safeResponses(
+            SafeResponse.COAST_NO_TORQUE,
+            SafeResponse.COAST_NO_TORQUE,
+            SafeResponse.COAST_NO_TORQUE)
+        .resource(new Resource("SHOOTER"))
+        .simMotor(MotorModel.KRAKEN_X60)
+        .simMotorCount(2)
+        .simRoller(0.01)
+        .configVersion("training-v1")
+        .build();
+  }
+
+  public static MechanismConfig woodbot2027() {
+    return trainingBot().toBuilder()
+        .canId(30)
+        .clearFollowers()
+        .follower(31, true)
+        .configVersion("woodbot-2027-v1")
+        .build();
+  }
+}

@@ -1,42 +1,62 @@
 package frc.robot.game;
 
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
-import java.util.function.BooleanSupplier;
-import java.util.function.DoubleSupplier;
+import frc.robot.framework.intent.IntentRequest;
+import frc.robot.framework.intent.LeasePolicy;
+import frc.robot.framework.intent.PreemptionPolicy;
+import frc.robot.framework.intent.ReleasePolicy;
+import frc.robot.framework.intent.Resource;
+import frc.robot.framework.intent.ResourceSet;
+import frc.robot.framework.mechanism.MechanismIntent;
 
-/** Mapping-only OI shell. Replace example commands and ports for the new game. */
+/** Mapping-only OI shell. Replace ports and example bindings for the new game. */
 public final class GameOI {
   private final CommandXboxController driver;
   private final CommandXboxController operator;
-  private final CommandXboxController testController;
 
-  public GameOI(
-      int driverPort,
-      int operatorPort,
-      int testPort,
-      GameCoordinator game,
-      GameCommands commands,
-      BooleanSupplier independentMode) {
+  public GameOI(int driverPort, int operatorPort, GameCommands commands, GameConfig config) {
     driver = new CommandXboxController(driverPort);
     operator = new CommandXboxController(operatorPort);
-    testController = new CommandXboxController(testPort);
 
-    driver.leftTrigger().whileTrue(game.holdState(
-        GameCoordinator.WantedState.INTAKING, GameCoordinator.WantedState.DEFAULT));
-    driver.rightTrigger().whileTrue(commands.scoreWhileDriving(driverX(), driverY()));
-    operator.start().onTrue(game.requestState(GameCoordinator.WantedState.DEFAULT));
+    driver.rightTrigger().whileTrue(commands.holdIntent(new IntentRequest(
+        10L,
+        "oi/intake",
+        0L,
+        ResourceSet.of(Resource.INTAKE),
+        MechanismIntent.goal("Intake", "INTAKE"),
+        config.priority("intake", IntentRequest.PRIORITY_PRIMARY),
+        LeasePolicy.held(),
+        PreemptionPolicy.PREEMPT,
+        ReleasePolicy.RELEASE_ON_END)));
 
-    // Direct-output examples must be implemented in GameCommands and gated to independent mode.
-    testController.a().and(independentMode).whileTrue(commands.testRoller());
+    driver.leftBumper().whileTrue(commands.holdIntent(new IntentRequest(
+        11L,
+        "oi/shoot",
+        0L,
+        ResourceSet.of(Resource.SHOOTER),
+        MechanismIntent.goal("Flywheel", "SHOOT"),
+        config.priority("scoring", IntentRequest.PRIORITY_PRIMARY),
+        LeasePolicy.held(),
+        PreemptionPolicy.PREEMPT,
+        ReleasePolicy.RELEASE_ON_END)));
+
+    operator.start().onTrue(commands.holdIntent(new IntentRequest(
+        12L,
+        "oi/eject",
+        0L,
+        ResourceSet.of(Resource.INTAKE),
+        MechanismIntent.goal("Intake", "EJECT"),
+        config.priority("eject", IntentRequest.PRIORITY_MANUAL_OVERRIDE),
+        LeasePolicy.held(),
+        PreemptionPolicy.PREEMPT,
+        ReleasePolicy.RELEASE_ON_END)).withTimeout(0.2));
   }
 
-  /** Operator-perspective forward positive; drive layer applies units/scaling/alliance policy. */
-  public DoubleSupplier driverX() {
-    return () -> -driver.getLeftY();
+  public double driverX() {
+    return -driver.getLeftY();
   }
 
-  /** Operator-perspective left positive. */
-  public DoubleSupplier driverY() {
-    return () -> -driver.getLeftX();
+  public double driverY() {
+    return -driver.getLeftX();
   }
 }

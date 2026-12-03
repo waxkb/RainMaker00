@@ -1,0 +1,40 @@
+package frc.robot.framework.mechanism;
+
+import frc.robot.framework.intent.IntentPayload;
+
+/** The payload a mechanism command submits. It names a goal or a test voltage, never a motor. */
+public record MechanismIntent(String mechanism, Mode mode, String goalName, double value)
+    implements IntentPayload {
+
+  public enum Mode {
+    IDLE,
+    GOAL,
+    MANUAL_VOLTAGE,
+    HOME
+  }
+
+  public MechanismIntent {
+    if (mechanism == null || mechanism.isBlank()) {
+      throw new IllegalArgumentException("mechanism is required");
+    }
+    if (mode == null) {
+      throw new IllegalArgumentException("mode is required");
+    }
+  }
+
+  public static MechanismIntent goal(String mechanism, String goalName) {
+    return new MechanismIntent(mechanism, Mode.GOAL, goalName, 0.0);
+  }
+
+  public static MechanismIntent voltage(String mechanism, double volts) {
+    return new MechanismIntent(mechanism, Mode.MANUAL_VOLTAGE, "", volts);
+  }
+
+  public static MechanismIntent home(String mechanism) {
+    return new MechanismIntent(mechanism, Mode.HOME, "", 0.0);
+  }
+
+  public static MechanismIntent idle(String mechanism) {
+    return new MechanismIntent(mechanism, Mode.IDLE, "", 0.0);
+  }
+}

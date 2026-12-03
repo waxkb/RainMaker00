@@ -1,0 +1,7 @@
+package frc.robot.framework.intent;
+
+/** What the old owner does when its token is retired. */
+public enum ReleasePolicy {
+  RELEASE_ON_END,
+  HOLD_UNTIL_REPLACED
+}

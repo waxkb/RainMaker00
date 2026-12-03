@@ -1,0 +1,56 @@
+package frc.robot.framework.mechanism;
+
+import frc.robot.framework.mechanism.MechanismConfig.Gains;
+import frc.robot.framework.safety.SafeResponse;
+import org.littletonrobotics.junction.AutoLog;
+
+/**
+ * Hardware interface shared by every single-motor mechanism. Values are in the mechanism units
+ * chosen in {@link MechanismConfig}.
+ *
+ * <p>Every method has an empty default so an anonymous {@code new MotorIO() {}} is a valid no-op IO
+ * for replay or absent hardware. A no-op must report {@code NOT_PRESENT}, never a healthy zero.
+ */
+public interface MotorIO {
+  enum PositionProfile {
+    NORMAL,
+    SMOOTH,
+    AGGRESSIVE
+  }
+
+  @AutoLog
+  class MotorIOInputs {
+    public boolean connected = false;
+    public boolean[] followersConnected = new boolean[0];
+    public String validity = "UNKNOWN";
+    public double sampleTimestampSeconds = Double.NaN;
+    public long sequence = 0L;
+    public double position = Double.NaN;
+    public double velocity = Double.NaN;
+    public double appliedVolts = 0.0;
+    public double statorCurrentAmps = Double.NaN;
+    public double supplyCurrentAmps = Double.NaN;
+    public double tempCelsius = Double.NaN;
+    public boolean atSoftLimit = false;
+    public boolean lowerLimitSwitch = false;
+    public boolean upperLimitSwitch = false;
+    public boolean limitSwitchesValid = false;
+  }
+
+  default void updateInputs(MotorIOInputs inputs) {}
+
+  default void setVoltage(double volts) {}
+
+  default void setVelocity(double unitsPerSecond) {}
+
+  default void setPosition(double units, PositionProfile profile) {}
+
+  default void applySafeResponse(SafeResponse response) {}
+
+  default void resetPosition(double units) {}
+
+  default void setGains(Gains gains) {}
+
+  /** Homing and bring-up only. Every caller must restore limits and log the interval. */
+  default void setSoftLimitsEnabled(boolean enabled) {}
+}

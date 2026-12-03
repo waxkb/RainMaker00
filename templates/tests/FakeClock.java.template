@@ -1,0 +1,21 @@
+package frc.robot.tests;
+
+import frc.robot.framework.time.TimeSource;
+
+/** Mutable clock for pure tests. Advance it explicitly; never read wall time. */
+public final class FakeClock implements TimeSource {
+  private double nowSeconds;
+
+  public FakeClock(double nowSeconds) {
+    this.nowSeconds = nowSeconds;
+  }
+
+  public void advance(double seconds) {
+    nowSeconds += seconds;
+  }
+
+  @Override
+  public double nowSeconds() {
+    return nowSeconds;
+  }
+}

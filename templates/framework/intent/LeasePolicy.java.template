@@ -1,0 +1,21 @@
+package frc.robot.framework.intent;
+
+/**
+ * How long a request survives without renewal. Held commands renew every cycle; a persistent mode
+ * manager must renew explicitly rather than installing an unowned write.
+ */
+public record LeasePolicy(int renewalCycles) {
+  public LeasePolicy {
+    if (renewalCycles < 1) {
+      throw new IllegalArgumentException("renewalCycles must be >= 1");
+    }
+  }
+
+  public static LeasePolicy oneCycle() {
+    return new LeasePolicy(1);
+  }
+
+  public static LeasePolicy held() {
+    return new LeasePolicy(2);
+  }
+}

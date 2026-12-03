@@ -1,0 +1,72 @@
+package frc.robot.framework.mechanism;
+
+import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import frc.robot.framework.observation.Validity;
+import frc.robot.framework.runtime.ControlParticipant;
+import frc.robot.framework.runtime.CycleContext;
+import frc.robot.framework.runtime.SnapshotBuilder;
+import frc.robot.framework.time.ReplayDebouncer;
+import org.littletonrobotics.junction.Logger;
+
+/** A sensor whose debounce uses the replay clock and whose validity is explicit. */
+public final class DebouncedSensor extends SubsystemBase implements ControlParticipant {
+  private final String name;
+  private final SensorIO io;
+  private final SensorIOInputsAutoLogged inputs = new SensorIOInputsAutoLogged();
+  private final double maxAgeSeconds;
+  private final double debounceSeconds;
+  private ReplayDebouncer debouncer;
+  private boolean debouncedActivated;
+
+  public DebouncedSensor(String name, SensorIO io, double debounceSeconds, double maxAgeSeconds) {
+    super(name);
+    this.name = name;
+    this.io = io;
+    this.maxAgeSeconds = maxAgeSeconds;
+    this.debounceSeconds = debounceSeconds;
+  }
+
+  @Override
+  public void periodic() {
+    // Runtime-driven.
+  }
+
+  @Override
+  public void acquire(CycleContext context) {
+    io.updateInputs(inputs);
+    Logger.processInputs("Subsystems/" + name, inputs);
+    if (debouncer == null) {
+      debouncer = new ReplayDebouncer(debounceSeconds, context.time());
+    }
+  }
+
+  @Override
+  public void estimate(CycleContext context, SnapshotBuilder builder) {
+    Validity validity = Validity.parse(inputs.validity);
+    boolean fresh = validity.usable()
+        && Double.isFinite(inputs.sampleTimestampSeconds)
+        && context.timestampSeconds() - inputs.sampleTimestampSeconds <= maxAgeSeconds;
+    boolean raw = inputs.activatedAvailable && inputs.rawActivated;
+    debouncedActivated = fresh && debouncer.calculate(raw);
+    Logger.recordOutput("Sensors/" + name + "/Fresh", fresh);
+    Logger.recordOutput("Sensors/" + name + "/Raw", raw);
+    Logger.recordOutput("Sensors/" + name + "/Debounced", debouncedActivated);
+    Logger.recordOutput("Sensors/" + name + "/Validity", validity.name());
+  }
+
+  public boolean debouncedActivated() {
+    return debouncedActivated;
+  }
+
+  public boolean rawActivated() {
+    return inputs.rawActivated;
+  }
+
+  public boolean connected() {
+    return inputs.connected;
+  }
+
+  public boolean dataUsable() {
+    return Validity.parse(inputs.validity).usable();
+  }
+}

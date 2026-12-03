@@ -1,0 +1,59 @@
+package frc.robot.tests;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import frc.robot.framework.intent.GrantedIntentFrame;
+import frc.robot.framework.intent.IntentPayload;
+import frc.robot.framework.intent.IntentRequest;
+import frc.robot.framework.intent.LeasePolicy;
+import frc.robot.framework.intent.OwnerToken;
+import frc.robot.framework.intent.PreemptionPolicy;
+import frc.robot.framework.intent.ReleasePolicy;
+import frc.robot.framework.intent.Resource;
+import frc.robot.framework.intent.ResourceSet;
+import frc.robot.framework.mechanism.MechanismIntent;
+import frc.robot.framework.runtime.CycleContext;
+import frc.robot.framework.runtime.ProposedOutputs;
+import frc.robot.framework.runtime.SnapshotBuilder;
+import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.mechanisms.intake.Intake;
+import frc.robot.mechanisms.intake.IntakeConfigs;
+import org.junit.jupiter.api.Test;
+
+/** A pure phase-order test: no HAL, no vendor library, no wall clock. */
+class MechanismSimTest {
+  @Test
+  void grantedGoalIsCommittedOnce() {
+    FakeClock clock = new FakeClock(10.0);
+    FakeMotorIO io = new FakeMotorIO();
+    Intake intake = new Intake(IntakeConfigs.trainingBot(), io);
+    CycleContext context = new CycleContext(1L, clock.nowSeconds(), 0.02, clock);
+
+    intake.acquire(context);
+    intake.estimate(context, new SnapshotBuilder(context, FakeSnapshot.create(1L).environment()));
+
+    IntentRequest request = new IntentRequest(
+        1L,
+        "test",
+        0L,
+        ResourceSet.of(Resource.INTAKE),
+        MechanismIntent.goal("Intake", "INTAKE"),
+        IntentRequest.PRIORITY_PRIMARY,
+        LeasePolicy.held(),
+        PreemptionPolicy.PREEMPT,
+        ReleasePolicy.RELEASE_ON_END);
+    OwnerToken token = new OwnerToken("test", 1L);
+    GrantedIntentFrame grants = new GrantedIntentFrame(
+        1L,
+        java.util.Map.of(Resource.INTAKE, new GrantedIntentFrame.Grant(token, request)),
+        java.util.List.of());
+
+    ProposedOutputs outputs = new ProposedOutputs();
+    intake.propose(context, FakeSnapshot.create(1L), grants, outputs);
+    intake.commit(context, FakeSnapshot.create(1L), outputs);
+
+    assertEquals(8.0, io.lastVoltage, 1e-9);
+    assertTrue(outputs.mechanism("Intake") != null);
+  }
+}

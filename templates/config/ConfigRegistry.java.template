@@ -1,0 +1,104 @@
+package frc.robot.config;
+
+import frc.robot.drive.DriveConfig;
+import frc.robot.framework.mechanism.MechanismConfig;
+import frc.robot.vision.VisionConfig;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * One place to catch duplicate CAN assignments, missing config, and configuration drift. The hash
+ * is logged with every run and compared by preflight/replay.
+ */
+public final class ConfigRegistry {
+  private final Map<String, String> entries = new LinkedHashMap<>();
+  private final Set<String> canAssignments = new LinkedHashSet<>();
+  private boolean sealed;
+
+  public void addMechanism(MechanismConfig config) {
+    checkOpen();
+    String key = "mechanism/" + config.name;
+    put(key, config.summary());
+    if (config.installed) {
+      addCan(config.name, config.canBusName, config.canId);
+      for (MechanismConfig.Follower follower : config.followers) {
+        addCan(config.name + " follower", config.canBusName, follower.canId());
+      }
+    }
+  }
+
+  public void addDrive(DriveConfig config) {
+    checkOpen();
+    put("drive", config.canBus() + "|" + config.robotMassKg() + "|" + config.driveBaseRadiusMeters());
+  }
+
+  public void addVision(VisionConfig config) {
+    checkOpen();
+    put(
+        "vision",
+        config.fieldLengthMeters()
+            + "|"
+            + config.fieldWidthMeters()
+            + "|"
+            + config.filter().toString()
+            + "|"
+            + config.maxObservationAgeSeconds());
+  }
+
+  public void addRuntime(RuntimeConfig config) {
+    checkOpen();
+    put("runtime", config.toString());
+  }
+
+  public void seal() {
+    sealed = true;
+  }
+
+  public String hash() {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      for (Map.Entry<String, String> entry : entries.entrySet()) {
+        digest.update(entry.getKey().getBytes(StandardCharsets.UTF_8));
+        digest.update((byte) '=');
+        digest.update(entry.getValue().getBytes(StandardCharsets.UTF_8));
+        digest.update((byte) '\n');
+      }
+      byte[] bytes = digest.digest();
+      StringBuilder builder = new StringBuilder();
+      for (byte b : bytes) {
+        builder.append(String.format("%02x", b));
+      }
+      return builder.toString();
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 unavailable", e);
+    }
+  }
+
+  public Map<String, String> entries() {
+    return Map.copyOf(entries);
+  }
+
+  private void addCan(String owner, String bus, int canId) {
+    String assignment = (bus == null ? "" : bus) + ":" + canId;
+    if (!canAssignments.add(assignment)) {
+      throw new IllegalArgumentException("duplicate CAN assignment " + assignment + " for " + owner);
+    }
+  }
+
+  private void put(String key, String value) {
+    if (entries.putIfAbsent(key, value) != null) {
+      throw new IllegalArgumentException("duplicate config key: " + key);
+    }
+  }
+
+  private void checkOpen() {
+    if (sealed) {
+      throw new IllegalStateException("config registry already sealed");
+    }
+  }
+}

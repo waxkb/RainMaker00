@@ -1,0 +1,40 @@
+package frc.robot.framework.time;
+
+/**
+ * A debouncer driven by an injected {@link TimeSource} instead of WPILib's wall clock.
+ *
+ * <p>Use this for every decision-affecting debounce. It is deliberately small: one boolean, one
+ * last-change timestamp, and no allocation after construction.
+ */
+public final class ReplayDebouncer {
+  private final double debounceSeconds;
+  private final TimeSource time;
+
+  private boolean lastValue = false;
+  private double lastChangeSeconds = Double.NaN;
+
+  public ReplayDebouncer(double debounceSeconds, TimeSource time) {
+    if (debounceSeconds < 0.0 || !Double.isFinite(debounceSeconds)) {
+      throw new IllegalArgumentException("debounceSeconds must be finite and >= 0");
+    }
+    this.debounceSeconds = debounceSeconds;
+    this.time = time;
+  }
+
+  /** Resets the debouncer to a known value at the current time. */
+  public void reset(boolean value) {
+    lastValue = value;
+    lastChangeSeconds = time.nowSeconds();
+  }
+
+  /** Returns the stable value. The result changes only after the input has held for the duration. */
+  public boolean calculate(boolean value) {
+    double now = time.nowSeconds();
+    if (Double.isNaN(lastChangeSeconds) || value != lastValue) {
+      lastValue = value;
+      lastChangeSeconds = now;
+      return false;
+    }
+    return now - lastChangeSeconds >= debounceSeconds;
+  }
+}

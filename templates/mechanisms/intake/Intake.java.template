@@ -1,0 +1,33 @@
+package frc.robot.mechanisms.intake;
+
+import frc.robot.framework.config.TuningConfig;
+import frc.robot.framework.mechanism.MechanismConfig;
+import frc.robot.framework.mechanism.MotorIO;
+import frc.robot.framework.mechanism.RollerMechanism;
+
+/** Example roller. Goals are volts, not game-piece names. */
+public class Intake extends RollerMechanism<Intake.Goal> {
+  public enum Goal implements frc.robot.framework.mechanism.SingleMotorMechanism.Goal {
+    INTAKE(8.0),
+    EJECT(-6.0);
+
+    private final double volts;
+
+    Goal(double volts) {
+      this.volts = volts;
+    }
+
+    @Override
+    public double value() {
+      return volts;
+    }
+  }
+
+  public Intake(MechanismConfig config, MotorIO io) {
+    super(config, io, Goal.class);
+  }
+
+  public Intake(MechanismConfig config, MotorIO io, TuningConfig tuning) {
+    super(config, io, Goal.class, tuning);
+  }
+}

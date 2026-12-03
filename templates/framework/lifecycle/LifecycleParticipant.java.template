@@ -1,0 +1,12 @@
+package frc.robot.framework.lifecycle;
+
+/** Optional ordered lifecycle work. Output safety does not depend on every service remembering it. */
+public interface LifecycleParticipant {
+  default void onDisabledInit() {}
+
+  default void onAutonomousInit() {}
+
+  default void onTeleopInit() {}
+
+  default void onTestInit() {}
+}

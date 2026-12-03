@@ -1,0 +1,20 @@
+package frc.robot.framework.intent;
+
+/**
+ * Proof of ownership. Every renewal and release presents the token; an old command's epoch cannot
+ * release or overwrite a newer owner.
+ */
+public record OwnerToken(String ownerId, long epoch) {
+  public OwnerToken {
+    if (ownerId == null || ownerId.isBlank()) {
+      throw new IllegalArgumentException("ownerId is required");
+    }
+    if (epoch < 0L) {
+      throw new IllegalArgumentException("epoch must be >= 0");
+    }
+  }
+
+  public static OwnerToken unowned(String ownerId) {
+    return new OwnerToken(ownerId, 0L);
+  }
+}

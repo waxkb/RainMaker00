@@ -1,0 +1,21 @@
+package frc.robot.framework.observation;
+
+/** A consumer's freshness contract. Different consumers may need different limits. */
+public record Freshness(double maxAgeSeconds, double futureToleranceSeconds) {
+  public Freshness {
+    if (!Double.isFinite(maxAgeSeconds) || maxAgeSeconds < 0.0) {
+      throw new IllegalArgumentException("maxAgeSeconds must be finite and >= 0");
+    }
+    if (!Double.isFinite(futureToleranceSeconds) || futureToleranceSeconds < 0.0) {
+      throw new IllegalArgumentException("futureToleranceSeconds must be finite and >= 0");
+    }
+  }
+
+  public boolean isFresh(Observation<?> observation, double decisionTimestampSeconds) {
+    if (!observation.validity().usable()) {
+      return false;
+    }
+    double age = observation.ageSeconds(decisionTimestampSeconds);
+    return age >= -futureToleranceSeconds && age <= maxAgeSeconds;
+  }
+}

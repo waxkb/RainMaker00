@@ -16,7 +16,7 @@ The target is not “a generic framework for every robot.” It is a small, shar
 - Analyzed commit: `fa710eedb31eb53b68883fe2bcc5e54ca36268c5` (`feature/questnav-testing`)
 - Scope: 106 production Java files, eight test classes, build configuration, vendor dependencies, deploy assets, dashboard layout, and existing architecture documentation
 - Verification: `./gradlew test` passed all **107 tests** on the analyzed source
-- Template verification: all `.java.template` files compiled with the actual AdvantageKit annotation processor (with only the intentionally season-specific `GameCommands` stub supplied)
+- Template verification: `templates/verify/` provides boundary checks and a sync script; copy the templates into a WPILib/AdvantageKit project and run `./gradlew compileJava test` with the annotation processor enabled
 - The source repository was not modified
 
 Existing RainMaker26 documentation was a starting point. Where current behavior and the target design differ, the documents say **current**, **extract**, or **proposed**. The target contracts are not claims that those capabilities already exist.

@@ -1,0 +1,35 @@
+package frc.robot.framework.lifecycle;
+
+import frc.robot.framework.runtime.DeterministicRuntime;
+import java.util.List;
+
+/** Thin adapter from WPILib mode transitions to the runtime and ordered services. */
+public final class RobotLifecycle {
+  private final DeterministicRuntime runtime;
+  private final List<LifecycleParticipant> participants;
+
+  public RobotLifecycle(DeterministicRuntime runtime, List<LifecycleParticipant> participants) {
+    this.runtime = runtime;
+    this.participants = List.copyOf(participants);
+  }
+
+  public void disabledInit() {
+    runtime.onDisable();
+    participants.forEach(LifecycleParticipant::onDisabledInit);
+  }
+
+  public void autonomousInit() {
+    runtime.onEnable();
+    participants.forEach(LifecycleParticipant::onAutonomousInit);
+  }
+
+  public void teleopInit() {
+    runtime.onEnable();
+    participants.forEach(LifecycleParticipant::onTeleopInit);
+  }
+
+  public void testInit() {
+    runtime.onEnable();
+    participants.forEach(LifecycleParticipant::onTestInit);
+  }
+}

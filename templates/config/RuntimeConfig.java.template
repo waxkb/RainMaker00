@@ -1,0 +1,29 @@
+package frc.robot.config;
+
+import frc.robot.framework.config.TuningConfig;
+
+/** Robot-runtime policy, not game policy. */
+public record RuntimeConfig(
+    double loopPeriodSeconds,
+    boolean tuningEnabled,
+    String logPrefix,
+    int pdhCanId,
+    double brownoutVoltage,
+    boolean competitionBuild) {
+
+  public RuntimeConfig {
+    if (!(loopPeriodSeconds > 0.0)) {
+      throw new IllegalArgumentException("loopPeriodSeconds must be > 0");
+    }
+    if (logPrefix == null || logPrefix.isBlank()) {
+      throw new IllegalArgumentException("logPrefix is required");
+    }
+    if (pdhCanId < 0) {
+      throw new IllegalArgumentException("pdhCanId must be >= 0");
+    }
+  }
+
+  public TuningConfig tuning() {
+    return new TuningConfig(tuningEnabled && !competitionBuild);
+  }
+}

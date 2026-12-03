@@ -1,0 +1,21 @@
+package frc.robot.framework.intent;
+
+/**
+ * A controllable authority, not a hardware object. Seasons add resources as needed; composite
+ * behaviors request all of their resources atomically.
+ */
+public record Resource(String name) {
+  public static final Resource DRIVE_TRANSLATION = new Resource("DRIVE_TRANSLATION");
+  public static final Resource DRIVE_ROTATION = new Resource("DRIVE_ROTATION");
+  public static final Resource INTAKE = new Resource("INTAKE");
+  public static final Resource FEED = new Resource("FEED");
+  public static final Resource SHOOTER = new Resource("SHOOTER");
+  public static final Resource CLIMB = new Resource("CLIMB");
+  public static final Resource TEST = new Resource("TEST");
+
+  public Resource {
+    if (name == null || name.isBlank()) {
+      throw new IllegalArgumentException("resource name is required");
+    }
+  }
+}

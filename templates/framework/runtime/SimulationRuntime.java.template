@@ -1,0 +1,48 @@
+package frc.robot.framework.runtime;
+
+import edu.wpi.first.wpilibj.simulation.BatterySim;
+import frc.robot.framework.mechanism.SimMechanismPlant;
+import frc.robot.framework.snapshot.RobotSnapshot;
+import java.util.List;
+
+/**
+ * Fixed-step simulation service. Put it last in the participant list so it steps after all outputs
+ * are committed. It aggregates current once and shares one battery voltage; no mechanism overwrites
+ * the global battery.
+ */
+public final class SimulationRuntime implements ControlParticipant {
+  private final List<SimMechanismPlant> plants;
+  private final double stepSeconds;
+  private double batteryVoltage = 12.0;
+
+  public SimulationRuntime(List<SimMechanismPlant> plants, double stepSeconds) {
+    this.plants = List.copyOf(plants);
+    this.stepSeconds = stepSeconds;
+  }
+
+  @Override
+  public void onEnable(CycleContext context) {
+    batteryVoltage = 12.0;
+  }
+
+  @Override
+  public void commit(CycleContext context, RobotSnapshot snapshot, ProposedOutputs outputs) {
+    if (!snapshot.environment().enabled() && !snapshot.environment().test()) {
+      return;
+    }
+    double current = 0.0;
+    for (SimMechanismPlant plant : plants) {
+      current += plant.currentAmps();
+    }
+    batteryVoltage = BatterySim.calculateDefaultBatteryLoadedVoltage(current);
+
+    double remaining = context.nominalPeriodSeconds();
+    while (remaining > 0.0) {
+      double dt = Math.min(stepSeconds, remaining);
+      for (SimMechanismPlant plant : plants) {
+        plant.step(dt, batteryVoltage);
+      }
+      remaining -= dt;
+    }
+  }
+}

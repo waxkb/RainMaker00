@@ -1,0 +1,35 @@
+package frc.robot.game;
+
+import frc.robot.framework.snapshot.RobotSnapshot;
+
+/** Pure derived game state. It reads the snapshot and never polls hardware. */
+public final class GameModel {
+  public enum MatchPhase {
+    DISABLED,
+    AUTO,
+    TELEOP,
+    TEST
+  }
+
+  private MatchPhase phase = MatchPhase.DISABLED;
+
+  public void update(RobotSnapshot snapshot) {
+    if (!snapshot.environment().enabled()) {
+      phase = MatchPhase.DISABLED;
+    } else if (snapshot.environment().autonomous()) {
+      phase = MatchPhase.AUTO;
+    } else if (snapshot.environment().teleop()) {
+      phase = MatchPhase.TELEOP;
+    } else {
+      phase = MatchPhase.TEST;
+    }
+  }
+
+  public MatchPhase phase() {
+    return phase;
+  }
+
+  public boolean scoringAllowed(RobotSnapshot snapshot) {
+    return phase == MatchPhase.AUTO || phase == MatchPhase.TELEOP;
+  }
+}

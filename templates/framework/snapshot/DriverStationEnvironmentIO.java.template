@@ -1,0 +1,21 @@
+package frc.robot.framework.snapshot;
+
+import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.Timer;
+
+/** The real-robot environment adapter. Replay uses the logged AutoLogged inputs instead. */
+public final class DriverStationEnvironmentIO implements RobotEnvironmentIO {
+  @Override
+  public void updateInputs(RobotEnvironmentInputs inputs) {
+    inputs.enabled = DriverStation.isEnabled();
+    inputs.autonomous = DriverStation.isAutonomous();
+    inputs.teleop = DriverStation.isTeleop();
+    inputs.test = DriverStation.isTest();
+    inputs.dsAttached = DriverStation.isDSAttached();
+    inputs.alliance =
+        DriverStation.getAlliance().map(Enum::name).orElse("UNKNOWN");
+    inputs.gameSpecificMessage = DriverStation.getGameSpecificMessage();
+    inputs.matchTimeSeconds = DriverStation.getMatchTime();
+    inputs.timestampSeconds = Timer.getFPGATimestamp();
+  }
+}

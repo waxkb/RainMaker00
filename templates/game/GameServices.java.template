@@ -1,0 +1,14 @@
+package frc.robot.game;
+
+import frc.robot.drive.DriveCommands;
+import frc.robot.drive.DriveSignals;
+import frc.robot.framework.intent.IntentSubmitter;
+import frc.robot.framework.snapshot.RobotSnapshot;
+import java.util.function.Supplier;
+
+/** Explicit game dependencies. No service locator and no RobotContainer reference. */
+public record GameServices(
+    Supplier<RobotSnapshot> snapshot,
+    IntentSubmitter intents,
+    DriveSignals drive,
+    DriveCommands driveCommands) {}

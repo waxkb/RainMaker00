@@ -2,8 +2,11 @@ package frc.robot.vision;
 
 import java.util.List;
 
-/** Implemented by the pose estimator; keeps Vision independent of the drivetrain implementation. */
+/** Implemented by the pose estimator. Vision never depends on a concrete drivetrain class. */
 public interface VisionMeasurementSink {
-  /** Consumes the read-only batch synchronously; do not retain the list after returning. */
+  /**
+   * Consumes the read-only batch synchronously. Do not retain the list: it is valid only for the
+   * current cycle.
+   */
   void addVisionMeasurements(List<VisionMeasurement> measurements);
 }

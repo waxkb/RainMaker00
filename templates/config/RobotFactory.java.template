@@ -1,0 +1,14 @@
+package frc.robot.config;
+
+import frc.robot.drive.DriveSignals;
+import frc.robot.framework.runtime.ControlParticipant;
+import frc.robot.game.GameServices;
+
+/** Composition-root factory. Select configuration before constructing devices. */
+public interface RobotFactory {
+  DriveSignals createDrive();
+
+  ControlParticipant createVision(DriveSignals drive);
+
+  ControlParticipant createGame(GameServices services);
+}

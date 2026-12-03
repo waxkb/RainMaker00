@@ -1,0 +1,34 @@
+package frc.robot.framework.runtime;
+
+import frc.robot.framework.intent.GrantedIntentFrame;
+import frc.robot.framework.intent.IntentCollector;
+import frc.robot.framework.snapshot.RobotSnapshot;
+
+/**
+ * Phase hooks for a runtime service or mechanism. Implementations must not write hardware outside
+ * {@link #commit}. {@code periodic()} on a WPILib Subsystem is deliberately not part of this
+ * contract.
+ */
+public interface ControlParticipant {
+  default void acquire(CycleContext context) {}
+
+  default void estimate(CycleContext context, SnapshotBuilder builder) {}
+
+  default void produceIntent(
+      CycleContext context, RobotSnapshot snapshot, IntentCollector intents) {}
+
+  default void propose(
+      CycleContext context,
+      RobotSnapshot snapshot,
+      GrantedIntentFrame grants,
+      ProposedOutputs outputs) {}
+
+  default void commit(
+      CycleContext context, RobotSnapshot snapshot, ProposedOutputs outputs) {}
+
+  default void publish(CycleContext context, RobotSnapshot snapshot) {}
+
+  default void onDisable(CycleContext context) {}
+
+  default void onEnable(CycleContext context) {}
+}

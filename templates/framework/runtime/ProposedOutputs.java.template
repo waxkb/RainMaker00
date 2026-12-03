@@ -1,0 +1,33 @@
+package frc.robot.framework.runtime;
+
+import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import frc.robot.framework.mechanism.MechanismRequest;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Vendor-neutral requests produced after arbitration and before safety/commit. */
+public final class ProposedOutputs {
+  private final Map<String, MechanismRequest> mechanisms = new LinkedHashMap<>();
+  private ChassisSpeeds driveSpeeds = new ChassisSpeeds();
+
+  public void putMechanism(MechanismRequest request) {
+    mechanisms.put(request.mechanism(), request);
+  }
+
+  public MechanismRequest mechanism(String name) {
+    return mechanisms.get(name);
+  }
+
+  public Map<String, MechanismRequest> mechanisms() {
+    return Collections.unmodifiableMap(mechanisms);
+  }
+
+  public ChassisSpeeds driveSpeeds() {
+    return driveSpeeds;
+  }
+
+  public void setDriveSpeeds(ChassisSpeeds speeds) {
+    driveSpeeds = speeds == null ? new ChassisSpeeds() : speeds;
+  }
+}

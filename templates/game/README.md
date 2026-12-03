@@ -1,5 +1,13 @@
-# Game-Layer Templates
+# Game layer
 
-These are intentionally incomplete `.template` skeletons. `GameOI` references a season-specific `GameCommands` class that each game must implement; see `docs/architecture/03-game-specific-guidelines.md` for its command-factory pattern and semantics.
+This layer answers what the robot wants. It does not write outputs, configure motors or read
+hardware.
 
-Do not move these classes into drive, vision, framework, or generic mechanism packages. Capture `RobotEnvironmentInputs` through a real IO adapter once per loop before the coordinator uses it.
+- `GameModel`, `GameField`, `GameRules`, `GameConfig`: pure, testable season state.
+- `GameBehavior`: returns candidates; `GameCoordinator` evaluates them in `produceIntent`.
+- `GameCommands`: maps a command lifecycle to one `IntentRequest` lease.
+- `GameOI`: mapping only.
+- `autos/`: stable metadata and filtering.
+- `skills/`: bounded timing contracts for authored temporal scheduling.
+
+The composition root constructs these with `GameServices`. Nothing below `game` imports it.

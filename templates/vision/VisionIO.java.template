@@ -1,40 +1,24 @@
 package frc.robot.vision;
 
 import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Pose3d;
 import org.littletonrobotics.junction.AutoLog;
 
-/** Vendor-neutral localization source. Timestamps use the FPGA epoch in seconds. */
+/** Vendor-neutral localization source. */
 public interface VisionIO {
   @AutoLog
-  public static class VisionIOInputs {
+  class VisionIOInputs {
     public boolean connected = false;
+    public boolean tracking = false;
     public PoseObservation[] poseObservations = new PoseObservation[0];
     public int[] tagIds = new int[0];
     public boolean hasTarget = false;
-    public double txDeg = 0.0;
-    public double tyDeg = 0.0;
+    public double txDegrees = 0.0;
+    public double tyDegrees = 0.0;
     public int pipeline = 0;
-    public int primaryTagId = -1;
-    public Pose3d cameraPose = new Pose3d();
     public double batteryPercent = -1.0;
     public double deviceLatencyMs = 0.0;
-  }
-
-  public record PoseObservation(
-      double timestampSeconds,
-      Pose3d estimatedPose,
-      double ambiguity,
-      int tagCount,
-      double closestTagDistanceMeters,
-      PoseObservationType type,
-      String sourceName) {}
-
-  public enum PoseObservationType {
-    MEGATAG_1,
-    MEGATAG_2,
-    PHOTONVISION,
-    QUESTNAV
+    public double sampleTimestampSeconds = Double.NaN;
+    public long sequence = 0L;
   }
 
   default void updateInputs(VisionIOInputs inputs) {}

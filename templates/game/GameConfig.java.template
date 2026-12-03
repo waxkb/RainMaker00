@@ -1,0 +1,31 @@
+package frc.robot.game;
+
+import java.util.Map;
+
+/** Season policy: geometry, priorities, timings and target names. No hardware objects. */
+public record GameConfig(
+    String gameName,
+    double fieldLengthMeters,
+    double fieldWidthMeters,
+    Map<String, Integer> priorities,
+    Map<String, Double> timings) {
+
+  public GameConfig {
+    if (gameName == null || gameName.isBlank()) {
+      throw new IllegalArgumentException("gameName is required");
+    }
+    if (!(fieldLengthMeters > 0.0) || !(fieldWidthMeters > 0.0)) {
+      throw new IllegalArgumentException("field dimensions must be positive");
+    }
+    priorities = priorities == null ? Map.of() : Map.copyOf(priorities);
+    timings = timings == null ? Map.of() : Map.copyOf(timings);
+  }
+
+  public int priority(String name, int fallback) {
+    return priorities.getOrDefault(name, fallback);
+  }
+
+  public double timing(String name, double fallback) {
+    return timings.getOrDefault(name, fallback);
+  }
+}

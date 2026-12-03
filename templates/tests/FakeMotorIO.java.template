@@ -1,0 +1,75 @@
+package frc.robot.tests;
+
+import frc.robot.framework.mechanism.MechanismConfig;
+import frc.robot.framework.mechanism.MotorIO;
+import frc.robot.framework.safety.SafeResponse;
+
+/** Deterministic fake IO for mechanism tests. It records outputs instead of moving hardware. */
+public final class FakeMotorIO implements MotorIO {
+  public boolean connected = true;
+  public String validity = "VALID";
+  public double position;
+  public double velocity;
+  public double appliedVolts;
+  public double statorCurrentAmps;
+  public double supplyCurrentAmps;
+  public boolean atSoftLimit;
+  public long sequence;
+
+  public double lastVoltage;
+  public double lastVelocity;
+  public double lastPosition;
+  public PositionProfile lastProfile;
+  public SafeResponse lastSafeResponse;
+  public boolean softLimitsEnabled = true;
+
+  @Override
+  public void updateInputs(MotorIOInputs inputs) {
+    inputs.connected = connected;
+    inputs.followersConnected = new boolean[0];
+    inputs.validity = validity;
+    inputs.sampleTimestampSeconds = 0.0;
+    inputs.sequence = sequence++;
+    inputs.position = position;
+    inputs.velocity = velocity;
+    inputs.appliedVolts = appliedVolts;
+    inputs.statorCurrentAmps = statorCurrentAmps;
+    inputs.supplyCurrentAmps = supplyCurrentAmps;
+    inputs.tempCelsius = 30.0;
+    inputs.atSoftLimit = atSoftLimit;
+  }
+
+  @Override
+  public void setVoltage(double volts) {
+    lastVoltage = volts;
+  }
+
+  @Override
+  public void setVelocity(double unitsPerSecond) {
+    lastVelocity = unitsPerSecond;
+  }
+
+  @Override
+  public void setPosition(double units, PositionProfile profile) {
+    lastPosition = units;
+    lastProfile = profile;
+  }
+
+  @Override
+  public void applySafeResponse(SafeResponse response) {
+    lastSafeResponse = response;
+  }
+
+  @Override
+  public void resetPosition(double units) {
+    position = units;
+  }
+
+  @Override
+  public void setGains(MechanismConfig.Gains gains) {}
+
+  @Override
+  public void setSoftLimitsEnabled(boolean enabled) {
+    softLimitsEnabled = enabled;
+  }
+}

@@ -1,6 +1,6 @@
 # 02 — Mechanism, Vision, and Physical-Control Blueprints
 
-The reusable value here is the physical contract: units, timestamped validity, control/readiness semantics, independent safety, and verification. Copyable Java skeletons remain in [`../../templates/subsystems/`](../../templates/subsystems/) and [`../../templates/vision/`](../../templates/vision/), but they are secondary to this specification.
+The reusable value here is the physical contract: units, timestamped validity, control/readiness semantics, independent safety, and verification. Copyable Java skeletons live under [`../../templates/`](../../templates/); start with [`../../templates/README.md`](../../templates/README.md). They are secondary to this specification.
 
 Do not force a unique mechanism into a generic state machine. Use a custom controller with the same observation, intent, safety, trace and test contracts when that is more faithful. The cross-cutting requirements are defined in [06](06-deterministic-runtime-arbitration-and-safety.md) and [07](07-performance-controls-and-autonomy.md).
 

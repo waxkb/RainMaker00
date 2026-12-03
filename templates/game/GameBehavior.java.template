@@ -1,0 +1,9 @@
+package frc.robot.game;
+
+import frc.robot.framework.intent.IntentCollector;
+import frc.robot.framework.snapshot.RobotSnapshot;
+
+/** A pure policy. It returns candidates; the runtime arbiter decides who wins. */
+public interface GameBehavior {
+  void evaluate(RobotSnapshot snapshot, GameConfig config, IntentCollector intents);
+}

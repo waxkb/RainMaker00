@@ -1,0 +1,69 @@
+package frc.robot.framework.observation;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Iterator;
+import java.util.List;
+
+/**
+ * Bounded queue for asynchronous observations. Drain order is deterministic:
+ * {@code (sourceTimestamp, source, sequence)}. Overflow is explicit and counted; the oldest frame
+ * is dropped rather than silently hiding a fault.
+ */
+public final class ObservationQueue<T> {
+  private static final Comparator<Observation<?>> ORDER =
+      Comparator.comparingDouble(Observation::sourceTimestampSeconds)
+          .thenComparing(Observation::source)
+          .thenComparingLong(Observation::sequence);
+
+  private final int capacity;
+  private final ArrayDeque<Observation<T>> queue = new ArrayDeque<>();
+  private long droppedCount;
+
+  public ObservationQueue(int capacity) {
+    if (capacity <= 0) {
+      throw new IllegalArgumentException("capacity must be > 0");
+    }
+    this.capacity = capacity;
+  }
+
+  public void add(Observation<T> observation) {
+    if (queue.size() >= capacity) {
+      queue.removeFirst();
+      droppedCount++;
+    }
+    queue.addLast(observation);
+  }
+
+  /**
+   * Removes and returns observations that are new enough to use. Frames that are too old are
+   * discarded and counted; frames that are too far in the future are retained.
+   */
+  public List<Observation<T>> drainDue(
+      double decisionTimestampSeconds, double maxAgeSeconds, double futureToleranceSeconds) {
+    List<Observation<T>> due = new ArrayList<>();
+    Iterator<Observation<T>> iterator = queue.iterator();
+    while (iterator.hasNext()) {
+      Observation<T> observation = iterator.next();
+      double age = observation.ageSeconds(decisionTimestampSeconds);
+      if (age > maxAgeSeconds) {
+        iterator.remove();
+        droppedCount++;
+      } else if (age >= -futureToleranceSeconds) {
+        due.add(observation);
+        iterator.remove();
+      }
+    }
+    due.sort(ORDER);
+    return List.copyOf(due);
+  }
+
+  public int size() {
+    return queue.size();
+  }
+
+  public long droppedCount() {
+    return droppedCount;
+  }
+}

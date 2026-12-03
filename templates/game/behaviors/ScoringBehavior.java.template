@@ -1,0 +1,38 @@
+package frc.robot.game.behaviors;
+
+import frc.robot.framework.intent.IntentCollector;
+import frc.robot.framework.intent.IntentRequest;
+import frc.robot.framework.intent.LeasePolicy;
+import frc.robot.framework.intent.PreemptionPolicy;
+import frc.robot.framework.intent.ReleasePolicy;
+import frc.robot.framework.intent.Resource;
+import frc.robot.framework.intent.ResourceSet;
+import frc.robot.framework.mechanism.MechanismIntent;
+import frc.robot.framework.safety.Capability;
+import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.game.GameBehavior;
+import frc.robot.game.GameConfig;
+
+/** Example scoring policy. Replace with the season's actual target/readiness rules. */
+public final class ScoringBehavior implements GameBehavior {
+  @Override
+  public void evaluate(RobotSnapshot snapshot, GameConfig config, IntentCollector intents) {
+    if (!snapshot.environment().teleop() && !snapshot.environment().autonomous()) {
+      return;
+    }
+    if (snapshot.safety().capability("SHOOTING") == Capability.UNAVAILABLE) {
+      return;
+    }
+    int priority = config.priority("scoring", IntentRequest.PRIORITY_PRIMARY);
+    intents.add(new IntentRequest(
+        1L,
+        "game/scoring",
+        0L,
+        ResourceSet.of(Resource.SHOOTER),
+        MechanismIntent.goal("Flywheel", "SHOOT"),
+        priority,
+        LeasePolicy.held(),
+        PreemptionPolicy.PREEMPT,
+        ReleasePolicy.RELEASE_ON_END));
+  }
+}

@@ -1,0 +1,18 @@
+package frc.robot.game;
+
+import frc.robot.framework.snapshot.RobotEnvironmentInputs;
+import frc.robot.framework.snapshot.RobotSnapshot;
+
+/** Pure match-rule helpers. The season fills in zone and phase logic. */
+public final class GameRules {
+  public boolean scoringWindowOpen(RobotSnapshot snapshot) {
+    RobotEnvironmentInputs environment = snapshot.environment();
+    return environment.enabled() && (environment.teleop() || environment.autonomous());
+  }
+
+  public boolean matchDataKnown(RobotEnvironmentInputs environment) {
+    return !"UNKNOWN".equals(environment.alliance())
+        && environment.gameSpecificMessage() != null
+        && !environment.gameSpecificMessage().isBlank();
+  }
+}

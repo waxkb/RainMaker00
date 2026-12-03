@@ -1,0 +1,60 @@
+package frc.robot.tests;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import edu.wpi.first.apriltag.AprilTagFieldLayout;
+import edu.wpi.first.apriltag.AprilTagFields;
+import edu.wpi.first.math.VecBuilder;
+import edu.wpi.first.math.geometry.Pose3d;
+import edu.wpi.first.math.geometry.Rotation3d;
+import frc.robot.vision.PoseObservation;
+import frc.robot.vision.VisionConfig;
+import frc.robot.vision.VisionFilter;
+import frc.robot.vision.VisionTrustModel;
+import org.junit.jupiter.api.Test;
+
+class VisionFilterTest {
+  private static VisionConfig config() {
+    VisionTrustModel trust = observation -> VecBuilder.fill(0.1, 0.1, 0.1);
+    return new VisionConfig(
+        AprilTagFieldLayout.loadField(AprilTagFields.kDefaultField),
+        16.0,
+        8.0,
+        new VisionConfig.FilterConfig(0.3, 0.75, 0.1, 0.05),
+        trust,
+        0,
+        0,
+        0.2);
+  }
+
+  private static PoseObservation observation(int tags, double ambiguity, Pose3d pose) {
+    return new PoseObservation(
+        10.0, 10.01, 1L, pose, ambiguity, tags, 1.0, PoseObservation.Type.MEGATAG_2, "camera");
+  }
+
+  @Test
+  void rejectsAmbiguousSingleTag() {
+    VisionFilter.Result result = new VisionFilter(config())
+        .evaluate(observation(1, 0.8, new Pose3d()), true, true);
+    assertFalse(result.accepted());
+    assertEquals("SINGLE_TAG_AMBIGUITY", result.reason());
+  }
+
+  @Test
+  void rejectsDisconnectedAndOutOfBounds() {
+    VisionFilter filter = new VisionFilter(config());
+    assertEquals("DISCONNECTED", filter.evaluate(observation(2, 0.1, new Pose3d()), false, true).reason());
+    assertEquals(
+        "OUT_OF_BOUNDS",
+        filter.evaluate(observation(2, 0.1, new Pose3d(100.0, 0.0, 0.0, new Rotation3d())), true, true).reason());
+  }
+
+  @Test
+  void acceptsReasonableMultiTagObservation() {
+    VisionFilter.Result result = new VisionFilter(config())
+        .evaluate(observation(2, 0.1, new Pose3d(8.0, 4.0, 0.5, new Rotation3d())), true, true);
+    assertTrue(result.accepted(), result.reason());
+  }
+}

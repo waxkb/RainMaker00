@@ -1,0 +1,32 @@
+package frc.robot.framework.observation;
+
+/** Whether a value is usable for a decision, not merely whether a device answered. */
+public enum Validity {
+  /** Fresh, finite and internally consistent. */
+  VALID,
+  /** Present but older than the consumer's freshness limit. */
+  STALE,
+  /** The device did not answer. */
+  DISCONNECTED,
+  /** Present but failed a finite/range/consistency check. */
+  INVALID,
+  /** The mechanism or sensor is not installed on this robot. */
+  NOT_PRESENT,
+  /** No information has been received yet. */
+  UNKNOWN;
+
+  public boolean usable() {
+    return this == VALID;
+  }
+
+  public static Validity parse(String value) {
+    if (value == null || value.isBlank()) {
+      return UNKNOWN;
+    }
+    try {
+      return valueOf(value);
+    } catch (IllegalArgumentException e) {
+      return INVALID;
+    }
+  }
+}

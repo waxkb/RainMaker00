@@ -1,0 +1,20 @@
+package frc.robot.game.skills;
+
+import frc.robot.framework.intent.ResourceSet;
+import java.util.Set;
+
+/**
+ * A bounded skill's timing contract for authored temporal scheduling. Predicted readiness is for
+ * scheduling only; physical readiness remains measured.
+ */
+public record SkillContract(
+    String skillId,
+    String configVersion,
+    ResourceSet resources,
+    Set<String> capabilities,
+    double expectedDurationSeconds,
+    double softDeadlineSeconds,
+    double hardDeadlineSeconds,
+    double readinessLeadSeconds,
+    boolean safeToInterrupt,
+    String sequentialFallbackSkillId) {}

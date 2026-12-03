@@ -1,0 +1,88 @@
+package frc.robot.framework.safety;
+
+import frc.robot.framework.time.ReplayDebouncer;
+import frc.robot.framework.time.TimeSource;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Minimal fault latching/debounce skeleton. Add snapshot-derived detection expressions and
+ * capability effects per mechanism. Faults use the replay clock, not wall time.
+ */
+public final class FaultManager {
+  private static final class Entry {
+    final FaultSpec spec;
+    final ReplayDebouncer debouncer;
+    boolean active;
+
+    Entry(FaultSpec spec, TimeSource time) {
+      this.spec = spec;
+      this.debouncer = new ReplayDebouncer(spec.debounceSeconds(), time);
+    }
+  }
+
+  private final Map<String, Entry> entries = new LinkedHashMap<>();
+
+  public FaultManager(List<FaultSpec> specs, TimeSource time) {
+    for (FaultSpec spec : specs) {
+      if (entries.putIfAbsent(spec.id(), new Entry(spec, time)) != null) {
+        throw new IllegalArgumentException("duplicate fault id: " + spec.id());
+      }
+    }
+  }
+
+  public void update(String id, boolean condition) {
+    Entry entry = entries.get(id);
+    if (entry == null) {
+      throw new IllegalArgumentException("unknown fault id: " + id);
+    }
+    boolean stable = entry.debouncer.calculate(condition);
+    if (stable) {
+      entry.active = true;
+    } else if (!condition && !entry.spec.latching()) {
+      entry.active = false;
+    }
+  }
+
+  public void acknowledgeAndReset(String id, boolean clearCondition) {
+    Entry entry = entries.get(id);
+    if (entry != null && clearCondition) {
+      entry.active = false;
+      entry.debouncer.reset(false);
+    }
+  }
+
+  public List<String> activeFaults() {
+    List<String> active = new ArrayList<>();
+    for (Entry entry : entries.values()) {
+      if (entry.active) {
+        active.add(entry.spec.id());
+      }
+    }
+    return List.copyOf(active);
+  }
+
+  public Map<String, Capability> capabilityImpacts() {
+    Map<String, Capability> impacts = new LinkedHashMap<>();
+    for (Entry entry : entries.values()) {
+      if (!entry.active || entry.spec.capability() == null || entry.spec.capability().isBlank()) {
+        continue;
+      }
+      Capability impact =
+          switch (entry.spec.severity()) {
+            case INFO -> Capability.AVAILABLE;
+            case DEGRADE -> Capability.DEGRADED;
+            default -> Capability.UNAVAILABLE;
+          };
+      impacts.merge(
+          entry.spec.capability(),
+          impact,
+          (a, b) -> a == Capability.UNAVAILABLE || b == Capability.UNAVAILABLE
+              ? Capability.UNAVAILABLE
+              : Capability.DEGRADED);
+    }
+    return Map.copyOf(impacts);
+  }
+}

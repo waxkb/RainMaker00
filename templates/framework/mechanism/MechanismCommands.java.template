@@ -1,0 +1,139 @@
+package frc.robot.framework.mechanism;
+
+import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.RobotBase;
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Commands;
+import frc.robot.framework.intent.IntentPayload;
+import frc.robot.framework.intent.IntentRequest;
+import frc.robot.framework.intent.IntentSubmitter;
+import frc.robot.framework.intent.LeasePolicy;
+import frc.robot.framework.intent.OwnerToken;
+import frc.robot.framework.intent.PreemptionPolicy;
+import frc.robot.framework.intent.ReleasePolicy;
+import frc.robot.framework.intent.ResourceSet;
+import java.util.function.Supplier;
+
+/**
+ * Command adapters from WPILib lifecycle to intent leases. Commands never call MotorIO. They submit
+ * or renew a request each cycle and release only the token they received.
+ */
+public final class MechanismCommands {
+  private MechanismCommands() {}
+
+  public static <G extends Enum<G> & SingleMotorMechanism.Goal> Command runGoal(
+      SingleMotorMechanism<G> mechanism, IntentSubmitter intents, G goal) {
+    return new IntentCommand(
+            mechanism,
+            intents,
+            () -> MechanismIntent.goal(mechanism.getName(), goal.name()),
+            IntentRequest.PRIORITY_PRIMARY,
+            goal.name())
+        .withName(mechanism.getName() + " run " + goal.name());
+  }
+
+  public static <G extends Enum<G> & SingleMotorMechanism.Goal> Command goToAndWait(
+      SingleMotorMechanism<G> mechanism, IntentSubmitter intents, G goal) {
+    return goToAndWait(mechanism, intents, goal, 3.0);
+  }
+
+  public static <G extends Enum<G> & SingleMotorMechanism.Goal> Command goToAndWait(
+      SingleMotorMechanism<G> mechanism, IntentSubmitter intents, G goal, double timeoutSeconds) {
+    return runGoal(mechanism, intents, goal)
+        .until(() -> mechanism.atGoal(goal))
+        .withTimeout(timeoutSeconds)
+        .withName(mechanism.getName() + " go to " + goal.name());
+  }
+
+  public static Command runVoltage(
+      SingleMotorMechanism<?> mechanism,
+      IntentSubmitter intents,
+      java.util.function.DoubleSupplier volts) {
+    return new IntentCommand(
+            mechanism,
+            intents,
+            () -> MechanismIntent.voltage(mechanism.getName(), volts.getAsDouble()),
+            IntentRequest.PRIORITY_MANUAL_OVERRIDE,
+            "MANUAL")
+        .withName(mechanism.getName() + " manual voltage");
+  }
+
+  public static Command stop(SingleMotorMechanism<?> mechanism, IntentSubmitter intents) {
+    return Commands.runOnce(
+            () -> intents.releaseIfOwned(intents.tokenFor(mechanism.ownerId())), mechanism)
+        .withName(mechanism.getName() + " stop");
+  }
+
+  public static Command home(SingleMotorMechanism<?> mechanism, IntentSubmitter intents) {
+    if (!mechanism.config().homingConfigured()) {
+      return Commands.print(mechanism.getName() + " has no homing configured")
+          .ignoringDisable(true)
+          .withName(mechanism.getName() + " home unavailable");
+    }
+    if (mechanism.config().homingRequiresTestMode
+        && !RobotBase.isSimulation()
+        && !DriverStation.isTest()) {
+      return Commands.print(mechanism.getName() + " homing requires test mode")
+          .ignoringDisable(true)
+          .withName(mechanism.getName() + " home blocked");
+    }
+    return new IntentCommand(
+            mechanism,
+            intents,
+            () -> MechanismIntent.home(mechanism.getName()),
+            IntentRequest.PRIORITY_MANUAL_OVERRIDE,
+            "HOME")
+        .until(mechanism::isHomed)
+        .withTimeout(3.0)
+        .withName(mechanism.getName() + " home");
+  }
+
+  private static final class IntentCommand extends Command {
+    private final SingleMotorMechanism<?> mechanism;
+    private final IntentSubmitter intents;
+    private final Supplier<IntentPayload> payload;
+    private final int priority;
+    private final long requestId;
+    private OwnerToken token;
+
+    private IntentCommand(
+        SingleMotorMechanism<?> mechanism,
+        IntentSubmitter intents,
+        Supplier<IntentPayload> payload,
+        int priority,
+        String requestKey) {
+      this.mechanism = mechanism;
+      this.intents = intents;
+      this.payload = payload;
+      this.priority = priority;
+      this.requestId = (mechanism.ownerId() + "/" + requestKey).hashCode();
+      addRequirements(mechanism);
+    }
+
+    @Override
+    public void execute() {
+      IntentRequest request = new IntentRequest(
+          requestId,
+          mechanism.ownerId(),
+          token == null ? 0L : token.epoch(),
+          ResourceSet.of(mechanism.config().resource),
+          payload.get(),
+          priority,
+          LeasePolicy.held(),
+          PreemptionPolicy.PREEMPT,
+          ReleasePolicy.RELEASE_ON_END);
+      token = intents.submitOrRenew(request, token);
+    }
+
+    @Override
+    public void end(boolean interrupted) {
+      intents.releaseIfOwned(token);
+      token = null;
+    }
+
+    @Override
+    public boolean isFinished() {
+      return false;
+    }
+  }
+}

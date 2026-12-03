@@ -1,0 +1,33 @@
+package frc.robot.mechanisms.launcher;
+
+import frc.robot.framework.config.TuningConfig;
+import frc.robot.framework.mechanism.FlywheelMechanism;
+import frc.robot.framework.mechanism.MechanismConfig;
+import frc.robot.framework.mechanism.MotorIO;
+
+/** Example flywheel. Goals are mechanism rotations per second. */
+public class Flywheel extends FlywheelMechanism<Flywheel.Goal> {
+  public enum Goal implements frc.robot.framework.mechanism.SingleMotorMechanism.Goal {
+    SHOOT(50.0),
+    PASS(35.0);
+
+    private final double rps;
+
+    Goal(double rps) {
+      this.rps = rps;
+    }
+
+    @Override
+    public double value() {
+      return rps;
+    }
+  }
+
+  public Flywheel(MechanismConfig config, MotorIO io) {
+    super(config, io, Goal.class);
+  }
+
+  public Flywheel(MechanismConfig config, MotorIO io, TuningConfig tuning) {
+    super(config, io, Goal.class, tuning);
+  }
+}

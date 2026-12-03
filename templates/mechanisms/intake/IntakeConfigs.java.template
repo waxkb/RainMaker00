@@ -1,0 +1,35 @@
+package frc.robot.mechanisms.intake;
+
+import frc.robot.framework.intent.Resource;
+import frc.robot.framework.mechanism.MechanismConfig;
+import frc.robot.framework.mechanism.MechanismConfig.MotorModel;
+import frc.robot.framework.safety.SafeResponse;
+
+/** Intake roller configs, one factory per robot. */
+public final class IntakeConfigs {
+  private IntakeConfigs() {}
+
+  public static MechanismConfig trainingBot() {
+    return MechanismConfig.builder("Intake", 3)
+        .rotations()
+        .reduction(3.0)
+        .brakeMode(false)
+        .currentLimits(60.0, 40.0)
+        .safeResponses(
+            SafeResponse.COAST_NO_TORQUE,
+            SafeResponse.COAST_NO_TORQUE,
+            SafeResponse.COAST_NO_TORQUE)
+        .resource(new Resource("INTAKE"))
+        .simMotor(MotorModel.KRAKEN_X60)
+        .simRoller(0.001)
+        .configVersion("training-v1")
+        .build();
+  }
+
+  public static MechanismConfig woodbot2027() {
+    return trainingBot().toBuilder()
+        .canId(20) // TODO: set the real CAN ID
+        .configVersion("woodbot-2027-v1")
+        .build();
+  }
+}

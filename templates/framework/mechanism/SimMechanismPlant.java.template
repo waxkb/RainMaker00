@@ -1,0 +1,8 @@
+package frc.robot.framework.mechanism;
+
+/** A simulated plant stepped by the runtime at a fixed timestep. No background threads. */
+public interface SimMechanismPlant {
+  void step(double dtSeconds, double batteryVoltage);
+
+  double currentAmps();
+}

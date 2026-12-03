@@ -1,0 +1,8 @@
+package frc.robot.framework.safety;
+
+/** A capability is what the robot can still do, not whether one device is connected. */
+public enum Capability {
+  AVAILABLE,
+  DEGRADED,
+  UNAVAILABLE
+}

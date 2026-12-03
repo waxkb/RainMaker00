@@ -1,0 +1,21 @@
+package frc.robot.framework.mechanism;
+
+import org.littletonrobotics.junction.AutoLog;
+
+/** Vendor-neutral sensor contract: existence, connection, validity and timestamped measurement. */
+public interface SensorIO {
+  @AutoLog
+  class SensorIOInputs {
+    public boolean present = false;
+    public boolean connected = false;
+    public String validity = "UNKNOWN";
+    public double sampleTimestampSeconds = Double.NaN;
+    public long sequence = 0L;
+    public boolean rawActivated = false;
+    public boolean activatedAvailable = false;
+    public double distanceMeters = Double.NaN;
+    public double signalStrength = Double.NaN;
+  }
+
+  default void updateInputs(SensorIOInputs inputs) {}
+}

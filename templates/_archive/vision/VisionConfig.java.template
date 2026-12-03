@@ -1,0 +1,36 @@
+package frc.robot.vision;
+
+import edu.wpi.first.apriltag.AprilTagFieldLayout;
+
+/** Annual field/filter/lifecycle configuration; source transforms live in each IO adapter. */
+public record VisionConfig(
+    AprilTagFieldLayout tagLayout,
+    double fieldLengthMeters,
+    double fieldWidthMeters,
+    FilterConfig filter,
+    VisionTrustModel trustModel,
+    int disabledThrottleSkipFrames,
+    int enabledThrottleSkipFrames) {
+  public VisionConfig {
+    if (tagLayout == null || filter == null || trustModel == null) {
+      throw new IllegalArgumentException("Vision layout, filter, and trust model are required");
+    }
+    if (!(fieldLengthMeters > 0.0) || !(fieldWidthMeters > 0.0)) {
+      throw new IllegalArgumentException("Field dimensions must be positive");
+    }
+    if (disabledThrottleSkipFrames < 0 || enabledThrottleSkipFrames < 0) {
+      throw new IllegalArgumentException("Throttle values cannot be negative");
+    }
+  }
+
+  public record FilterConfig(
+      double maxSingleTagAmbiguity,
+      double maxAbsZMeters,
+      double fieldMarginMeters) {
+    public FilterConfig {
+      if (maxSingleTagAmbiguity < 0.0 || maxAbsZMeters < 0.0 || fieldMarginMeters < 0.0) {
+        throw new IllegalArgumentException("Vision filter limits cannot be negative");
+      }
+    }
+  }
+}

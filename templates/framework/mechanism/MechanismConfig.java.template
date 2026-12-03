@@ -1,0 +1,537 @@
+package frc.robot.framework.mechanism;
+
+import frc.robot.framework.intent.Resource;
+import frc.robot.framework.safety.SafeResponse;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Everything one single-motor mechanism needs: hardware, gearing, units, gains, limits, safe
+ * responses and simulation model.
+ *
+ * <p>All numbers are in mechanism units. Choose units with {@link Builder#rotations()},
+ * {@link Builder#degrees()} or {@link Builder#meters(double)}. The IO layer converts to motor
+ * rotations; nothing above IO sees motor rotations.
+ *
+ * <p>Build one config per robot with {@link #builder(String, int)}. For a second robot that differs
+ * only slightly, start from the first with {@link #toBuilder()}.
+ */
+public final class MechanismConfig {
+  public enum SimType {
+    ROLLER,
+    ARM,
+    ELEVATOR
+  }
+
+  public enum GravityType {
+    NONE,
+    ELEVATOR,
+    ARM
+  }
+
+  public enum FeedbackSource {
+    /** Absolute encoder, trusted immediately after boot. */
+    ABSOLUTE,
+    /** Must home into a hard stop or limit switch before motion is allowed. */
+    HOMING_REQUIRED,
+    /** The team has mechanically verified that the boot position is correct. */
+    TRUSTED_START
+  }
+
+  public enum MotorModel {
+    KRAKEN_X60,
+    FALCON_500,
+    NEO,
+    NEO_VORTEX
+  }
+
+  public record Follower(int canId, boolean opposeLeader) {
+    public Follower {
+      if (canId < 0) {
+        throw new IllegalArgumentException("follower CAN ID must be >= 0");
+      }
+    }
+  }
+
+  public record Gains(
+      double kP, double kI, double kD, double kS, double kV, double kA, double kG) {}
+
+  public final String name;
+  public final boolean installed;
+
+  public final int canId;
+  public final String canBusName;
+  public final List<Follower> followers;
+  public final boolean inverted;
+  public final boolean brakeMode;
+  public final double statorCurrentLimitAmps;
+  public final double supplyCurrentLimitAmps;
+
+  public final double reduction;
+  public final double unitsPerRotation;
+  public final String unitName;
+
+  public final Gains gains;
+  public final GravityType gravityType;
+  public final double cruiseVelocity;
+  public final double acceleration;
+
+  public final double minPosition;
+  public final double maxPosition;
+  public final double positionTolerance;
+  public final double velocityTolerance;
+  public final double settleTimeSeconds;
+
+  public final double startingPosition;
+  public final double homingVolts;
+  public final double homePosition;
+  public final boolean homingRequiresTestMode;
+  public final FeedbackSource feedbackSource;
+
+  public final SafeResponse disabledResponse;
+  public final SafeResponse feedbackLossResponse;
+  public final SafeResponse faultResponse;
+  public final double maxSampleAgeSeconds;
+
+  public final Resource resource;
+
+  public final SimType simType;
+  public final MotorModel simMotorModel;
+  public final int simMotorCount;
+  public final double simMoiKgMetersSq;
+  public final double simArmLengthMeters;
+  public final double simCarriageMassKg;
+
+  public final String configVersion;
+
+  private MechanismConfig(Builder builder) {
+    if (builder.name == null || builder.name.isBlank()) {
+      throw new IllegalArgumentException("name is required");
+    }
+    if (builder.reduction <= 0.0) {
+      throw new IllegalArgumentException(builder.name + ": reduction must be > 0");
+    }
+    if (builder.unitsPerRotation <= 0.0) {
+      throw new IllegalArgumentException(builder.name + ": unitsPerRotation must be > 0");
+    }
+    if (builder.simType == SimType.ELEVATOR && !"m".equals(builder.unitName)) {
+      throw new IllegalArgumentException(builder.name + ": elevator sim needs meters(drumDiameter)");
+    }
+    if (builder.minPosition >= builder.maxPosition) {
+      throw new IllegalArgumentException(builder.name + ": minPosition must be < maxPosition");
+    }
+    if (builder.maxSampleAgeSeconds <= 0.0) {
+      throw new IllegalArgumentException(builder.name + ": maxSampleAgeSeconds must be > 0");
+    }
+    if (builder.homingVolts != 0.0 && builder.feedbackSource == FeedbackSource.ABSOLUTE) {
+      throw new IllegalArgumentException(
+          builder.name + ": homing is incompatible with an absolute feedback source");
+    }
+
+    name = builder.name;
+    installed = builder.installed;
+    canId = builder.canId;
+    canBusName = builder.canBusName;
+    followers = List.copyOf(builder.followers);
+    inverted = builder.inverted;
+    brakeMode = builder.brakeMode;
+    statorCurrentLimitAmps = builder.statorCurrentLimitAmps;
+    supplyCurrentLimitAmps = builder.supplyCurrentLimitAmps;
+    reduction = builder.reduction;
+    unitsPerRotation = builder.unitsPerRotation;
+    unitName = builder.unitName;
+    gains = new Gains(
+        builder.kP, builder.kI, builder.kD, builder.kS, builder.kV, builder.kA, builder.kG);
+    gravityType = builder.gravityType;
+    cruiseVelocity = builder.cruiseVelocity;
+    acceleration = builder.acceleration;
+    minPosition = builder.minPosition;
+    maxPosition = builder.maxPosition;
+    positionTolerance = builder.positionTolerance;
+    velocityTolerance = builder.velocityTolerance;
+    settleTimeSeconds = builder.settleTimeSeconds;
+    startingPosition = builder.startingPosition;
+    homingVolts = builder.homingVolts;
+    homePosition = builder.homePosition;
+    homingRequiresTestMode = builder.homingRequiresTestMode;
+    feedbackSource = builder.feedbackSource;
+    disabledResponse = Objects.requireNonNull(builder.disabledResponse, "disabledResponse");
+    feedbackLossResponse = Objects.requireNonNull(builder.feedbackLossResponse, "feedbackLossResponse");
+    faultResponse = Objects.requireNonNull(builder.faultResponse, "faultResponse");
+    maxSampleAgeSeconds = builder.maxSampleAgeSeconds;
+    resource = builder.resource != null
+        ? builder.resource
+        : new Resource("MECHANISM_" + builder.name.toUpperCase());
+    simType = builder.simType;
+    simMotorModel = builder.simMotorModel;
+    simMotorCount = builder.simMotorCount > 0
+        ? builder.simMotorCount
+        : 1 + builder.followers.size();
+    simMoiKgMetersSq = builder.simMoiKgMetersSq;
+    simArmLengthMeters = builder.simArmLengthMeters;
+    simCarriageMassKg = builder.simCarriageMassKg;
+    configVersion = builder.configVersion;
+  }
+
+  public boolean hasSoftLimits() {
+    return Double.isFinite(minPosition) || Double.isFinite(maxPosition);
+  }
+
+  public boolean homingConfigured() {
+    return homingVolts != 0.0;
+  }
+
+  public String summary() {
+    return String.join(
+        "|",
+        name,
+        Boolean.toString(installed),
+        Integer.toString(canId),
+        canBusName,
+        followers.toString(),
+        Double.toString(reduction),
+        Double.toString(unitsPerRotation),
+        unitName,
+        gains.toString(),
+        gravityType.name(),
+        Double.toString(minPosition),
+        Double.toString(maxPosition),
+        feedbackSource.name(),
+        disabledResponse.name(),
+        feedbackLossResponse.name(),
+        faultResponse.name(),
+        configVersion);
+  }
+
+  public static Builder builder(String name, int canId) {
+    return new Builder(name, canId);
+  }
+
+  public Builder toBuilder() {
+    return new Builder(this);
+  }
+
+  public MechanismConfig asNotInstalled() {
+    return toBuilder().notInstalled().build();
+  }
+
+  public static final class Builder {
+    private String name;
+    private boolean installed = true;
+    private int canId;
+    private String canBusName = "";
+    private final List<Follower> followers = new ArrayList<>();
+    private boolean inverted = false;
+    private boolean brakeMode = true;
+    private double statorCurrentLimitAmps = 80.0;
+    private double supplyCurrentLimitAmps = 40.0;
+    private double reduction = 1.0;
+    private double unitsPerRotation = 1.0;
+    private String unitName = "rot";
+    private double kP;
+    private double kI;
+    private double kD;
+    private double kS;
+    private double kV;
+    private double kA;
+    private double kG;
+    private GravityType gravityType = GravityType.NONE;
+    private double cruiseVelocity;
+    private double acceleration;
+    private double minPosition = Double.NEGATIVE_INFINITY;
+    private double maxPosition = Double.POSITIVE_INFINITY;
+    private double positionTolerance;
+    private double velocityTolerance;
+    private double settleTimeSeconds = 0.06;
+    private double startingPosition;
+    private double homingVolts;
+    private double homePosition;
+    private boolean homingRequiresTestMode = true;
+    private FeedbackSource feedbackSource = FeedbackSource.TRUSTED_START;
+    private SafeResponse disabledResponse = SafeResponse.BRAKE_NO_TORQUE;
+    private SafeResponse feedbackLossResponse = SafeResponse.BRAKE_NO_TORQUE;
+    private SafeResponse faultResponse = SafeResponse.BRAKE_NO_TORQUE;
+    private double maxSampleAgeSeconds = 0.1;
+    private Resource resource;
+    private SimType simType = SimType.ROLLER;
+    private MotorModel simMotorModel = MotorModel.KRAKEN_X60;
+    private int simMotorCount;
+    private double simMoiKgMetersSq = 0.004;
+    private double simArmLengthMeters = 0.5;
+    private double simCarriageMassKg = 5.0;
+    private String configVersion = "dev";
+
+    private Builder(String name, int canId) {
+      if (name == null || name.isBlank()) {
+        throw new IllegalArgumentException("name is required");
+      }
+      if (canId < 0) {
+        throw new IllegalArgumentException("CAN ID must be >= 0");
+      }
+      this.name = name;
+      this.canId = canId;
+    }
+
+    private Builder(MechanismConfig config) {
+      name = config.name;
+      installed = config.installed;
+      canId = config.canId;
+      canBusName = config.canBusName;
+      followers.addAll(config.followers);
+      inverted = config.inverted;
+      brakeMode = config.brakeMode;
+      statorCurrentLimitAmps = config.statorCurrentLimitAmps;
+      supplyCurrentLimitAmps = config.supplyCurrentLimitAmps;
+      reduction = config.reduction;
+      unitsPerRotation = config.unitsPerRotation;
+      unitName = config.unitName;
+      kP = config.gains.kP();
+      kI = config.gains.kI();
+      kD = config.gains.kD();
+      kS = config.gains.kS();
+      kV = config.gains.kV();
+      kA = config.gains.kA();
+      kG = config.gains.kG();
+      gravityType = config.gravityType;
+      cruiseVelocity = config.cruiseVelocity;
+      acceleration = config.acceleration;
+      minPosition = config.minPosition;
+      maxPosition = config.maxPosition;
+      positionTolerance = config.positionTolerance;
+      velocityTolerance = config.velocityTolerance;
+      settleTimeSeconds = config.settleTimeSeconds;
+      startingPosition = config.startingPosition;
+      homingVolts = config.homingVolts;
+      homePosition = config.homePosition;
+      homingRequiresTestMode = config.homingRequiresTestMode;
+      feedbackSource = config.feedbackSource;
+      disabledResponse = config.disabledResponse;
+      feedbackLossResponse = config.feedbackLossResponse;
+      faultResponse = config.faultResponse;
+      maxSampleAgeSeconds = config.maxSampleAgeSeconds;
+      resource = config.resource;
+      simType = config.simType;
+      simMotorModel = config.simMotorModel;
+      simMotorCount = config.simMotorCount;
+      simMoiKgMetersSq = config.simMoiKgMetersSq;
+      simArmLengthMeters = config.simArmLengthMeters;
+      simCarriageMassKg = config.simCarriageMassKg;
+      configVersion = config.configVersion;
+    }
+
+    public Builder name(String name) {
+      this.name = name;
+      return this;
+    }
+
+    public Builder notInstalled() {
+      installed = false;
+      return this;
+    }
+
+    public Builder canId(int canId) {
+      this.canId = canId;
+      return this;
+    }
+
+    public Builder canBusName(String canBusName) {
+      this.canBusName = canBusName == null ? "" : canBusName;
+      return this;
+    }
+
+    public Builder follower(int canId, boolean opposeLeader) {
+      followers.add(new Follower(canId, opposeLeader));
+      return this;
+    }
+
+    public Builder clearFollowers() {
+      followers.clear();
+      return this;
+    }
+
+    public Builder inverted(boolean inverted) {
+      this.inverted = inverted;
+      return this;
+    }
+
+    public Builder brakeMode(boolean brakeMode) {
+      this.brakeMode = brakeMode;
+      return this;
+    }
+
+    public Builder currentLimits(double statorAmps, double supplyAmps) {
+      statorCurrentLimitAmps = statorAmps;
+      supplyCurrentLimitAmps = supplyAmps;
+      return this;
+    }
+
+    public Builder reduction(double reduction) {
+      this.reduction = reduction;
+      return this;
+    }
+
+    public Builder rotations() {
+      unitsPerRotation = 1.0;
+      unitName = "rot";
+      return this;
+    }
+
+    public Builder degrees() {
+      unitsPerRotation = 360.0;
+      unitName = "deg";
+      return this;
+    }
+
+    public Builder meters(double drumDiameterMeters) {
+      if (drumDiameterMeters <= 0.0) {
+        throw new IllegalArgumentException("drum diameter must be > 0");
+      }
+      unitsPerRotation = Math.PI * drumDiameterMeters;
+      unitName = "m";
+      return this;
+    }
+
+    public Builder kP(double kP) {
+      this.kP = kP;
+      return this;
+    }
+
+    public Builder kI(double kI) {
+      this.kI = kI;
+      return this;
+    }
+
+    public Builder kD(double kD) {
+      this.kD = kD;
+      return this;
+    }
+
+    public Builder kS(double kS) {
+      this.kS = kS;
+      return this;
+    }
+
+    public Builder kV(double kV) {
+      this.kV = kV;
+      return this;
+    }
+
+    public Builder kA(double kA) {
+      this.kA = kA;
+      return this;
+    }
+
+    public Builder kG(double kG) {
+      this.kG = kG;
+      return this;
+    }
+
+    public Builder gravity(GravityType gravityType) {
+      this.gravityType = Objects.requireNonNull(gravityType, "gravityType");
+      return this;
+    }
+
+    public Builder motionMagic(double cruiseVelocity, double acceleration) {
+      this.cruiseVelocity = cruiseVelocity;
+      this.acceleration = acceleration;
+      return this;
+    }
+
+    public Builder softLimits(double minPosition, double maxPosition) {
+      this.minPosition = minPosition;
+      this.maxPosition = maxPosition;
+      return this;
+    }
+
+    public Builder tolerance(double position, double velocity) {
+      positionTolerance = position;
+      velocityTolerance = velocity;
+      return this;
+    }
+
+    public Builder settleTime(double seconds) {
+      settleTimeSeconds = seconds;
+      return this;
+    }
+
+    public Builder startingPosition(double position) {
+      startingPosition = position;
+      return this;
+    }
+
+    public Builder homing(double volts, double hardStopPosition) {
+      return homing(volts, hardStopPosition, true);
+    }
+
+    public Builder homing(double volts, double hardStopPosition, boolean requiresTestMode) {
+      homingVolts = volts;
+      homePosition = hardStopPosition;
+      startingPosition = hardStopPosition;
+      homingRequiresTestMode = requiresTestMode;
+      feedbackSource = FeedbackSource.HOMING_REQUIRED;
+      return this;
+    }
+
+    public Builder feedbackSource(FeedbackSource feedbackSource) {
+      this.feedbackSource = Objects.requireNonNull(feedbackSource, "feedbackSource");
+      return this;
+    }
+
+    public Builder safeResponses(
+        SafeResponse disabled, SafeResponse feedbackLoss, SafeResponse fault) {
+      disabledResponse = Objects.requireNonNull(disabled, "disabled");
+      feedbackLossResponse = Objects.requireNonNull(feedbackLoss, "feedbackLoss");
+      faultResponse = Objects.requireNonNull(fault, "fault");
+      return this;
+    }
+
+    public Builder maxSampleAge(double seconds) {
+      maxSampleAgeSeconds = seconds;
+      return this;
+    }
+
+    public Builder resource(Resource resource) {
+      this.resource = Objects.requireNonNull(resource, "resource");
+      return this;
+    }
+
+    public Builder simMotor(MotorModel model) {
+      simMotorModel = Objects.requireNonNull(model, "model");
+      return this;
+    }
+
+    public Builder simMotorCount(int count) {
+      simMotorCount = count;
+      return this;
+    }
+
+    public Builder simRoller(double moiKgMetersSq) {
+      simType = SimType.ROLLER;
+      simMoiKgMetersSq = moiKgMetersSq;
+      return this;
+    }
+
+    public Builder simArm(double moiKgMetersSq, double armLengthMeters) {
+      simType = SimType.ARM;
+      simMoiKgMetersSq = moiKgMetersSq;
+      simArmLengthMeters = armLengthMeters;
+      return this;
+    }
+
+    public Builder simElevator(double carriageMassKg) {
+      simType = SimType.ELEVATOR;
+      simCarriageMassKg = carriageMassKg;
+      return this;
+    }
+
+    public Builder configVersion(String configVersion) {
+      this.configVersion = configVersion == null ? "dev" : configVersion;
+      return this;
+    }
+
+    public MechanismConfig build() {
+      return new MechanismConfig(this);
+    }
+  }
+}

@@ -1,0 +1,21 @@
+package frc.robot.framework.mechanism;
+
+/**
+ * Readiness is more than one boolean. Consumers can require valid feedback, an exact error,
+ * stability time, or a predicted readiness window.
+ */
+public record MechanismReadiness(
+    String mechanism,
+    boolean valid,
+    boolean atSetpoint,
+    double error,
+    double tolerance,
+    double stableForSeconds,
+    double predictedReadyInSeconds,
+    String limitingReason) {
+
+  public static MechanismReadiness unknown(String mechanism) {
+    return new MechanismReadiness(
+        mechanism, false, false, Double.NaN, Double.NaN, 0.0, Double.NaN, "NO_DATA");
+  }
+}

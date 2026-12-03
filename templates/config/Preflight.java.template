@@ -1,0 +1,58 @@
+package frc.robot.config;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Capability-specific preflight. It reports; it does not write actuators. Use it to arm or degrade
+ * capabilities, never to suppress a safe response.
+ */
+public final class Preflight {
+  public enum Status {
+    GREEN,
+    YELLOW,
+    RED
+  }
+
+  public record Finding(String check, Status status, String capability, String reason) {
+    public Finding {
+      if (check == null || check.isBlank() || status == null) {
+        throw new IllegalArgumentException("check and status are required");
+      }
+    }
+  }
+
+  private final List<Finding> findings = new ArrayList<>();
+
+  public Preflight add(String check, Status status, String capability, String reason) {
+    findings.add(new Finding(check, status, capability, reason));
+    return this;
+  }
+
+  public List<Finding> findings() {
+    return List.copyOf(findings);
+  }
+
+  public Status overall() {
+    Status overall = Status.GREEN;
+    for (Finding finding : findings) {
+      if (finding.status() == Status.RED) {
+        return Status.RED;
+      }
+      if (finding.status() == Status.YELLOW) {
+        overall = Status.YELLOW;
+      }
+    }
+    return overall;
+  }
+
+  public boolean allows(String capability) {
+    for (Finding finding : findings) {
+      if (finding.status() == Status.RED
+          && (capability.equals(finding.capability()) || finding.capability() == null)) {
+        return false;
+      }
+    }
+    return true;
+  }
+}

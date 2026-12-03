@@ -1,0 +1,33 @@
+package frc.robot.framework.runtime;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.littletonrobotics.junction.Logger;
+
+/** Preallocated-ish stage timing for the runtime. Keep this out of decision logic. */
+public final class StageTimer {
+  private final Map<String, Double> starts = new LinkedHashMap<>();
+  private final Map<String, Double> durations = new LinkedHashMap<>();
+
+  public void start(String stage, double timestampSeconds) {
+    starts.put(stage, timestampSeconds);
+  }
+
+  public void stop(String stage, double timestampSeconds) {
+    Double start = starts.get(stage);
+    if (start != null) {
+      durations.put(stage, timestampSeconds - start);
+    }
+  }
+
+  public void log(String prefix) {
+    for (Map.Entry<String, Double> entry : durations.entrySet()) {
+      Logger.recordOutput(prefix + "/" + entry.getKey(), entry.getValue());
+    }
+  }
+
+  public void clear() {
+    starts.clear();
+    durations.clear();
+  }
+}

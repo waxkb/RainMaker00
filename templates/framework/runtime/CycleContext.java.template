@@ -1,0 +1,16 @@
+package frc.robot.framework.runtime;
+
+import frc.robot.framework.time.TimeSource;
+
+/** Identity and time for one runtime cycle. */
+public record CycleContext(
+    long cycleId, double timestampSeconds, double nominalPeriodSeconds, TimeSource time) {
+  public CycleContext {
+    if (cycleId < 0L) {
+      throw new IllegalArgumentException("cycleId must be >= 0");
+    }
+    if (!Double.isFinite(timestampSeconds) || !Double.isFinite(nominalPeriodSeconds)) {
+      throw new IllegalArgumentException("timestamps must be finite");
+    }
+  }
+}

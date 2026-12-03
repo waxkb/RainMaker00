@@ -1,0 +1,31 @@
+package frc.robot.game.autos;
+
+import edu.wpi.first.wpilibj.DriverStation;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/** Pure registry/filter for autos. The chooser lives in the composition root. */
+public final class AutoRegistry {
+  private final List<AutoRoutine> routines = new ArrayList<>();
+
+  public AutoRegistry add(AutoRoutine routine) {
+    routines.add(routine);
+    routines.sort(Comparator.comparing(AutoRoutine::name));
+    return this;
+  }
+
+  public List<AutoRoutine> options(String robotConfig, DriverStation.Alliance alliance) {
+    List<AutoRoutine> options = new ArrayList<>();
+    for (AutoRoutine routine : routines) {
+      if ((routine.supportedRobotConfigs().isEmpty()
+              || routine.supportedRobotConfigs().contains(robotConfig))
+          && (routine.supportedAlliances().isEmpty()
+              || alliance == null
+              || routine.supportedAlliances().contains(alliance))) {
+        options.add(routine);
+      }
+    }
+    return List.copyOf(options);
+  }
+}

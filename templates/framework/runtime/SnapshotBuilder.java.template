@@ -1,0 +1,65 @@
+package frc.robot.framework.runtime;
+
+import frc.robot.framework.safety.SafetyState;
+import frc.robot.framework.snapshot.RobotEnvironmentInputs;
+import frc.robot.framework.snapshot.RobotSnapshot;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/** Mutable builder used only inside EstimateState; its output is frozen. */
+public final class SnapshotBuilder {
+  private final CycleContext context;
+  private final RobotEnvironmentInputs environment;
+  private final List<RobotSnapshot.MechanismState> mechanisms = new ArrayList<>();
+  private final List<RobotSnapshot.VisionIntegrity> vision = new ArrayList<>();
+  private RobotSnapshot.DriveState drive = RobotSnapshot.DriveState.unknown();
+  private SafetyState safety = SafetyState.unknown();
+  private RobotSnapshot.PowerState power = RobotSnapshot.PowerState.unknown();
+  private double previousCycleTimestampSeconds = Double.NaN;
+
+  public SnapshotBuilder(CycleContext context, RobotEnvironmentInputs environment) {
+    this.context = context;
+    this.environment = environment;
+  }
+
+  public void previousCycleTimestamp(double timestampSeconds) {
+    previousCycleTimestampSeconds = timestampSeconds;
+  }
+
+  public void drive(RobotSnapshot.DriveState drive) {
+    this.drive = drive;
+  }
+
+  public void addMechanism(RobotSnapshot.MechanismState state) {
+    mechanisms.add(state);
+  }
+
+  public void addVision(RobotSnapshot.VisionIntegrity integrity) {
+    vision.add(integrity);
+  }
+
+  public void safety(SafetyState safety) {
+    this.safety = safety;
+  }
+
+  public void power(RobotSnapshot.PowerState power) {
+    this.power = power;
+  }
+
+  public RobotSnapshot build() {
+    mechanisms.sort(Comparator.comparing(RobotSnapshot.MechanismState::name));
+    vision.sort(Comparator.comparing(RobotSnapshot.VisionIntegrity::source));
+    return new RobotSnapshot(
+        context.cycleId(),
+        context.timestampSeconds(),
+        previousCycleTimestampSeconds,
+        context.nominalPeriodSeconds(),
+        environment,
+        drive,
+        mechanisms,
+        vision,
+        safety,
+        power);
+  }
+}

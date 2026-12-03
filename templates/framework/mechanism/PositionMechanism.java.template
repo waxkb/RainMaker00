@@ -1,0 +1,134 @@
+package frc.robot.framework.mechanism;
+
+import edu.wpi.first.math.MathUtil;
+import frc.robot.framework.intent.OwnerToken;
+import frc.robot.framework.runtime.CycleContext;
+
+/** A position-controlled arm, pivot, wrist or elevator. Goals are positions in config units. */
+public abstract class PositionMechanism<G extends Enum<G> & SingleMotorMechanism.Goal>
+    extends SingleMotorMechanism<G> {
+
+  private double homingStartSeconds = Double.NaN;
+  private double homingStallSeconds = Double.NaN;
+  private boolean homingComplete;
+  private boolean homingSoftLimitsDisabled;
+
+  protected PositionMechanism(MechanismConfig config, MotorIO io, Class<G> goalType) {
+    super(config, io, goalType);
+  }
+
+  protected PositionMechanism(
+      MechanismConfig config, MotorIO io, Class<G> goalType, frc.robot.framework.config.TuningConfig tuning) {
+    super(config, io, goalType, tuning);
+  }
+
+  @Override
+  protected MechanismRequest requestForGoal(G goal, OwnerToken owner, long cycleId) {
+    if (!homed) {
+      return MechanismRequest.safe(config.name, config.feedbackLossResponse, owner, cycleId);
+    }
+    return MechanismRequest.position(
+        config.name, clamp(goalValue(goal)), MotorIO.PositionProfile.NORMAL, owner, cycleId);
+  }
+
+  @Override
+  protected MechanismRequest requestForIdle(OwnerToken owner, long cycleId) {
+    if (!homed || !Double.isFinite(holdPosition)) {
+      return MechanismRequest.safe(config.name, config.feedbackLossResponse, owner, cycleId);
+    }
+    return MechanismRequest.position(
+        config.name, clamp(holdPosition), MotorIO.PositionProfile.SMOOTH, owner, cycleId);
+  }
+
+  @Override
+  protected MechanismRequest requestForHome(OwnerToken owner, long cycleId) {
+    if (!config.homingConfigured()) {
+      return requestForIdle(owner, cycleId);
+    }
+    return MechanismRequest.voltage(config.name, config.homingVolts, owner, cycleId);
+  }
+
+  @Override
+  protected boolean isNear(double goalValue) {
+    return Math.abs(inputs.position - goalValue) <= config.positionTolerance;
+  }
+
+  @Override
+  protected double measuredValue() {
+    return inputs.position;
+  }
+
+  @Override
+  protected double tolerance() {
+    return config.positionTolerance;
+  }
+
+  @Override
+  protected void updateSpecialState(CycleContext context) {
+    if (getGoal() == null && validFeedback() && !Double.isNaN(inputs.position)) {
+      holdPosition = inputs.position;
+    }
+    if (activeMode() != MechanismIntent.Mode.HOME) {
+      homingStartSeconds = Double.NaN;
+      homingStallSeconds = Double.NaN;
+      return;
+    }
+    if (Double.isNaN(homingStartSeconds)) {
+      homingStartSeconds = context.timestampSeconds();
+    }
+    // Do not mistake the initial stationary moment for the hard stop.
+    if (context.timestampSeconds() - homingStartSeconds < 0.5) {
+      return;
+    }
+    if (Math.abs(inputs.velocity) <= config.velocityTolerance && validFeedback()) {
+      if (Double.isNaN(homingStallSeconds)) {
+        homingStallSeconds = context.timestampSeconds();
+      }
+      if (context.timestampSeconds() - homingStallSeconds >= 0.25) {
+        homingComplete = true;
+      }
+    } else {
+      homingStallSeconds = Double.NaN;
+    }
+  }
+
+  @Override
+  protected void onRequestCommitted(MechanismRequest request) {
+    if (activeMode() == MechanismIntent.Mode.HOME) {
+      if (!homingSoftLimitsDisabled) {
+        // Homing must be allowed to reach the hard stop. The command is test-gated and timed out.
+        io.setSoftLimitsEnabled(false);
+        homingSoftLimitsDisabled = true;
+      }
+      if (homingComplete) {
+        io.resetPosition(config.homePosition);
+        holdPosition = config.homePosition;
+        homed = true;
+        homingComplete = false;
+      }
+    } else if (homingSoftLimitsDisabled) {
+      io.setSoftLimitsEnabled(true);
+      homingSoftLimitsDisabled = false;
+    }
+  }
+
+  @Override
+  public void onDisable(CycleContext context) {
+    super.onDisable(context);
+    homingStartSeconds = Double.NaN;
+    homingStallSeconds = Double.NaN;
+    homingComplete = false;
+    if (homingSoftLimitsDisabled) {
+      io.setSoftLimitsEnabled(true);
+      homingSoftLimitsDisabled = false;
+    }
+  }
+
+  public double getHoldPosition() {
+    return holdPosition;
+  }
+
+  protected double clamp(double position) {
+    return MathUtil.clamp(position, config.minPosition, config.maxPosition);
+  }
+}

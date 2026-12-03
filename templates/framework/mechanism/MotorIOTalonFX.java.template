@@ -1,0 +1,302 @@
+package frc.robot.framework.mechanism;
+
+import com.ctre.phoenix6.BaseStatusSignal;
+import com.ctre.phoenix6.CANBus;
+import com.ctre.phoenix6.StatusCode;
+import com.ctre.phoenix6.StatusSignal;
+import com.ctre.phoenix6.configs.Slot0Configs;
+import com.ctre.phoenix6.configs.SoftwareLimitSwitchConfigs;
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
+import com.ctre.phoenix6.controls.CoastOut;
+import com.ctre.phoenix6.controls.Follower;
+import com.ctre.phoenix6.controls.MotionMagicVoltage;
+import com.ctre.phoenix6.controls.NeutralOut;
+import com.ctre.phoenix6.controls.PositionVoltage;
+import com.ctre.phoenix6.controls.StaticBrake;
+import com.ctre.phoenix6.controls.VelocityVoltage;
+import com.ctre.phoenix6.controls.VoltageOut;
+import com.ctre.phoenix6.hardware.ParentDevice;
+import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.signals.GravityTypeValue;
+import com.ctre.phoenix6.signals.InvertedValue;
+import com.ctre.phoenix6.signals.MotorAlignmentValue;
+import com.ctre.phoenix6.signals.NeutralModeValue;
+import edu.wpi.first.math.MathUtil;
+import edu.wpi.first.units.measure.Angle;
+import edu.wpi.first.units.measure.AngularVelocity;
+import edu.wpi.first.units.measure.Current;
+import edu.wpi.first.units.measure.Temperature;
+import edu.wpi.first.units.measure.Voltage;
+import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.Timer;
+import frc.robot.framework.mechanism.MechanismConfig.Gains;
+import frc.robot.framework.safety.SafeResponse;
+import java.util.function.Supplier;
+
+/**
+ * {@link MotorIO} for a TalonFX leader and any number of TalonFX followers.
+ *
+ * <p>The TalonFX works in mechanism rotations ({@code SensorToMechanismRatio = reduction}); this
+ * class converts positions, velocities and gains to the config's mechanism units. Nothing above IO
+ * sees motor rotations.
+ */
+public class MotorIOTalonFX implements MotorIO {
+  protected final MechanismConfig config;
+  protected final TalonFX leader;
+  protected final TalonFX[] followers;
+  protected final CANBus canBus;
+
+  private final TalonFXConfiguration talonConfig;
+  private final StatusSignal<Angle> position;
+  private final StatusSignal<AngularVelocity> velocity;
+  private final StatusSignal<Voltage> appliedVolts;
+  private final StatusSignal<Current> statorCurrent;
+  private final StatusSignal<Current> supplyCurrent;
+  private final StatusSignal<Temperature> temp;
+  private final StatusSignal<?>[] followerSignals;
+
+  private final VoltageOut voltageRequest = new VoltageOut(0.0);
+  private final MotionMagicVoltage motionMagicRequest = new MotionMagicVoltage(0.0);
+  private final PositionVoltage positionRequest = new PositionVoltage(0.0);
+  private final VelocityVoltage velocityRequest = new VelocityVoltage(0.0);
+  private final NeutralOut neutralRequest = new NeutralOut();
+  private final CoastOut coastRequest = new CoastOut();
+  private final StaticBrake brakeRequest = new StaticBrake();
+
+  private boolean configOk = true;
+  private long sequence;
+
+  public MotorIOTalonFX(MechanismConfig config) {
+    this.config = config;
+    canBus = config.canBusName == null || config.canBusName.isBlank()
+        ? new CANBus()
+        : new CANBus(config.canBusName);
+
+    leader = new TalonFX(config.canId, canBus);
+    talonConfig = buildTalonConfig(config);
+    configOk &= applyConfig(leader, talonConfig);
+
+    if (config.feedbackSource == MechanismConfig.FeedbackSource.TRUSTED_START) {
+      // Only write a starting position when the team has declared the boot position trustworthy.
+      configOk &= tryUntilOk(() -> leader.setPosition(
+          toRotations(config.startingPosition), 0.25));
+    }
+
+    followers = new TalonFX[config.followers.size()];
+    followerSignals = new StatusSignal<?>[followers.length];
+    for (int i = 0; i < followers.length; i++) {
+      MechanismConfig.Follower followerConfig = config.followers.get(i);
+      TalonFX follower = new TalonFX(followerConfig.canId(), canBus);
+      configOk &= applyConfig(follower, talonConfig);
+      follower.setControl(
+          new Follower(
+              config.canId,
+              followerConfig.opposeLeader()
+                  ? MotorAlignmentValue.Opposed
+                  : MotorAlignmentValue.Aligned));
+      followers[i] = follower;
+      followerSignals[i] = follower.getStatorCurrent();
+    }
+
+    position = leader.getPosition();
+    velocity = leader.getVelocity();
+    appliedVolts = leader.getMotorVoltage();
+    statorCurrent = leader.getStatorCurrent();
+    supplyCurrent = leader.getSupplyCurrent();
+    temp = leader.getDeviceTemp();
+
+    BaseStatusSignal.setUpdateFrequencyForAll(
+        50.0, position, velocity, appliedVolts, statorCurrent, supplyCurrent, temp);
+    BaseStatusSignal.setUpdateFrequencyForAll(50.0, followerSignals);
+    ParentDevice.optimizeBusUtilizationForAll(leader);
+    ParentDevice.optimizeBusUtilizationForAll(followers);
+
+    if (!configOk) {
+      DriverStation.reportError(
+          config.name + ": TalonFX configuration failed; check CAN IDs and bus", false);
+    }
+  }
+
+  private static TalonFXConfiguration buildTalonConfig(MechanismConfig config) {
+    TalonFXConfiguration c = new TalonFXConfiguration();
+    c.MotorOutput.Inverted =
+        config.inverted
+            ? InvertedValue.Clockwise_Positive
+            : InvertedValue.CounterClockwise_Positive;
+    c.MotorOutput.NeutralMode =
+        config.brakeMode ? NeutralModeValue.Brake : NeutralModeValue.Coast;
+
+    c.CurrentLimits.StatorCurrentLimit = config.statorCurrentLimitAmps;
+    c.CurrentLimits.StatorCurrentLimitEnable = true;
+    c.CurrentLimits.SupplyCurrentLimit = config.supplyCurrentLimitAmps;
+    c.CurrentLimits.SupplyCurrentLimitEnable = true;
+
+    c.Feedback.SensorToMechanismRatio = config.reduction;
+    c.Slot0 = slot0(config, config.gains);
+
+    c.MotionMagic.MotionMagicCruiseVelocity = config.cruiseVelocity / config.unitsPerRotation;
+    c.MotionMagic.MotionMagicAcceleration = config.acceleration / config.unitsPerRotation;
+    c.SoftwareLimitSwitch = softLimits(config, true);
+    return c;
+  }
+
+  private static Slot0Configs slot0(MechanismConfig config, Gains gains) {
+    double unitsPerRotation = config.unitsPerRotation;
+    Slot0Configs slot = new Slot0Configs();
+    slot.kP = gains.kP() * unitsPerRotation;
+    slot.kI = gains.kI() * unitsPerRotation;
+    slot.kD = gains.kD() * unitsPerRotation;
+    slot.kS = gains.kS();
+    slot.kV = gains.kV() * unitsPerRotation;
+    slot.kA = gains.kA() * unitsPerRotation;
+    slot.kG = config.gravityType == MechanismConfig.GravityType.NONE ? 0.0 : gains.kG();
+    slot.GravityType =
+        config.gravityType == MechanismConfig.GravityType.ARM
+            ? GravityTypeValue.Arm_Cosine
+            : GravityTypeValue.Elevator_Static;
+    return slot;
+  }
+
+  private static SoftwareLimitSwitchConfigs softLimits(MechanismConfig config, boolean enabled) {
+    SoftwareLimitSwitchConfigs limits = new SoftwareLimitSwitchConfigs();
+    if (Double.isFinite(config.maxPosition)) {
+      limits.ForwardSoftLimitThreshold = config.maxPosition / config.unitsPerRotation;
+      limits.ForwardSoftLimitEnable = enabled;
+    }
+    if (Double.isFinite(config.minPosition)) {
+      limits.ReverseSoftLimitThreshold = config.minPosition / config.unitsPerRotation;
+      limits.ReverseSoftLimitEnable = enabled;
+    }
+    return limits;
+  }
+
+  @Override
+  public void updateInputs(MotorIOInputs inputs) {
+    StatusCode status =
+        BaseStatusSignal.refreshAll(
+            position, velocity, appliedVolts, statorCurrent, supplyCurrent, temp);
+    inputs.connected = status.isOK();
+    inputs.sampleTimestampSeconds = position.getTimestamp().getTime();
+    inputs.sequence = sequence++;
+
+    if (inputs.followersConnected.length != followers.length) {
+      inputs.followersConnected = new boolean[followers.length];
+    }
+    boolean followersOk = true;
+    for (int i = 0; i < followers.length; i++) {
+      boolean ok = BaseStatusSignal.refreshAll(followerSignals[i]).isOK();
+      inputs.followersConnected[i] = ok;
+      followersOk &= ok;
+    }
+
+    double age = Timer.getFPGATimestamp() - inputs.sampleTimestampSeconds;
+    if (!configOk) {
+      inputs.validity = "INVALID";
+    } else if (!inputs.connected || !followersOk) {
+      inputs.validity = "DISCONNECTED";
+    } else if (age > config.maxSampleAgeSeconds) {
+      inputs.validity = "STALE";
+    } else {
+      inputs.validity = "VALID";
+    }
+
+    inputs.position = position.getValueAsDouble() * config.unitsPerRotation;
+    inputs.velocity = velocity.getValueAsDouble() * config.unitsPerRotation;
+    inputs.appliedVolts = appliedVolts.getValueAsDouble();
+    inputs.statorCurrentAmps = statorCurrent.getValueAsDouble();
+    inputs.supplyCurrentAmps = supplyCurrent.getValueAsDouble();
+    inputs.tempCelsius = temp.getValueAsDouble();
+    inputs.atSoftLimit =
+        leader.getFault_ForwardSoftLimit().getValue()
+            || leader.getFault_ReverseSoftLimit().getValue();
+    inputs.lowerLimitSwitch = leader.getFault_ReverseSoftLimit().getValue();
+    inputs.upperLimitSwitch = leader.getFault_ForwardSoftLimit().getValue();
+    inputs.limitSwitchesValid = inputs.connected;
+  }
+
+  @Override
+  public void setVoltage(double volts) {
+    leader.setControl(voltageRequest.withOutput(volts));
+  }
+
+  @Override
+  public void setVelocity(double unitsPerSecond) {
+    leader.setControl(velocityRequest.withVelocity(toRotations(unitsPerSecond)));
+  }
+
+  @Override
+  public void setPosition(double units, PositionProfile profile) {
+    double target = MathUtil.clamp(units, config.minPosition, config.maxPosition);
+    boolean smooth =
+        profile == PositionProfile.SMOOTH
+            || (profile == PositionProfile.NORMAL && config.cruiseVelocity > 0.0);
+    if (smooth) {
+      leader.setControl(motionMagicRequest.withPosition(toRotations(target)));
+    } else {
+      leader.setControl(positionRequest.withPosition(toRotations(target)));
+    }
+  }
+
+  @Override
+  public void applySafeResponse(SafeResponse response) {
+    switch (response) {
+      case COAST_NO_TORQUE -> leader.setControl(coastRequest);
+      case BRAKE_NO_TORQUE -> leader.setControl(brakeRequest);
+      case ACTIVE_HOLD, SAFE_RETREAT -> leader.setControl(
+          positionRequest.withPosition(leader.getPosition().getValueAsDouble()));
+      case CONTROLLED_STOP -> leader.setControl(velocityRequest.withVelocity(0.0));
+      case LIMIT_ONLY -> leader.setControl(neutralRequest);
+      case NO_OUTPUT -> {
+        // Deliberately no request: the mechanism is declared absent/nonphysical.
+      }
+    }
+  }
+
+  @Override
+  public void resetPosition(double units) {
+    tryUntilOk(() -> leader.setPosition(toRotations(units), 0.25));
+  }
+
+  @Override
+  public void setGains(Gains gains) {
+    TalonFXConfiguration update = new TalonFXConfiguration();
+    update.Slot0 = slot0(config, gains);
+    // Runtime tuning must not wear flash. Apply without persisting.
+    leader.getConfigurator().apply(update);
+  }
+
+  @Override
+  public void setSoftLimitsEnabled(boolean enabled) {
+    if (!config.hasSoftLimits()) {
+      return;
+    }
+    TalonFXConfiguration update = new TalonFXConfiguration();
+    update.SoftwareLimitSwitch = softLimits(config, enabled);
+    leader.getConfigurator().apply(update);
+  }
+
+  protected double toRotations(double units) {
+    return units / config.unitsPerRotation;
+  }
+
+  protected double toUnits(double rotations) {
+    return rotations * config.unitsPerRotation;
+  }
+
+  public boolean isConfigOk() {
+    return configOk;
+  }
+
+  private static boolean applyConfig(TalonFX device, TalonFXConfiguration configuration) {
+    return tryUntilOk(() -> device.getConfigurator().apply(configuration, 0.25));
+  }
+
+  private static boolean tryUntilOk(Supplier<StatusCode> command) {
+    for (int i = 0; i < 5; i++) {
+      if (command.get().isOK()) {
+        return true;
+      }
+    }
+    return false;
+  }
+}

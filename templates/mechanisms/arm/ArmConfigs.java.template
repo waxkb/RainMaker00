@@ -1,0 +1,50 @@
+package frc.robot.mechanisms.arm;
+
+import frc.robot.framework.intent.Resource;
+import frc.robot.framework.mechanism.MechanismConfig;
+import frc.robot.framework.mechanism.MechanismConfig.FeedbackSource;
+import frc.robot.framework.mechanism.MechanismConfig.GravityType;
+import frc.robot.framework.mechanism.MechanismConfig.MotorModel;
+import frc.robot.framework.safety.SafeResponse;
+
+/** Arm configs, one factory per robot. RobotContainer selects one. */
+public final class ArmConfigs {
+  private ArmConfigs() {}
+
+  public static MechanismConfig woodbot2027() {
+    return MechanismConfig.builder("Arm", 40) // TODO: set the real CAN ID
+        .degrees()
+        .canBusName("")
+        .reduction(60.0)
+        .brakeMode(true)
+        .currentLimits(60.0, 40.0)
+        .kP(0.3)
+        .kD(0.005)
+        .kV(0.02)
+        .kG(0.25)
+        .gravity(GravityType.ARM)
+        .motionMagic(300.0, 600.0)
+        .softLimits(-20.0, 110.0)
+        .tolerance(2.0, 5.0)
+        .homing(-1.5, -20.0)
+        .feedbackSource(FeedbackSource.HOMING_REQUIRED)
+        .safeResponses(
+            SafeResponse.ACTIVE_HOLD,
+            SafeResponse.BRAKE_NO_TORQUE,
+            SafeResponse.BRAKE_NO_TORQUE)
+        .maxSampleAge(0.1)
+        .resource(new Resource("ARM"))
+        .simMotor(MotorModel.KRAKEN_X60)
+        .simArm(0.3, 0.5)
+        .configVersion("woodbot-2027-v1")
+        .build();
+  }
+
+  public static MechanismConfig compbot2027() {
+    return woodbot2027().toBuilder()
+        .canId(51) // TODO: set the real CAN ID
+        .reduction(50.0)
+        .configVersion("compbot-2027-v1")
+        .build();
+  }
+}

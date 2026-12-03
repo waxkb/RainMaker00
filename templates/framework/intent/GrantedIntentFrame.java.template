@@ -1,0 +1,47 @@
+package frc.robot.framework.intent;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/** The frozen result of one arbitration cycle. Control code consumes this, never raw requests. */
+public record GrantedIntentFrame(
+    long cycleId, Map<Resource, Grant> grants, List<String> trace) {
+
+  public record Grant(OwnerToken token, IntentRequest request) {}
+
+  public GrantedIntentFrame {
+    grants = grants == null ? Map.of() : Map.copyOf(grants);
+    trace = trace == null ? List.of() : List.copyOf(trace);
+  }
+
+  public static GrantedIntentFrame empty(long cycleId) {
+    return new GrantedIntentFrame(cycleId, Map.of(), List.of());
+  }
+
+  public Optional<Grant> grant(Resource resource) {
+    return Optional.ofNullable(grants.get(resource));
+  }
+
+  public Optional<OwnerToken> token(Resource resource) {
+    return grant(resource).map(Grant::token);
+  }
+
+  public Optional<IntentPayload> payload(Resource resource) {
+    return grant(resource).map(grant -> grant.request().payload());
+  }
+
+  public boolean owns(Resource resource, OwnerToken token) {
+    Grant grant = grants.get(resource);
+    return token != null && grant != null && token.equals(grant.token());
+  }
+
+  public Map<Resource, IntentRequest> requests() {
+    Map<Resource, IntentRequest> requests = new LinkedHashMap<>();
+    for (Map.Entry<Resource, Grant> entry : grants.entrySet()) {
+      requests.put(entry.getKey(), entry.getValue().request());
+    }
+    return Map.copyOf(requests);
+  }
+}

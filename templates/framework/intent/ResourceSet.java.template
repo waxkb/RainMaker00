@@ -1,0 +1,27 @@
+package frc.robot.framework.intent;
+
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.Set;
+
+/** An atomic set of resources. Acquisition succeeds for all resources or for none. */
+public record ResourceSet(Set<Resource> resources) {
+  public ResourceSet {
+    resources = resources == null ? Set.of() : Set.copyOf(resources);
+    if (resources.isEmpty()) {
+      throw new IllegalArgumentException("a request must name at least one resource");
+    }
+  }
+
+  public static ResourceSet of(Resource... resources) {
+    return new ResourceSet(Set.of(resources));
+  }
+
+  public static ResourceSet of(Collection<Resource> resources) {
+    return new ResourceSet(new LinkedHashSet<>(resources));
+  }
+
+  public boolean contains(Resource resource) {
+    return resources.contains(resource);
+  }
+}

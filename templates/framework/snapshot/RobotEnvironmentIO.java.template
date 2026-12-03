@@ -1,0 +1,6 @@
+package frc.robot.framework.snapshot;
+
+/** One adapter captures every external decision input before the scheduler runs. */
+public interface RobotEnvironmentIO {
+  void updateInputs(RobotEnvironmentInputs inputs);
+}

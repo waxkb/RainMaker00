@@ -1,0 +1,17 @@
+package frc.robot.game.behaviors;
+
+import frc.robot.framework.intent.IntentCollector;
+import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.game.GameBehavior;
+import frc.robot.game.GameConfig;
+
+/**
+ * Placeholder for bounded jam/tracking recovery. It deliberately does nothing until the season has
+ * a measured recovery policy with attempt and time budgets.
+ */
+public final class RecoveryBehavior implements GameBehavior {
+  @Override
+  public void evaluate(RobotSnapshot snapshot, GameConfig config, IntentCollector intents) {
+    // Add bounded recovery candidates here. Never write a mechanism directly.
+  }
+}

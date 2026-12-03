@@ -1,0 +1,7 @@
+package frc.robot.framework.intent;
+
+/**
+ * Marker for a vendor-neutral intent payload. A payload says what the robot wants (a goal, a
+ * trajectory, a target), not what voltage a motor should receive.
+ */
+public interface IntentPayload {}

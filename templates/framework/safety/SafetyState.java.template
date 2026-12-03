@@ -1,0 +1,26 @@
+package frc.robot.framework.safety;
+
+import java.util.List;
+import java.util.Map;
+
+/** The safety plane's current view of the robot. It constrains intents; it is not an intent. */
+public record SafetyState(
+    boolean ready,
+    String overallStatus,
+    Map<String, Capability> capabilities,
+    List<String> activeFaults) {
+
+  public SafetyState {
+    overallStatus = overallStatus == null ? "UNKNOWN" : overallStatus;
+    capabilities = capabilities == null ? Map.of() : Map.copyOf(capabilities);
+    activeFaults = activeFaults == null ? List.of() : List.copyOf(activeFaults);
+  }
+
+  public static SafetyState unknown() {
+    return new SafetyState(false, "UNKNOWN", Map.of(), List.of());
+  }
+
+  public Capability capability(String name) {
+    return capabilities.getOrDefault(name, Capability.UNAVAILABLE);
+  }
+}

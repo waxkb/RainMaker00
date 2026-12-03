@@ -1,0 +1,48 @@
+# Robot Templates
+
+These templates implement the architecture in [`../docs/architecture/`](../docs/architecture/). The
+spec is the design intent; the templates are the concrete starting point. They are `.java.template`
+files because a real robot project supplies the year-specific configuration, vendor versions and
+generated classes.
+
+## Three layers
+
+| Layer | Package | Owns |
+| --- | --- | --- |
+| Runtime | `frc.robot.framework.*` | time, observations, snapshots, intent leases, safety, lifecycle, mechanism kit |
+| Physical | `frc.robot.drive.*`, `frc.robot.vision.*`, `frc.robot.mechanisms.*` | drive config/signals, pose fusion, single-motor mechanisms |
+| Game | `frc.robot.game.*` | pure rules/behaviors, OI mapping, autonomous metadata |
+
+The mechanism kit lives in **`frc.robot.framework.mechanism`** so the base classes, IO contract,
+config and sim are shared without importing game code.
+
+## Copy order
+
+1. `framework/` first: observation envelope, time, snapshot, runtime, intent, safety; then top-level `config/` for identity/factory/preflight.
+2. `framework/mechanism/` and the examples in `mechanisms/`.
+3. `drive/` and `vision/` contracts, then bind them to the concrete swerve/photon/Quest adapters.
+4. `game/` last. Nothing below `game` may import it.
+5. `tests/` alongside the components they test.
+
+## The most important rules
+
+- `periodic()` on a `SubsystemBase` does not write outputs. The deterministic runtime commits.
+- Commands submit or renew an `IntentRequest`; they release only their own `OwnerToken`.
+- Every motor/sensor input has a timestamp and a `Validity`.
+- Disable applies the configured safe response, not a universal zero duty cycle.
+- Named goals are physical presets. Game rules map game intent to them.
+- Simulation is fixed-step and shares one battery model; no `Notifier` wall-clock physics.
+- Tuning is disabled in competition and logged as a replay input when enabled.
+
+## Build recipes
+
+- **Drive only:** `framework/{time,observation,snapshot,runtime,intent,safety,lifecycle}` + `config/` + `drive/`. Do not construct a game object.
+- **One roller:** add `framework/mechanism` + `mechanisms/intake`.
+- **One position mechanism:** add `framework/mechanism` + `mechanisms/arm`; set
+  `feedbackSource(HOMING_REQUIRED)` until the homing/absolute-encoder choice is proven.
+- **Full robot:** add `vision/` and `game/`; keep `RobotContainer` composition-only.
+
+## Migration
+
+`migration/` documents the temporary direct-output bridge. Do not use it in a competition recipe.
+Run `verify/check_boundaries.sh` before merging templates into a project.

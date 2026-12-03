@@ -1,0 +1,13 @@
+package frc.robot.config;
+
+/** The physical robot and the configuration bundle it is expected to run. */
+public record RobotIdentity(String name, String roborioSerial, String configVersion) {
+  public RobotIdentity {
+    if (name == null || name.isBlank()) {
+      throw new IllegalArgumentException("robot name is required");
+    }
+    if (configVersion == null || configVersion.isBlank()) {
+      throw new IllegalArgumentException("configVersion is required");
+    }
+  }
+}
