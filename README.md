@@ -34,6 +34,14 @@ architecture.
 Read **00 → 06 → 07 → 08 → 09** for the target system. Read 01–03 for framework, mechanism, and
 game implementation guidance. The templates are in [`templates/`](templates/README.md).
 
+## Working with agents
+
+[`AGENTS.md`](AGENTS.md) is the always-loaded router: the nine runtime invariants, the tier rules,
+and a task → card table. Per-area cards live in [`docs/agents/`](docs/agents/README.md) and cite spec
+sections by anchor, so an agent reads one card and a few sections instead of the whole spec set. The
+layout is installable into a robot repository unchanged. `./scripts/check_agents_docs.sh` enforces
+file budgets, anchor resolution, and invariant drift against `06 §1`.
+
 ## The runtime in one view
 
 ```text
