@@ -10,7 +10,7 @@ generated classes.
 | Layer | Package | Owns |
 | --- | --- | --- |
 | Runtime | `frc.robot.framework.*` | time, observations, snapshots, intent leases, safety, lifecycle, mechanism kit |
-| Physical | `frc.robot.drive.*`, `frc.robot.vision.*`, `frc.robot.mechanisms.*` | drive config/signals, pose fusion, single-motor mechanisms |
+| Physical | `frc.robot.drive.*`, `frc.robot.vision.*`, `frc.robot.mechanisms.*`, `frc.robot.autos.*` | drive config/signals, BLine path chooser, pose fusion, single-motor mechanisms |
 | Game | `frc.robot.game.*` | pure rules/behaviors, OI mapping, autonomous metadata |
 
 The mechanism kit lives in **`frc.robot.framework.mechanism`** so the base classes, IO contract,
@@ -20,7 +20,7 @@ config and sim are shared without importing game code.
 
 1. `framework/` first: observation envelope, time, snapshot, runtime, intent, safety; then top-level `config/` for identity/factory/preflight.
 2. `framework/mechanism/` and the examples in `mechanisms/`.
-3. `drive/` and `vision/` contracts, then bind them to the concrete swerve/photon/Quest adapters.
+3. `drive/` and `vision/` contracts, then bind them to the concrete swerve/photon/Quest adapters. Add `vendordeps/` and `autos/` for BLine path following.
 4. `game/` last. Nothing below `game` may import it.
 5. `tests/` alongside the components they test.
 
@@ -36,13 +36,16 @@ config and sim are shared without importing game code.
 
 ## Build recipes
 
-- **Drive only:** `framework/{time,observation,snapshot,runtime,intent,safety,lifecycle}` + `config/` + `drive/`. Do not construct a game object.
+- **Drive only:** `framework/{time,observation,snapshot,runtime,intent,safety,lifecycle}` + `config/` + `drive/`. Add `vendordeps/BLine-Lib.json` and `autos/` for path following. Do not construct a game object.
 - **One roller:** add `framework/mechanism` + `mechanisms/intake`.
 - **One position mechanism:** add `framework/mechanism` + `mechanisms/arm`; set
   `feedbackSource(HOMING_REQUIRED)` until the homing/absolute-encoder choice is proven.
 - **Full robot:** add `vision/` and `game/`; keep `RobotContainer` composition-only.
 
 ## Migration
+
+BLine path setup, including the vendordep and "just add paths" deploy layout, is documented in
+[`autos/README.md`](autos/README.md).
 
 `migration/` documents the temporary direct-output bridge. Do not use it in a competition recipe.
 Run `verify/check_boundaries.sh` before merging templates into a project.

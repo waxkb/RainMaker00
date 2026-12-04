@@ -1,9 +1,0 @@
-package frc.robot.vision;
-
-import java.util.List;
-
-/** Implemented by the pose estimator; keeps Vision independent of the drivetrain implementation. */
-public interface VisionMeasurementSink {
-  /** Consumes the read-only batch synchronously; do not retain the list after returning. */
-  void addVisionMeasurements(List<VisionMeasurement> measurements);
-}

@@ -1,8 +1,11 @@
 # RainMaker Robot Architecture
 
-This repository contains an architecture extraction of **FRC 360's RainMaker26** and a target design for a deterministic, measurable, fault-tolerant FRC control system. It is an engineering guide and template set, not yet a runnable robot project.
+This repository defines a deterministic, measurable, fault-tolerant FRC control system and provides
+a template set for implementing it. It is an engineering guide and template set, not yet a runnable
+robot project.
 
-The target is not “a generic framework for every robot.” It is a small, sharp runtime plus season-specific controls that can:
+The target is not “a generic framework for every robot.” It is a small, sharp runtime plus
+season-specific controls that can:
 
 - Make every decision from one timestamped, freshness-checked snapshot.
 - Arbitrate driver, auto, assistance, and recovery intents with explicit leases, priorities, and preemption.
@@ -10,33 +13,26 @@ The target is not “a generic framework for every robot.” It is a small, shar
 - Degrade capability deliberately instead of treating health as telemetry only.
 - Replay match decisions automatically and release against measured latency, accuracy, timing, and reliability gates.
 
-## Source and verification baseline
-
-- Source: `/home/max/RainMaker26`
-- Analyzed commit: `fa710eedb31eb53b68883fe2bcc5e54ca36268c5` (`feature/questnav-testing`)
-- Scope: 106 production Java files, eight test classes, build configuration, vendor dependencies, deploy assets, dashboard layout, and existing architecture documentation
-- Verification: `./gradlew test` passed all **107 tests** on the analyzed source
-- Template verification: `templates/verify/` provides boundary checks and a sync script; copy the templates into a WPILib/AdvantageKit project and run `./gradlew compileJava test` with the annotation processor enabled
-- The source repository was not modified
-
-Existing RainMaker26 documentation was a starting point. Where current behavior and the target design differ, the documents say **current**, **extract**, or **proposed**. The target contracts are not claims that those capabilities already exist.
+The reusable specification is self-contained. Source-specific extraction notes and refactor plans
+are isolated in [`docs/refactor/`](docs/refactor/README.md) and are not dependencies of the target
+architecture.
 
 ## Architecture documents
 
 | Document | Purpose |
 | --- | --- |
-| [00 — Architecture and Codebase Tier Map](docs/architecture/00-codebase-tier-map.md) | North star, dependency rules, reuse limits, and classification of current assets |
-| [01 — Core Framework Spec](docs/architecture/01-core-framework-spec.md) | Hardware IO, simulation, swerve/odometry, path following, deterministic shell, and logging |
+| [00 — Architecture Tier Map and Dependency Rules](docs/architecture/00-codebase-tier-map.md) | North star, tier definitions, dependency rules, configuration ownership, and reuse acceptance |
+| [01 — Core Framework Spec](docs/architecture/01-core-framework-spec.md) | Hardware IO, simulation, swerve/odometry, BLine path following, deterministic shell, and logging |
 | [02 — Mechanism and Vision Blueprints](docs/architecture/02-subsystem-and-vision-blueprints.md) | Physical contracts, mechanism-specific safety, estimation integrity, and hardware/sim parity |
 | [03 — Game Intent, OI, Commands, and Autos](docs/architecture/03-game-specific-guidelines.md) | Replaceable game policies, resource intents, command lifecycle, and bounded autonomous behavior |
-| [04 — Component Spec Sheets](docs/architecture/04-component-spec-sheets.md) | Component-by-component current responsibilities, extraction decisions, and acceptance gates |
-| [05 — Refactoring and Performance Roadmap](docs/architecture/05-refactoring-roadmap.md) | Concrete coupling findings, migration sequence, and foundation/competitive release gates |
 | [06 — Deterministic Runtime, Arbitration, and Safety](docs/architecture/06-deterministic-runtime-arbitration-and-safety.md) | **Canonical cycle contract**, snapshots/freshness, intent leases/epochs, independent safety, faults, and degraded operation |
 | [07 — Performance, Controls, Estimation, and Autonomy](docs/architecture/07-performance-controls-and-autonomy.md) | Latency compensation, constrained drive/mechanism control, calibrated estimation, continuous targeting, auto budgets, and numerical targets |
 | [08 — Verification, Replay Regression, and Release Engineering](docs/architecture/08-verification-replay-and-release.md) | Decision replay, match-log corpus, property/fault tests, performance distributions, and immutable release provenance |
 | [09 — Pragmatic Autonomy, Independent Liveness, and Match Operations](docs/architecture/09-pragmatic-autonomy-and-match-operations.md) | Device-level failure containment, match-day preflight, authored temporal skill scheduling, and optional time-synced external perception |
+| [Refactor and extraction notes](docs/refactor/README.md) | Source-specific asset classification, component sheets, and the isolated extraction roadmap |
 
-Read **00 → 06 → 07 → 08 → 09** for the target system. Read 01–05 for source-specific extraction and implementation guidance. Document 09 also defines small delivery slices so these capabilities can be adopted without building a general planner or ML platform.
+Read **00 → 06 → 07 → 08 → 09** for the target system. Read 01–03 for framework, mechanism, and
+game implementation guidance. The templates are in [`templates/`](templates/README.md).
 
 ## The runtime in one view
 
@@ -53,7 +49,9 @@ timestamped IO / OI / environment / asynchronous observations
   → complete decision/performance trace
 ```
 
-The WPILib command scheduler orchestrates intent. It is not the output-safety mechanism. Vision callbacks do not mutate state concurrently, game commands do not write hardware, and an old command's cleanup cannot release a newer owner's lease.
+The WPILib command scheduler orchestrates intent. It is not the output-safety mechanism. Vision
+callbacks do not mutate state concurrently, game commands do not write hardware, and an old
+command's cleanup cannot release a newer owner's lease.
 
 ## Three-tier reuse model
 
@@ -61,7 +59,9 @@ The WPILib command scheduler orchestrates intent. It is not the output-safety me
 2. **Semi-permanent physical implementation:** mechanism IO/controllers, calibrated localization, drive assistance, robot configuration, and diagnostics. Retain contracts only where physically appropriate; replace geometry, IDs, gains, models, and setpoints.
 3. **Volatile game layer:** resources/priorities, targets and zones, game rules, driver/operator intent, bounded behavior graphs, auto routines, and game dashboards.
 
-**Reuse concrete code only when the contract is genuinely stable.** Otherwise reuse interfaces, decision traces, safety rules, tests, and logging conventions. Unique mechanisms deserve custom control; hypothetical future configurability does not justify another abstraction layer.
+**Reuse concrete code only when the contract is genuinely stable.** Otherwise reuse interfaces,
+decision traces, safety rules, tests, and logging conventions. Unique mechanisms deserve custom
+control; hypothetical future configurability does not justify another abstraction layer.
 
 ## Recommended implementation order
 

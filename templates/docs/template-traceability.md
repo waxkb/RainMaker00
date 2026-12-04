@@ -11,4 +11,5 @@
 | No-op is not readiness | `MotorIONoop`, `Validity` | readiness valid false |
 | Deterministic sim | `MotorIOSim`, `SimulationRuntime` | fixed steps, shared battery |
 | Vision rejection reasons | `VisionFilter`, `VisionService` | `tests/VisionFilterTest` |
+| BLine paths are assets | `drive/BLinePathFollower`, `autos/BLinePathChooser` | path scan/validation; no PathPlanner imports |
 | Config drift is loud | `ConfigRegistry`, `Preflight` | duplicate CAN ID throws; hash logged |

@@ -51,7 +51,7 @@ Use device-local control for the fastest servo loops and a deterministic robot l
 | Camera/network acquisition | IO adapters, possibly asynchronous | Timestamp and enqueue immutable observations; never mutate estimator/game state concurrently |
 | Logging/dashboard publication | End of cycle | Loss/coalescing policy must not affect control |
 
-The main robot loop is **soft real-time Java**, not a hard real-time operating system. Do not claim deadline guarantees. Measure deadline misses, bound blocking calls, and put survival behavior in device limits and mechanism-specific safety responses.
+The main robot loop is **soft real-time Java**, not a hard real-time operating system. Measure deadline misses, bound blocking calls, and put survival behavior in device limits and mechanism-specific safety responses.
 
 ## 3. The per-cycle data contract
 
@@ -116,7 +116,7 @@ The explicit runtime owns ordering. Mechanism `periodic()` methods must not inde
 - A vision frame drained in cycle `N` may affect pose and targeting in cycle `N`, but never retroactively modify an earlier decision.
 - A request issued by an event marker in the same cycle as driver scoring follows the same priority/lease rules as any other conflict. Scheduler order is not a priority system.
 - Output acknowledgements and device health observed in cycle `N+1` are associated with the request's cycle ID where hardware timing permits.
-- A logical output batch is not falsely described as physically atomic. Device writes have bounded status handling; a failed write marks the batch incomplete, records which actuators were attempted, and drives the coupled-group fault response. There is no claim that an unacknowledged request was applied.
+- A logical output batch is not falsely described as physically atomic. Device writes have bounded status handling; a failed write marks the batch incomplete, records which actuators were attempted, and drives the coupled-group fault response. An unacknowledged request is not treated as applied.
 
 ## 4. Snapshot, time, and freshness
 

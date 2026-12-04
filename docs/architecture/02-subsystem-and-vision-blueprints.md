@@ -21,7 +21,7 @@ mechanisms/<name>/
 
 ### Runtime-participating lifecycle
 
-RainMaker26's `StateMachineSubsystem<I, IO>` is currently used only by `Indexer`; other mechanisms repeat similar logic. Extract common behavior only where the contract is stable, and split the phases regardless of inheritance:
+Use a shared lifecycle only where the contract is stable, and split the phases regardless of inheritance:
 
 ```text
 AcquireInputs:   io.updateInputs(inputs) with timestamps/validity; process raw log
@@ -35,18 +35,18 @@ Publish:         log measured/reference/committed state and limiting reasons
 onDisable:       invalidate ordinary ownership and apply configured safe response
 ```
 
-`updateState()` consumes the frozen snapshot; logging has no behavioral side effects. `IntakeRoller.isJammed()` currently mutates a timer and is also called during logging—move that calculation into the update phase and log the cached result.
+`updateState()` consumes the frozen snapshot; logging has no behavioral side effects. Jam detection and other timers update in the update phase and are logged as cached results.
 
 ### Wanted versus internal states
 
 - **Wanted state:** externally requested behavior (`IDLE`, `RUNNING`, `HOLDING_POSITION`).
 - **Internal state:** sensed execution phase (`OFF`, `MOVING`, `AT_SETPOINT`, `RECOVERING`, `FAULTED`).
-- Do not duplicate wanted=current enums unless the mechanism is simple; simple rollers may use one state enum.
+- Do not duplicate wanted/internal enums unless the mechanism is simple; simple rollers may use one state enum.
 - Use `AT_SETPOINT` only when measured/debounced feedback supports it. No-op or disconnected IO must not fabricate physical readiness.
 
 ### Control ownership
 
-RainMaker26's `SUPERSTRUCTURE`/`INDEPENDENT` switch is useful for tuning, but make ownership explicit:
+Coordinated and independent tuning modes must make ownership explicit:
 
 | Mode | Wanted-state writer | Output writer | Intended use |
 | --- | --- | --- | --- |
@@ -95,7 +95,7 @@ public interface RollerIO extends StateMachineSubsystemIO<RollerIOInputsAutoLogg
 - Implements jam detection from a snapshot of current/velocity with one replay-aware timer. Return a `JAMMED` status; the game decides whether/how to reverse and how many attempts are allowed.
 - Supports one or multiple motors with independent health. If followers share a shaft, velocity checks may use the leader but disconnect alerts must cover every motor.
 
-**Do not embed:** `ASSIST_SHOOTING`, `PREVENT_JAM`, fuel-specific unjam attempts, or WoodBot robot-type switches. Inject a `RollerControlConfig` instead.
+**Do not embed:** game-piece-specific assist/prevent-jam modes, unjam attempts, or robot-type switches. Inject a control config instead.
 
 **Tests:** state→correct setpoint, configured safe response on end/disable, jam enters after exact debounce duration, jam recovery, retry cap in game policy, no-op safety, real/sim units.
 
@@ -127,7 +127,7 @@ Annual configuration:
 - Motor count, inversion, gearing, current/torque limits.
 - Whether velocity dips are a valid launch sensor. If the new game/mechanism does not support that inference, use a real beam-break/time-of-flight sensor instead.
 
-Current `Flywheel` reads `Constants.getRobotType()` to disable coast on WoodBot. Replace with `coastStrategy` in config. Current sim maps all three velocity methods to the same PID request, so unit-test launch/recovery logic separately and document that controller dynamics are not equivalent.
+Put coast behavior in the mechanism config, not in a robot-type switch. If simulation maps multiple velocity modes to one PID request, unit-test launch/recovery logic separately and document that controller dynamics are not equivalent.
 
 **Readiness outputs:** `targetRPM`, measured RPM per motor, tolerance, `atSetpoint`, `underSpeed`, `launchCount`, current state, and each readiness gate. Never let game auto logic infer launches directly from motor hardware.
 
@@ -163,7 +163,7 @@ public interface PivotIO extends StateMachineSubsystemIO<PivotIOInputsAutoLogged
 }
 ```
 
-This is a proposed simplification of the current separate `setPosition`, `setPositionSmooth`, and `setPositionAggressive` methods. Keep separate methods if profiling call sites is clearer, but do not leak CTRE request types.
+This profile enum simplifies the separate set-position methods. Keep separate methods if call-site profiling is clearer, but do not leak CTRE request types.
 
 ### Pivot configuration record
 
@@ -190,11 +190,11 @@ public record PivotConfig(
 - Zeroing is an explicit command with timeout, cleanup, and a known hard-stop/absolute-sensor strategy. Do not zero blindly on enable.
 - Publish target, measured position/velocity, error, profile, at-setpoint, stall, connection, and Mechanism2d pose.
 
-**Extract from current classes:** `IntakePivot` contributes soft-limit profiles and stall detection; `Hood` contributes position readiness and a zeroing command shape. Remove `AGITATE_*`, progressive hopper cycles, duck zones, and hood-up game alerts from the generic pivot. Implement those as game targets/state machines above the pivot.
+**Keep in the generic pivot:** soft-limit profiles, stall detection, position readiness, and a zeroing command shape. Keep agitation, progressive cycles, duck zones, and game alerts as game targets/state machines above the pivot.
 
 ## 5. Linear actuator/elevator template
 
-There is no elevator implementation in RainMaker26; this is a new sibling of the pivot template, not extracted behavior.
+The linear actuator is a sibling of the pivot template, not a renamed pivot.
 
 ```java
 public interface LinearActuatorIO
@@ -253,7 +253,7 @@ public interface SensorIO extends StateMachineSubsystemIO<SensorIOInputsAutoLogg
 - Debounce once in the mechanism using a replay-aware clock.
 - Expose `rawActivated`, `debouncedActivated`, `connected`, timestamp/age, and `dataValid` separately. Every consumer declares its freshness limit.
 - Represent disconnected/no-op as `UNKNOWN`/not present. `FULL`, `EMPTY`, or unsafe-to-fire is an explicit downstream capability/game policy, never disguised as a valid sensor measurement.
-- Latching behavior (current hopper `AGITATING` mode) is game policy above the sensor, not part of a generic distance sensor.
+- Latching behavior is game policy above the sensor, not part of a generic distance sensor.
 
 ## 7. Mechanism simulation and visualization checklist
 
@@ -269,16 +269,16 @@ public interface SensorIO extends StateMachineSubsystemIO<SensorIOInputsAutoLogg
 
 ## 8. Standard vision integration blueprint
 
-### 8.1 Existing design worth retaining
+### 8.1 Source-neutral seam
 
-RainMaker26 has a strong vendor-neutral localization seam:
+The localization boundary has four parts:
 
 1. `VisionIO` implementations produce `PoseObservation[]` and generic camera/device inputs.
 2. `Vision` updates and logs all sources, filters observations, computes `Matrix<N3,N1>` standard deviations, and accumulates `VisionMeasurement`s.
 3. A consumer passes accepted measurements to the drivetrain.
-4. `CommandSwerveDrivetrain.addVisionMeasurements()` converts FPGA time with `Utils.fpgaToCurrentTime()` and calls CTRE `addVisionMeasurement`.
+4. `VisionMeasurementSink.addVisionMeasurements()` converts FPGA time with `Utils.fpgaToCurrentTime()` and updates the estimator.
 
-Supported adapters are Limelight 3G/4 MegaTag2, PhotonVision simulation (multi-tag then lowest-ambiguity fallback), and QuestNav continuous tagless poses. Disconnect/tracking/battery alerts and enabled/disabled throttling hooks are already present.
+The target supports Limelight 3G/4 MegaTag2, PhotonVision real and simulation (multi-tag then lowest-ambiguity fallback), and QuestNav continuous tagless poses. Each adapter exposes disconnect/tracking/battery alerts and enabled/disabled throttling hooks.
 
 ### 8.2 Injected configuration
 
@@ -306,11 +306,11 @@ public record TrustConfig(
     InterpolatingMatrixTreeMap<Double, N3, N1> tagStdDevsByDistance) {}
 ```
 
-`Robot-to-camera`, Quest transform, camera latency, and per-camera enablement belong in each source adapter's config. `VisionSimConstants` currently contains a placeholder camera name/transform and unused single/multi-tag std-dev fields; replace with validated per-camera sim config. `Constants.ROBOT_TO_QUEST` is currently a zero TODO and must not be accepted as calibrated hardware config.
+`Robot-to-camera`, Quest transform, camera latency, and per-camera enablement belong in each source adapter's config. Simulation camera config must be validated; a placeholder camera name, transform, or zero value is not calibrated hardware config.
 
 ### 8.3 Source-neutral records
 
-Preserve the current two-record split:
+Use the two-record split:
 
 ```java
 public record PoseObservation(
@@ -331,7 +331,7 @@ public record VisionMeasurement(
     String sourceName) {}
 ```
 
-Adding source names to measurements is proposed for downstream diagnostics. Keep raw observations in AutoLogged inputs; accepted measurements are outputs.
+Adding source names to measurements supports downstream diagnostics. Keep raw observations in AutoLogged inputs; accepted measurements are outputs.
 
 ### 8.4 Filtering policy
 
@@ -341,19 +341,19 @@ Apply in a documented order and log a reason for every rejection:
 2. Source-specific validity (Quest tracking; camera has tags).
 3. Single-tag ambiguity threshold.
 4. Reasonable tag-solve Z.
-5. Camera-specific gyro rate and heading consistency (currently in Limelight base).
+5. Camera-specific gyro rate and heading consistency (implement in the Limelight adapter).
 6. Field bounds with configurable margin.
 7. Mandatory age/future-timestamp check and consumer-specific freshness policy.
 8. Compute calibrated source-specific trust.
 9. Innovation/disagreement and pose-jump checks against timestamped pose history.
 10. Fuse, quarantine, or reject; update post-fit integrity and log the outcome.
 
-Current camera filters use max ambiguity `0.3`, max |Z| `0.75 m`, gyro rate `720°/s`, and heading mismatch `120°`. These are starting values, not universal constants.
+Starting filter values are max ambiguity `0.3`, max |Z| `0.75 m`, gyro rate `720°/s`, and heading mismatch `120°`. These require validation on the robot.
 
 Trust policy:
 
-- Tag cameras: distance-interpolated x/y standard deviations are only a starting hypothesis; current code intentionally sets theta extremely high because MegaTag2 heading is gyro-constrained.
-- Quest: independent x/y/theta values; current starting point is `0.02 m`, `0.02 m`, `5°`, not calibrated truth.
+- Tag cameras: distance-interpolated x/y standard deviations are only a starting hypothesis; theta may be set high because MegaTag2 heading is gyro-constrained.
+- Quest: independent x/y/theta values; a starting point is `0.02 m`, `0.02 m`, `5°`, which requires calibration.
 - Fit trust by camera/source, tag geometry/count, ambiguity, range, motion and observed innovation. Validate reported uncertainty against measured error.
 - Reject non-finite distances/poses and invalid standard deviations before fusion.
 - A disagreeing source is rejected/quarantined using innovation and integrity, not majority vote alone. Tracking loss invalidates immediately; reacquisition requires stable fresh frames and bounded pose jump.
@@ -367,7 +367,7 @@ Pose fusion is an always-running acquisition/estimation-stage service, not a gam
 - At the cycle boundary, drain in deterministic `(sourceTimestamp, sourceId, sequence)` order with a documented overflow/backlog policy.
 - Filter/fuse all due measurements before publishing the cycle's `RobotSnapshot`; targeting therefore uses post-fusion pose from that same cycle.
 - The sink consumes an immutable batch synchronously and converts FPGA→CTRE time exactly once.
-- `Vision` depends only on `VisionMeasurementSink`, never `CommandSwerveDrivetrain`.
+- `Vision` depends only on `VisionMeasurementSink`, never a concrete drivetrain class.
 
 A default-command consumer and retained mutable list are not part of the target architecture.
 
@@ -388,15 +388,15 @@ A default-command consumer and retained mutable list are not part of the target 
 - Enabled: `enableIMUAssist()` and enabled throttle.
 - Disabled again: external seed mode and disabled throttle.
 
-The analyzed `RobotContainer.onEnableVision()` does not call `enableIMUAssist()` even though the method exists. Resolve this before reusing LL4 behavior.
+Verify both transitions on hardware.
 
 ### 8.7 PhotonVision real/sim contract
 
-The current source only implements PhotonVision simulation. For a real adapter, use the same observation pipeline:
+PhotonVision real and simulation adapters use the same observation pipeline:
 
 - Process **all unread results**, not just the latest, if preserving every pose update matters; if intentionally using latest-only, document dropped frames.
 - Use multi-tag estimate first, single-tag fallback with ambiguity.
-- Derive closest distance consistently (current sim uses estimated robot-to-tag position rather than target camera transform; validate against real camera metadata).
+- Derive closest distance consistently and validate it against real camera metadata.
 - Populate connection, raw target telemetry, tag IDs, timestamp, pose, and observation type.
 - Simulation uses true drivetrain pose, `VisionSystemSim`, camera calibration, latency/FPS/sight range, and the same field layout. Never feed estimated pose back as the simulator's true pose.
 

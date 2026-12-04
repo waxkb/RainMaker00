@@ -22,5 +22,8 @@ check "game must not import vendor CTRE/REV" 'import com\.ctre\.|import com\.rev
 check "mechanism base must not import game" 'import frc\.robot\.game\.' 'mechanisms'
 check "game must not read DriverStation state directly" 'DriverStation\.(is|get|report)' 'game'
 check "game must not read Timer directly" 'Timer\.get' 'game'
+check "drive must not import PathPlanner" 'com\.pathplanner' 'drive'
+check "autos must not import PathPlanner" 'com\.pathplanner' 'autos'
+check "game must not import BLine" 'frc\.robot\.lib\.BLine' 'game'
 
 exit "$fail"

@@ -1,7 +1,0 @@
-package frc.robot.framework.subsystem;
-
-/** Coordinated competition control versus test-only direct mechanism commands. */
-public enum ControlState {
-  SUPERSTRUCTURE,
-  INDEPENDENT
-}

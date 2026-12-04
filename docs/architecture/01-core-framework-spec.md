@@ -6,27 +6,22 @@ The permanent shell owns robot lifecycle, logging/replay, deterministic cycle ex
 
 The detailed contracts in [06 — Deterministic Runtime, Arbitration, and Safety](06-deterministic-runtime-arbitration-and-safety.md), [07 — Performance, Controls, Estimation, and Autonomy](07-performance-controls-and-autonomy.md), and [08 — Verification, Replay Regression, and Release Engineering](08-verification-replay-and-release.md) are normative parts of this foundation. Hardware abstraction without those contracts is only a reusable skeleton, not the complete robot architecture.
 
-Observed RainMaker26 versions are a **historical baseline**, not versions to freeze for future seasons:
+Baseline technology set:
 
-| Dependency | Analyzed version |
+| Dependency | Baseline version |
 | --- | --- |
 | Java | 17 |
 | GradleRIO / WPILib | 2026.2.1 |
 | AdvantageKit | 26.0.2 |
 | Phoenix 6 | 26.1.3 |
 | REVLib | 2026.0.5 |
-| PathPlannerLib | 2026.1.2 |
 | PhotonLib | 2026.3.3 |
 | QuestNavLib | 2026-2.2.0 |
 | BLine-Lib | 0.8.4 |
 
-Preserve the annotation processor, `BuildConstants` metadata generation, desktop simulation support, JUnit 5, simulation smoke-test entry point, formatting/static-analysis tasks, and CI build/test/simulation gates. Review vendor migration notes each year before copying code.
+Preserve the annotation processor, `BuildConstants` metadata generation, desktop simulation support, JUnit 5, simulation smoke-test entry point, formatting/static-analysis tasks, and CI build/test/simulation gates. Review vendor migration notes each year before upgrading.
 
 ## 2. Composition root and robot variants
-
-### Current pattern
-
-`RobotContainer` selects a `Constants.RobotType` from the roboRIO serial number (simulation first, unknown real hardware defaults to comp bot), then constructs one IO implementation per subsystem. Missing mechanisms use no-op IO so all configs construct the same object graph without nullable subsystems. `REPLAY` exists in the enum, although normal non-real detection selects `SIM`; replay selection must be made explicit in the reusable template.
 
 ### Required reusable contract
 
@@ -40,14 +35,14 @@ public interface RobotFactory {
 }
 ```
 
-The exact factory API is proposed; the requirements are not:
+The factory API is a design target. The requirements are:
 
 - Construct all services exactly once in the composition root.
 - Select configuration before constructing devices.
-- Do not let individual subsystems query a global robot-type switch to choose behavior. `Flywheel` and `IntakeRoller` currently do this for WoodBot; replace it with injected control strategy/config.
-- Fail loudly for duplicate CAN assignments, missing required calibration, unknown serials, and absent PathPlanner configuration. An explicit development fallback is safer than silently treating an unknown robot as a comp bot.
+- Do not let individual subsystems query a global robot-type switch to choose behavior; inject control strategy/config instead.
+- Fail loudly for duplicate CAN assignments, missing required calibration, unknown serials, and absent path-follower configuration. An explicit development fallback is safer than silently treating an unknown robot as a comp robot.
 - Every concrete mechanism gets real, simulation, or no-op IO. No nullable subsystems and no conditional null checks in game code.
-- Keep robot-specific shot maps and placeholder “construct the whole game on a drive-only bot” objects out of the drive-only factory. A drive-only robot should construct only drive/vision services, not dummy game logic.
+- Keep robot-specific shot maps and placeholder “construct the whole game on a drive-only robot” objects out of the drive-only factory. A drive-only robot should construct only drive/vision services, not dummy game logic.
 
 ## 3. Hardware abstraction specification
 
@@ -96,45 +91,43 @@ public class MechanismIOInputs {
 }
 ```
 
-Use arrays only when independent motor health/feedback matters; document index 0 as leader. RainMaker26's two-motor `FlywheelIOInputs` is a good example. REV adapters currently omit connection telemetry and often report supply current as zero; the reusable standard should not pretend unavailable data was measured. Add connection/fault fields or an explicit `supplyCurrentAvailable` flag.
+Use arrays only when independent motor health/feedback matters; document index 0 as leader and cover every motor with disconnect alerts. Do not fabricate unavailable data: add explicit connection/fault fields or an availability flag for signals such as supply current.
 
 ### 3.3 Phoenix 6 adapter pattern
 
-Current strong practices to retain:
+Required pattern:
 
 - Cached `DutyCycleOut`, `PositionVoltage`, `MotionMagicVoltage`, `VelocityVoltage`, `VelocityDutyCycle`, and `VelocityTorqueCurrentFOC` requests.
 - `TalonFXConfiguration` for gains, current limits, inversion, feedback ratio, gravity type, neutral mode, and soft limits.
 - Cached `StatusSignal<?>` fields, configured update frequencies, `BaseStatusSignal.refreshAll(...)`, and `BaseStatusSignal.isAllGood(...)` for connectivity.
 - `optimizeBusUtilization()` only after all signals needed by followers/control/telemetry have been explicitly enabled.
 - Closed-loop control on the motor controller where appropriate; mechanism logic selects control mode and setpoint rather than implementing vendor PID.
-- Explicit leader/follower alignment and independent telemetry for both motors.
-
-Add to the reusable standard:
-
+- Explicit leader/follower alignment and independent telemetry for every motor.
 - Check configuration and `setControl` status during initialization/bring-up; expose persistent failures as alerts.
 - Prefer `kNoPersistParameters` for runtime tuning changes. Permanent known-good config may be persisted deliberately during setup.
 - Share one hardware config object between real and sim adapters so gains, ratios, and limits cannot silently diverge.
-- Keep control-critical frequencies intentional: RainMaker26 uses 50 Hz for general pivot telemetry, 500 Hz for selected flywheel/follower signals, and 50 Hz for general flywheel telemetry (despite one stale comment saying 200 Hz).
+- Choose control-critical frequencies deliberately and document them per signal group.
 
 ### 3.4 REVLib adapter pattern
 
-Current examples use `SparkMax`/`SparkFlex`, relative encoders, `SparkClosedLoopController`, `SparkMaxConfig`/`SparkFlexConfig`, encoder conversion factors, smart current limits, PID/feedforward, leader/followers, and `ResetMode`/`PersistMode` at configuration time.
+The REV pattern uses `SparkMax`/`SparkFlex`, relative encoders, `SparkClosedLoopController`, `SparkMaxConfig`/`SparkFlexConfig`, encoder conversion factors, smart current limits, PID/feedforward, leader/followers, and `ResetMode`/`PersistMode` at configuration time.
 
-Required additions:
+Requirements:
 
-- A consistent `connected`/fault policy. Unlike the CTRE adapters, current REV indexer and intake roller inputs cannot support meaningful disconnect alerts.
+- A consistent `connected`/fault policy; REV inputs must support meaningful disconnect alerts.
 - Separate leader and follower configs before applying follow/inversion, and validate actual mechanism direction.
 - Avoid repeatedly writing persistent flash from tuning commands.
-- Use the same controller family in sim as on the intended real mechanism where practical; current `IndexerIOSim` uses `SparkFlex` while comp/practice IO uses `SparkMax`.
+- Use the same controller family in simulation as on the intended real mechanism where practical.
+- Do not report unavailable current, temperature, or connection data as a measured zero.
 
 ### 3.5 Simulation contract
 
-Two working RainMaker26 patterns should remain:
+Use the vendor simulation path that matches the real controller:
 
 - **CTRE:** controller output voltage → WPILib physics model → raw rotor position/velocity written to `TalonFXSimState` → inputs read from physics.
 - **REV:** controller output voltage → WPILib physics model → `Spark*Sim.iterate(...)` → inputs read from physics.
 
-Use `FlywheelSim` for rollers/flywheels, `SingleJointedArmSim` for pivots, and `ElevatorSim` for linear elevators. RainMaker26 currently uses a general 20 ms mechanism timestep and a 4 ms CTRE swerve notifier. The target uses deterministic fixed physics substeps (normally 1–4 ms where dynamics require them) within each robot cycle rather than wall-clock-dependent asynchronous stepping. Simulation inputs use the same units, validity and state transitions as real IO.
+Use `FlywheelSim` for rollers/flywheels, `SingleJointedArmSim` for pivots, and `ElevatorSim` for linear elevators. Use deterministic fixed physics substeps (normally 1–4 ms where dynamics require them) within each robot cycle rather than wall-clock-dependent asynchronous stepping. Simulation inputs use the same units, validity and state transitions as real IO.
 
 Simulation requirements:
 
@@ -154,19 +147,19 @@ No-op output methods do nothing and `updateInputs()` marks data `NOT_PRESENT` (o
 
 ## 4. Swerve, odometry, and pose fusion pipeline
 
-### 4.1 Current integration to preserve
+### 4.1 Integration requirements
 
-`CommandSwerveDrivetrain` extends the Tuner-generated Phoenix 6 `SwerveDrivetrain<TalonFX, TalonFX, CANcoder>` and implements `Subsystem`.
+Use the Tuner-generated Phoenix 6 swerve definition as the mechanical source of truth.
 
-- Tuner generated classes define gyro/CAN bus, drive/steer motor arrangements, gains, feedback source, slip/current limits, gear ratios, wheel radius, module locations/inversions/offsets, and simulation friction/inertia.
-- Phoenix 6 owns module kinematics and high-rate pose estimation. On CAN FD the generated default odometry rate is 250 Hz; CAN 2.0 is 100 Hz.
-- A lazily cached `SwerveDriveState` limits `getStateCopy()` to at most once per scheduler cycle. `RobotContainer.preSchedulerUpdate()` calls `clearCachedState()`.
-- `periodic()` logs pose, raw heading, measured/target module states, Pigeon pitch/roll/yaw/yaw rate, heading setpoint, and vision status. A `Field2d` and SwerveDrive `Sendable` provide dashboards.
-- Driver perspective is blue-forward/red-180°, applied initially and while disabled. Teleop field-centric and facing-angle requests share the same drivetrain.
-- SysId routines exist for translation, steer, and heading rotation. Only translation is currently selected by `m_sysIdRoutineToApply`; expose explicit selection in the future test OI.
-- The swerve simulation notifier calls `updateSimState(deltaTime, batteryVoltage)` at 4 ms.
+- Tuner-generated classes define gyro/CAN bus, drive/steer motor arrangements, gains, feedback source, slip/current limits, gear ratios, wheel radius, module locations/inversions/offsets, and simulation friction/inertia.
+- Let Phoenix 6 own module kinematics and high-rate pose estimation. Treat the vendor odometry rate as an input rate, not proof of robot-loop performance.
+- Cache one `SwerveDriveState` per cycle so game/control code cannot observe different device reads in the same snapshot.
+- Log pose, raw heading, measured/target module states, gyro pitch/roll/yaw/yaw rate, heading setpoint, and vision status. Publish a `Field2d` for dashboards.
+- Apply the driver perspective consistently and clear cached state at the cycle boundary.
+- Expose explicit SysId routine selection in the test OI.
+- Step simulation from the runtime's fixed clock, not an independent wall-clock notifier.
 
-### 4.2 Proposed drive-facing API
+### 4.2 Drive-facing API
 
 The game should consume a small interface rather than CTRE types:
 
@@ -196,7 +189,7 @@ public interface VisionMeasurementSink {
 }
 ```
 
-`DriveSignals` and `DriveCommands` may be implemented by one subsystem. Keeping them as conceptual seams prevents game code from constructing `SwerveRequest`, reading Pigeon signals, or knowing PathPlanner static methods. The existing `Supplier<Rotation2d>` aiming boundary is good and should remain.
+`DriveSignals` and `DriveCommands` may be implemented by one subsystem. Keeping them as conceptual seams prevents game code from constructing `SwerveRequest`, reading gyro signals, or knowing path-follower static methods. The `Supplier<Rotation2d>` aiming boundary remains.
 
 In the target runtime, drive command factories are lifecycle adapters that submit/renew drive intents; they do not write CTRE requests. Translation and rotation may be separate resources. `zeroHeading()` is a coordinated estimator-reset transaction, and alignment is read from the current snapshot. Path and assist controllers run only after their intent wins arbitration.
 
@@ -211,46 +204,52 @@ Camera/Quest adapter
   → CTRE addVisionMeasurement(pose, Utils.fpgaToCurrentTime(timestamp), stdDevs)
 ```
 
-The current conversion from FPGA timestamp to CTRE's time domain at the drivetrain boundary is correct architectural placement. Name the record field `timestampSeconds` and document its FPGA epoch. Convert once at the sink; do not mix epochs in camera adapters. `samplePoseAt()` applies the same conversion.
+Convert FPGA time to the estimator's time domain exactly once at the sink. Name the record field `timestampSeconds` and document its FPGA epoch. Do not mix epochs in camera adapters; `samplePoseAt()` applies the same conversion.
 
-`hasVisionMeasurements` currently means “measurements were delivered this cycle,” not proof that each was accepted by the estimator. Rename it to `visionMeasurementsDelivered` or add estimator acceptance diagnostics.
+Keep “delivered” and “accepted” distinct. A boolean that means “measurements were delivered this cycle” must be named accordingly; add estimator acceptance diagnostics where the vendor exposes them.
 
-## 5. PathPlanner/BLine integration pipeline
+## 5. BLine integration pipeline
 
-### 5.1 PathPlanner
+BLine is the supported path-following library. PathPlanner is not part of the target. Keep BLine behind a follow-path adapter so the drive core does not depend on its types.
 
-Current `AutoBuilder.configure(...)` wiring:
+### 5.1 Vendordep and deploy assets
 
-| Callback | Current source |
-| --- | --- |
-| Pose supplier | `getPosition()` / cached `SwerveDriveState.Pose` |
-| Pose reset | `resetPose()` |
-| Robot-relative speeds | `getVelocity()` |
-| Output | `ApplyRobotSpeeds`, 20 ms `ChassisSpeeds.discretize`, wheel force feedforwards, velocity drive request |
-| Holonomic controller | Separate translation and rotation `PIDConstants` |
-| Robot config | WoodBot/Drivebase2025 hard-coded factory; other robots GUI settings |
-| Flip paths | `() -> false` because alliance-specific variants are used |
-| Requirement | Drivetrain subsystem |
+- Add `vendordeps/BLine-Lib.json` to the robot project.
+- Put `config.json` at `src/main/deploy/autos/config.json`. It holds robot geometry, protrusions, and the default kinematic constraints authored in the BLine GUI.
+- Put path files at `src/main/deploy/autos/paths/*.json`. Paths are GUI-authored assets, not Java geometry; adding a file is the only step needed to make the path available.
+- Keep path names stable and case-sensitive. A missing or corrupt file must fail loudly at startup or command construction, not fall back to an empty path.
 
-PathPlanner logs current pose, target pose, and active path through AdvantageKit. `FollowPathCommand.warmupCommand()` is scheduled at startup. Named commands are registered before `AutoChooser` builds PathPlanner autos.
+### 5.2 Adapter contract
 
-The reusable pipeline should additionally:
+The adapter owns `FollowPath.Builder` and injects:
 
-- Adapt PathPlanner's output callback into a path/trajectory intent or post-arbitration controller reference. The current direct `ApplyRobotSpeeds` write is migration behavior, not the final output path.
-- Inject one `PathFollowerConfig` rather than branching on global robot type inside the drivetrain.
-- Derive/validate PathPlanner module geometry, wheel radius, gearing, and speed against Tuner output. Current values are duplicated in `Constants` and can drift.
-- Make alliance path transformation an explicit policy. Do not combine pre-flipped auto variants with `() -> true` or `flipPath` accidentally.
-- Ensure `RobotConfig.fromGUISettings()` deploy settings exist and match the selected physical robot.
-- Register static `PPHolonomicDriveController` rotation overrides with guaranteed `finallyDo`/`onDisable` cleanup. A stale global override can affect the next auto.
-- Keep named game commands outside the drive package and require finite command lifetimes or explicit interruption semantics.
+- the drivetrain requirement and the pose/speed suppliers;
+- a robot-relative speed consumer that becomes the post-arbitration drive request;
+- translation, rotation, and cross-track `PIDController`s;
+- a pose-reset consumer for the coordinated estimator reset transaction;
+- the flip/mirror policy and the optional `tRatio`-based handoff mode.
 
-### 5.2 BLine
+Load a path by name from the deploy autos directory (for example, `new Path(autosDir, name)`). BLine applies flip and mirror during command initialization, so each built command must start from a fresh `Path`. Do not pre-transform paths in Java.
 
-`createBLinePathBuilder()` injects drivetrain requirement, pose/speed suppliers, robot-relative output, three PID controllers, and pose reset. BLine pose/list/boolean/double callbacks are redirected to `Autos/BLine/`. Treat BLine as an optional adapter behind a `PathFollowerFactory`; the permanent swerve core should not require both path libraries.
+### 5.3 Alliance and mirroring
 
-### 5.3 Preloading caveat
+Make the transform policy explicit and single-source:
 
-`PathProvider.initialize()` scans and parses all `.path` files, but `PathProvider.fromPathFile()` has no call sites in the analyzed source. Therefore the cache is not demonstrably used by PathPlanner's own later loads. Keep the warmup command, but either integrate the provider through a supported PathPlanner loading seam and measure the benefit, or remove the unused cache. Do not claim it eliminates auto disk I/O without that verification.
+- Alliance flip belongs in the adapter (`withShouldFlip`).
+- Left/right mirror belongs in the adapter (`withShouldMirror`).
+- Do not combine pre-flipped path files with runtime flipping, and do not silently mix mirror and alliance transforms.
+- The chosen policy is part of the config hash and is logged with the selected auto.
+
+### 5.4 Startup validation
+
+- Load and validate `config.json` before arming autos.
+- Scan `deploy/autos/paths` once at startup for the path chooser and missing/orphan reports.
+- Require valid endpoints, finite coordinates, and the expected global constraints.
+- Measure first-path delay. Preloading is not assumed to remove disk I/O.
+
+### 5.5 Output path
+
+A BLine command submits a path/trajectory intent. Its speed consumer is a post-arbitration controller reference, not a direct device write. Named game commands stay outside the drive package and have finite lifetimes or explicit interruption semantics.
 
 ## 6. Scheduler and lifecycle specification
 
@@ -271,14 +270,14 @@ BeginCycle
 
 [06 — Deterministic Runtime, Arbitration, and Safety](06-deterministic-runtime-arbitration-and-safety.md) defines same-cycle semantics, asynchronous queue handling, freshness, arbitration and output provenance. In particular, vision accepted during acquisition is fused before targeting; all control logic in that cycle sees the resulting same pose snapshot.
 
-Current RainMaker26's `preSchedulerUpdate → CommandScheduler.run → postSchedulerUpdate` shell is a useful migration starting point, but its current subsystem `periodic()` input/update/apply behavior must be split into the explicit phases. `RobotService.beforeScheduler/afterScheduler` hooks alone are not a sufficiently precise final contract.
+A compatibility adapter may run legacy mechanisms temporarily, but it is a migration boundary and cannot be part of the final architecture. Subsystem `periodic()` input/update/apply behavior must be split into the explicit phases; `beforeScheduler`/`afterScheduler` hooks alone are not a sufficiently precise contract.
 
 Lifecycle:
 
 - `disabledInit`: invalidate ordinary intent leases, clear auto rotation and controller state, enable IMU seeding/throttling, and apply each mechanism's configured safe response. “Zero duty cycle” is not universally safe.
 - `autonomousInit`/`teleopInit`: start a fresh arbitration epoch, enable services and select/cancel auto as appropriate; fallback intents apply only until a new owner acquires resources.
 - `testInit`: cancel coordinated commands and enter restricted independent mode without disabling hard safety.
-- `onEnableVision()` currently changes throttle only. `Vision.enableIMUAssist()` exists but has no call site; the LL4 constructor/onDisable selects external seed. Verify and explicitly call the intended IMU assist transition on enable before treating the LL4 pipeline as complete.
+- Vision lifecycle: select external-seed and throttle behavior while disabled, and call the intended IMU-assist transition on enable. Verify both transitions on hardware.
 
 A lifecycle interface may delegate ordered service transitions, but output safety does not depend on every service remembering a cleanup callback. The runtime owns global lease invalidation and final output enforcement.
 
@@ -286,7 +285,7 @@ A lifecycle interface may delegate ordered service transitions, but output safet
 
 ### 7.1 Startup
 
-Retain from `Robot`:
+Required startup behavior:
 
 - Metadata: project name, build date, Git SHA/date/branch/dirty state.
 - Real robot: WPILOG to writable `/U`, fallback `/home/lvuser/logs`; NT4 publisher; REV PDH logging on configured CAN ID.
@@ -295,7 +294,7 @@ Retain from `Robot`:
 - `Logger.start()` only after all metadata/receivers/replay sources are configured.
 - WebServer on port 5800 for deploy files/Elastic layout.
 
-Brownout voltage (`6.3 V` currently) is robot electrical policy, not universal framework truth. Move to validated config and require deliberate testing.
+Brownout voltage is robot electrical policy, not universal framework truth. Put it in validated config and test it deliberately.
 
 ### 7.2 Log namespaces
 
@@ -314,14 +313,13 @@ Vision/Stats/*
 Mechanisms/<name>/*                wanted/internal/previous/control/readiness
 Subsystems/<name>/*                AutoLogged IO inputs (or migrate all under Mechanisms)
 Commands/<name>/Running
-Autos/PathPlanner/*
 Autos/BLine/*
 Tuning/<name>/*
 Game/<coordinator>/*               volatile
 Dashboard/...                      only if separate presentation is necessary
 ```
 
-RainMaker26 currently mixes `Vision/Total Detections` with spaces, `Swerve/Using Vision`, `ShotCalculator/...`, `Superstructure/...`, and `Subsystems/...`. Pick one convention and migrate documentation and dashboards together. AutoLogged inputs appear under the logging framework's input/output areas in AdvantageScope; do not duplicate them manually.
+Pick one convention and migrate documentation and dashboards together. AutoLogged inputs appear under the logging framework's input/output areas in AdvantageScope; do not duplicate them manually.
 
 ### 7.3 Required outputs per cycle
 
@@ -331,11 +329,11 @@ RainMaker26 currently mixes `Vision/Total Detections` with spaces, `Swerve/Using
 - Intent candidates/grants/denials, resource epochs, preemptions/stale releases, capability/fault/interlock transitions and safety request transformations.
 - Intended, proposed and committed actuator requests with cycle/owner provenance and available output acknowledgements.
 - Per-stage and total loop duration, overrun rate, queue depth/drops, auto init durations, selected auto/start pose.
-- Command initialize/finish/interrupt and arbitration preemption. Current `CommandLogger` wraps only selected commands; scheduler-wide hooks are preferable for complete coverage.
+- Command initialize/finish/interrupt and arbitration preemption, using scheduler-wide hooks for complete coverage.
 
 ### 7.4 Deterministic replay rules
 
-AdvantageKit IO logging alone does not make behavior replay-deterministic. Current game code also reads `DriverStation`, `Timer.getFPGATimestamp()`, `SmartDashboard`, and NetworkTables directly.
+AdvantageKit IO logging alone does not make behavior replay-deterministic. Decision code must not read `DriverStation`, `Timer`, `SmartDashboard`, or NetworkTables directly.
 
 For deterministic replay:
 
@@ -351,7 +349,7 @@ For deterministic replay:
 
 ## 8. Dashboard and telemetry layout
 
-Use AdvantageKit/AdvantageScope logs as the complete record and NetworkTables only for values people need live. Avoid writing every value to both `Logger` and `SmartDashboard` as many current state machines do.
+Use AdvantageKit/AdvantageScope logs as the complete record and NetworkTables only for values people need live. Avoid writing every value to both `Logger` and `SmartDashboard`.
 
 Standard semi-permanent tabs:
 
@@ -359,7 +357,7 @@ Standard semi-permanent tabs:
 - **Health:** loop overruns, PDH/battery, motor/sensor/camera disconnects, stale signals, Quest tracking/battery.
 - **Tuning (not competition):** independent-mode indicator, mechanism setpoints/readiness, SysId controls, tunable gains.
 
-Game tabs are volatile. The current Elastic file contains REBUILT-specific “Can Score in Hub” and “Time Left in Phase”; those belong to the game dashboard package.
+Game tabs are volatile and belong to the game dashboard package.
 
 ## 9. Permanent code review checklist
 
@@ -373,30 +371,13 @@ Game tabs are volatile. The current Elastic file contains REBUILT-specific “Ca
 - [ ] Disable applies validated mechanism-specific safe responses and clears global path overrides; enable starts a fresh arbitration epoch.
 - [ ] Every control decision consumes one immutable timestamped snapshot with explicit freshness.
 - [ ] Safety, collision, power and traction constraints run after arbitration and before output commit.
-- [ ] Pose observation timestamps use one documented epoch and one conversion at the CTRE sink.
+- [ ] Pose observation timestamps use one documented epoch and one conversion at the estimator sink.
 - [ ] Replay does not read unlogged wall clock, DS, queue order, config, or dashboard state in decisions.
 - [ ] On-robot timing, accuracy and reliability meet numerical release gates.
 - [ ] Drive-only and full robots construct without dummy game shot maps.
 - [ ] Unit, simulation, replay, and hardware smoke tests cover the contract.
 
-## 10. Copy manifest for a new season
-
-| Source asset | Action |
-| --- | --- |
-| `Main.java` | Copy; update root package/project metadata if needed |
-| `Robot.java` | Extract logging receiver/metadata/scheduler shell; remove REBUILT teleop code and inject runtime config |
-| `StateMachineSubsystem.java`, `StateMachineSubsystemIO.java`, `ControlState.java` | Copy then generalize logging prefix/safe lifecycle |
-| `CommandLogger.java` | Copy if not replacing with scheduler-wide hooks |
-| `build.gradle` metadata/AK annotation/test/sim/JVM patterns | Port selectively after annual WPILib project generation; do not overwrite new build defaults wholesale |
-| `.github/workflows/{build,test,sim-test}.yml` | Port and update container/JDK/action versions |
-| `CommandSwerveDrivetrain.java` | Extract core; do not copy unchanged until global `Constants`, duplicated config, and optional path adapters are separated |
-| `generated/<NewBot>Drivetrain.java` | Generate fresh with Tuner X for every drivetrain |
-| `utils/CommandLogger.java` and generic alliance transforms | Copy after removing static game field dependency |
-| `PathProvider.java` | Port only after proving integration/use; otherwise rely on supported warmup/preload APIs |
-| `Vision*` | Port as the semi-permanent package described in the next guide, not as zero-change constants |
-| `RobotContainer.java`, `Constants.java`, `SuperStructure.java`, game state machines, OI, autos | Do not copy as foundation; use their patterns only |
-
-### Foundation definition of done
+## 10. Foundation definition of done
 
 A new project is ready for mechanism work when it can:
 

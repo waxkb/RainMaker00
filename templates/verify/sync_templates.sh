@@ -18,4 +18,4 @@ while IFS= read -r -d '' template; do
   fi
   cp "$template" "$destination"
   echo "wrote $destination"
-done < <(find "$root" -name '*.java.template' -not -path "$root/_archive/*" -print0)
+done < <(find "$root" -name '*.java.template' -print0)

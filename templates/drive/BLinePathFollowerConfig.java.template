@@ -1,0 +1,27 @@
+package frc.robot.drive;
+
+import edu.wpi.first.math.controller.PIDController;
+
+/**
+ * BLine configuration for one drivetrain. BLine owns the path solver and the kinematic constraints
+ * in {@code deploy/autos/config.json}; this record supplies only the three controllers and the
+ * transform policy.
+ *
+ * <p>Create one instance per physical drivebase in the composition root. Do not branch on a global
+ * robot-type switch inside the drivetrain.
+ */
+public record BLinePathFollowerConfig(
+    PIDController translationController,
+    PIDController rotationController,
+    PIDController crossTrackController,
+    boolean useTRatioBasedTranslationHandoffs,
+    boolean flipOnRedAlliance,
+    boolean mirrorPaths) {
+
+  public BLinePathFollowerConfig {
+    if (translationController == null || rotationController == null || crossTrackController == null) {
+      throw new IllegalArgumentException(
+          "BLine requires translation, rotation and cross-track controllers");
+    }
+  }
+}

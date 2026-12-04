@@ -8,7 +8,7 @@
 - **Gate:** minimum verification before reuse.
 - Paths are relative to `RainMaker26/src/main/java/frc/robot/` unless noted.
 
-These sheets describe the analyzed implementation and its recommended extraction; proposed APIs are not claims that those classes already exist. All components also inherit the normative [runtime/arbitration/safety](06-deterministic-runtime-arbitration-and-safety.md), [performance](07-performance-controls-and-autonomy.md), and [verification/release](08-verification-replay-and-release.md) contracts.
+These sheets describe the analyzed implementation and its recommended extraction. Proposed APIs are design targets. All components also inherit the normative [runtime/arbitration/safety](../architecture/06-deterministic-runtime-arbitration-and-safety.md), [performance](../architecture/07-performance-controls-and-autonomy.md), and [verification/release](../architecture/08-verification-replay-and-release.md) contracts.
 
 ## 2. Runtime, composition, and framework components
 
@@ -116,8 +116,8 @@ These sheets describe the analyzed implementation and its recommended extraction
 | Keep | CTRE swerve subsystem registration; cached state; field-centric drive; facing-angle control; x-out; heading lock/snap; auto rotation override; pose/speed/commanded-speed APIs; vision sink; SysId; simulation notifier; Field2d/module/gyro logs |
 | Inputs | Tuner drivetrain/module constants, drive config, driver axes, target headings, robot/path configs, vision measurements |
 | Outputs | CTRE swerve requests, pose/speeds, alignment status, path/heading telemetry |
-| Annual inputs | Maximum translation/angular speed, deadbands/response, heading gains/tolerances, PathPlanner/BLine gains, drive request type |
-| Coupling to remove | Global `Constants.getMaxSpeed/getRobotType`; WoodBot-specific superclass import; duplicated PathPlanner config selection; optional BLine from core |
+| Annual inputs | Maximum translation/angular speed, deadbands/response, heading gains/tolerances, BLine gains, drive request type |
+| Coupling to remove | Global `Constants.getMaxSpeed/getRobotType`; WoodBot-specific superclass import; duplicated path config selection; path library kept behind an adapter |
 | Gate | Multiple generated configs instantiate the same base; blue/red driving, heading alignment, auto rotation cleanup, vision timestamp conversion, sim determinism, SysId selection |
 
 **Specific superclass issue:** the class extends `WoodBotDrivetrain.TunerSwerveDrivetrain`, although comp/practice/2025 generated classes each define an equivalent nested class. Introduce a shared `PhoenixSwerveDrivetrain extends SwerveDrivetrain<TalonFX,TalonFX,CANcoder>` or extend the CTRE generic directly; generated factories should only supply constants. This is required before the class is robot-neutral.
@@ -141,18 +141,19 @@ These sheets describe the analyzed implementation and its recommended extraction
 | Inputs | Pose/reset/speeds, `RobotConfig`, PID constants, alliance flip policy, robot-relative speeds and feedforwards |
 | Outputs | Discretized `ApplyRobotSpeeds`, path logs, named path commands |
 | Keep | AutoBuilder callback mapping, wheel force feedforwards, 20 ms discretization, warmup, current/target/active path logs |
-| Change | Constructor injection of `PathFollowerConfig`; validate against Tuner; explicit flip policy; scoped global rotation override; final output becomes a post-arbitration control reference rather than a direct drive write |
+| Change | Constructor injection of `BLinePathFollowerConfig`; validate against Tuner; explicit flip policy; scoped global rotation override; final output becomes a post-arbitration control reference rather than a direct drive write |
 | Gate | Both alliances, arbitration handoff, path following with/without heading override, disable/interrupt cleanup, missing GUI config alert |
+| Target disposition | PathPlanner is removed; use the BLine adapter in §3.4 |
 
 ### 3.4 BLine adapter — `createBLinePathBuilder()` and logging
 
 | Field | Specification |
 | --- | --- |
-| Tier | S optional adapter |
+| Tier | S required adapter |
 | Inputs | Path constraints/waypoints, pose/speeds, translation/rotation/cross-track PID, pose reset |
 | Outputs | Robot-relative speeds and `Autos/BLine/` logs |
-| Change | Isolate behind optional path-follower interface so drive core need not depend on BLine |
-| Gate | Path reset/follow behavior and logging parity with PathPlanner test route |
+| Change | Isolate behind a path-follower interface; BLine is the target path library |
+| Gate | Path reset/follow behavior and logging parity with the BLine test route |
 
 ### 3.5 Path preload — `utils/PathProvider.java`
 
@@ -161,7 +162,7 @@ These sheets describe the analyzed implementation and its recommended extraction
 | Tier | S, provisional |
 | Keep | Startup parsing intent and fallback error reporting |
 | Observed limitation | `initialize()` populates a private map; `fromPathFile()` has no call sites, so PathPlanner is not shown consuming that cache |
-| Decision | Integrate through a supported loader and measure, or remove in favor of warmup/supported preloading |
+| Decision | Integrate through a supported loader and measure, or remove in favor of warmup/supported preloading. The target validates BLine deploy paths at startup instead. |
 | Gate | Instrumented test demonstrates no repeated disk read/JIT stall on first auto path |
 
 ### 3.6 Auto selection — `AutoChooser.java`, `autos/NamedAutoWithPose.java`
@@ -169,7 +170,7 @@ These sheets describe the analyzed implementation and its recommended extraction
 | Field | Specification |
 | --- | --- |
 | Tier | M |
-| Keep | Named auto + start pose record; PathPlanner/BLine registry; sorted options; alliance updates while disabled; selected start-pose reset; none option |
+| Keep | Named auto + start pose record; BLine registry; sorted options; alliance updates while disabled; selected start-pose reset; none option |
 | Volatile | `AutoZone` trench/bump/hub taxonomy, field boundaries, Drivebase prefix bypass, game auto constructors |
 | Change | Register `AutoRoutine` metadata; inject game filters/factories; avoid name-prefix semantics |
 | Gate | Existing chooser unit-test equivalents, missing selection/paths, red/blue filtering, pose reset only before first auto |

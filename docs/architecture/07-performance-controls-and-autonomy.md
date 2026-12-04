@@ -4,7 +4,7 @@
 
 The competitive architecture is not the number of reusable classes. It is a measured system that converts intent into fast, accurate, reliable physical action under latency, limited power, imperfect sensing, and faults.
 
-This document defines the performance layer and its release evidence. Use vendor estimators, static optimized paths, or simple controllers when measurements show they are best. Do not build a custom EKF, optimizer, or replanner for novelty. Every advanced component must beat a simpler baseline on robot-relevant metrics.
+This document defines the performance layer and its release evidence. Use vendor estimators, static optimized paths, or simple controllers when measurements show they are best. Every advanced component must beat a simpler baseline on robot-relevant metrics.
 
 ## 2. Performance contract
 
@@ -25,7 +25,7 @@ A boolean `atSetpoint` is not a complete readiness contract. Readiness should ex
 
 ### Initial robot-level release budgets
 
-These are starting competition gates for a 20 ms robot loop, not claims about existing hardware. Tighten them from measurements. A change that loosens one requires an explicit engineering review and a recorded reason.
+These are starting competition gates for a 20 ms robot loop. Tighten them from measurements. A change that loosens one requires an explicit engineering review and a recorded reason.
 
 | Metric | Initial gate | Measurement boundary |
 | --- | --- | --- |
@@ -264,7 +264,7 @@ Promote a temporal template only when it improves phase/cycle time or reliabilit
 
 ## 9. Required performance scorecard
 
-Every release publishes distributions by robot, configuration, auto and scenario. Suggested initial physical-design targets below are starting points to be validated, not universal constants:
+Every release publishes distributions by robot, configuration, auto and scenario. Suggested initial physical-design targets below are starting points to be validated on the robot:
 
 | Area | Required measurements | Suggested initial target |
 | --- | --- | --- |

@@ -6,7 +6,7 @@ RainMaker26 already has the right foundational ideas: AdvantageKit AutoLogged IO
 
 The safest strategy is a sequence of behavior-preserving extraction PRs, not a clean rewrite. Keep the 107-test baseline green and compare WPILOG state/output streams at each step.
 
-**Extraction is only the entry ticket.** The roadmap is not complete when code is reusable. It must then deliver the canonical [runtime/arbitration/safety](06-deterministic-runtime-arbitration-and-safety.md), [controls/autonomy performance](07-performance-controls-and-autonomy.md), and [replay/release](08-verification-replay-and-release.md) capabilities. Start timing/accuracy instrumentation before optimization and stop adding generic mechanism abstractions once existing behavior is isolated.
+**Extraction is only the entry ticket.** The roadmap is not complete when code is reusable. It must then deliver the canonical [runtime/arbitration/safety](../architecture/06-deterministic-runtime-arbitration-and-safety.md), [controls/autonomy performance](../architecture/07-performance-controls-and-autonomy.md), and [replay/release](../architecture/08-verification-replay-and-release.md) capabilities. Start timing/accuracy instrumentation before optimization and stop adding generic mechanism abstractions once existing behavior is isolated.
 
 ### Priority order for competitive value
 
@@ -32,7 +32,7 @@ These workstreams can overlap after their contracts are stable; they do not requ
 1. Create `RobotFactory`/`RobotConfig` composition classes for each physical robot.
 2. Move shot calculator creation and maps to game config/factory.
 3. Move `SuperStructure` creation to `game/GameCoordinatorFactory`.
-4. Move PathPlanner game registration to `game/GameAutoCommands`.
+4. Move path-following game registration to `game/GameAutoCommands`.
 5. Move all controller fields/bindings to `drive/DriverOI` and `game/GameOI`.
 6. Move `shootAtHubCommand` and hopper tracking to `game/GameCommands`.
 7. Move `runSystemsTest` to test-only command factories.
@@ -48,8 +48,8 @@ These workstreams can overlap after their contracts are stable; they do not requ
 
 1. Add a neutral `PhoenixSwerveDrivetrain` base (or directly extend `SwerveDrivetrain<TalonFX,TalonFX,CANcoder>`).
 2. Have all generated factories pass only `SwerveDrivetrainConstants` and module constants.
-3. Introduce constructor-injected `DriveConfig` with max speeds, drive request type, deadbands, heading/path gains, and `PathFollowerConfig`.
-4. Move PathPlanner/BLine setup into adapters constructed with the drive API.
+3. Introduce constructor-injected `DriveConfig` with max speeds, drive request type, deadbands, heading gains, and `BLinePathFollowerConfig`.
+4. Move BLine setup into an adapter constructed with the drive API.
 5. Delete or explicitly repurpose the unreferenced `TunerConstants.java` so only one config exists per robot.
 
 **Acceptance:** comp, practice, WoodBot, Drivebase2025, and sim instantiate without importing WoodBot from shared code; all existing drive tests and hardware checkout pass.
@@ -139,7 +139,7 @@ These workstreams can overlap after their contracts are stable; they do not requ
 
 **Refactor:** encapsulate override in a command wrapper whose `finallyDo` always calls clear; retain disable cleanup as a second safety net. Log active state and target. Never leave cleanup only to the next auto.
 
-**Acceptance:** normal finish, timeout, interruption, disable, and auto→teleop all restore PathPlanner's normal rotation controller.
+**Acceptance:** normal finish, timeout, interruption, disable, and auto→teleop all restore the path follower's normal rotation controller.
 
 #### F10. Replay decisions use unlogged external state and wall-clock timers
 
@@ -212,8 +212,8 @@ src/main/java/frc/robot/
     DriveSignals.java
     DriveCommands.java
     DriveConfig.java
-    PathPlannerAdapter.java
-    BLineAdapter.java              optional
+    BLinePathFollower.java
+    BLinePathFollowerConfig.java
     generated/                     annual Tuner output
 
   vision/
@@ -269,7 +269,7 @@ public record DriveConfig(
     double controllerDeadband,
     DriveRequestType driveRequestType,
     HeadingControllerConfig heading,
-    PathFollowerConfig pathPlanner) {}
+    BLinePathFollowerConfig pathFollower) {}
 
 public record HardwareConfig(
     String canBus,
@@ -336,7 +336,7 @@ The current automated sim runs 2 seconds startup, 10 seconds autonomous, 2 secon
 
 - Every physical robot identity selects the right config; unknown identity is visible.
 - CAN health, motor direction, follower alignment, encoder units, soft limits, zeroing, current limits.
-- Swerve module offsets/order, driver perspective, SysId, PathPlanner geometry.
+- Swerve module offsets/order, driver perspective, SysId, BLine geometry and constraints.
 - Camera transforms/gyro orientation/LL4 IMU lifecycle/Quest seed and reacquisition.
 - Every OI action and disable/interruption at low speed before full power.
 
@@ -359,7 +359,7 @@ Also run:
 - `./gradlew build test spotlessCheck`
 - `./gradlew simulateJava -PautomatedTest=true` with physical/fault assertions
 - Full deterministic decision-replay corpus and randomized arbitration/fault sequences
-- PathPlanner/BLine missing/orphan path audit
+- BLine missing/orphan path audit
 - Package-cycle, forbidden-clock/DS/dashboard-read and logging-schema checks
 - Algorithmic allocation/work-budget regression checks; absolute timing gates on target hardware
 

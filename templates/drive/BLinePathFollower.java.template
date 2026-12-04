@@ -1,0 +1,93 @@
+package frc.robot.drive;
+
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.Filesystem;
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Subsystem;
+import frc.robot.lib.BLine.FollowPath;
+import frc.robot.lib.BLine.Path;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * BLine adapter for one drivetrain.
+ *
+ * <p>Construct it in the composition root. Game and auto code ask for paths by name and never touch
+ * BLine types. Paths are GUI-authored JSON files in {@code deploy/autos/paths}; adding a file is the
+ * only step needed to make it available.
+ *
+ * <p>The speed consumer is a post-arbitration controller reference. In the target runtime it must
+ * submit a drive intent; it must not write a device request from the scheduler.
+ *
+ * <p>Wire BLine's static pose/list/boolean/double logging consumers once in the composition root.
+ */
+public final class BLinePathFollower {
+  private static final File AUTOS_DIR = new File(Filesystem.getDeployDirectory(), "autos");
+  private static final String PATH_SUFFIX = ".json";
+
+  private final FollowPath.Builder builder;
+  private final boolean mirrorPaths;
+
+  public BLinePathFollower(
+      Subsystem driveSubsystem,
+      Supplier<Pose2d> poseSupplier,
+      Supplier<ChassisSpeeds> robotRelativeSpeedsSupplier,
+      Consumer<ChassisSpeeds> robotRelativeSpeedsConsumer,
+      Consumer<Pose2d> poseResetConsumer,
+      BLinePathFollowerConfig config) {
+    this.mirrorPaths = config.mirrorPaths();
+    this.builder =
+        new FollowPath.Builder(
+                driveSubsystem,
+                poseSupplier,
+                robotRelativeSpeedsSupplier,
+                robotRelativeSpeedsConsumer,
+                config.translationController(),
+                config.rotationController(),
+                config.crossTrackController())
+            .withShouldFlip(
+                config.flipOnRedAlliance() ? BLinePathFollower::isRedAlliance : () -> false)
+            .withShouldMirror(() -> mirrorPaths)
+            .withPoseReset(poseResetConsumer)
+            .withTRatioBasedTranslationHandoffs(config.useTRatioBasedTranslationHandoffs());
+  }
+
+  /** Build a command that follows a path by name. A missing or invalid file fails loudly. */
+  public Command follow(String pathName) {
+    return builder.build(new Path(AUTOS_DIR, pathName));
+  }
+
+  /** Build a command for an already loaded path. */
+  public Command follow(Path path) {
+    return builder.build(path);
+  }
+
+  /**
+   * Sorted names of every {@code .json} file in {@code deploy/autos/paths}. Call once at startup
+   * for the path chooser and missing-asset validation.
+   */
+  public static List<String> availablePaths() {
+    File pathsDir = new File(AUTOS_DIR, "paths");
+    File[] files = pathsDir.listFiles((dir, name) -> name.endsWith(PATH_SUFFIX));
+    if (files == null) {
+      return List.of();
+    }
+    List<String> names = new ArrayList<>(files.length);
+    for (File file : files) {
+      String name = file.getName();
+      names.add(name.substring(0, name.length() - PATH_SUFFIX.length()));
+    }
+    names.sort(String::compareTo);
+    return List.copyOf(names);
+  }
+
+  private static boolean isRedAlliance() {
+    return DriverStation.getAlliance().orElse(DriverStation.Alliance.Blue)
+        == DriverStation.Alliance.Red;
+  }
+}

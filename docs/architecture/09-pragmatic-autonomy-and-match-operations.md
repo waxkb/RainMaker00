@@ -8,7 +8,7 @@ This document adds three capabilities to the target architecture:
 2. **Temporal whole-robot scheduling:** existing drive and mechanism skills should overlap safely instead of waiting for one another unnecessarily.
 3. **Time-synced external perception and a bounded world model:** optional coprocessors can contribute useful observations without becoming hidden robot-state writers or single points of failure.
 
-These are incremental capabilities, not requirements to build a hardware safety controller, a general task planner, or an opponent-tracking system. Each starts with a small vertical slice and retains the existing simpler behavior as its fallback.
+These three capabilities each start with a small vertical slice and retain the existing simpler behavior as their fallback.
 
 | Capability | First useful implementation | Explicit initial non-goal |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ These are incremental capabilities, not requirements to build a hardware safety 
 
 All three use the existing [cycle contract](06-deterministic-runtime-arbitration-and-safety.md): observations enter acquisition, decisions consume the immutable snapshot, normal actions submit intents, and only the runtime commits outputs. None creates a second actuator path.
 
-A feature is not promoted because its interfaces exist. It must pass the fault tests here and improve or preserve the relevant [physical and runtime scorecards](07-performance-controls-and-autonomy.md).
+Promotion requires the fault tests here and improvement or preservation of the relevant [physical and runtime scorecards](07-performance-controls-and-autonomy.md).
 
 ## 2. Independent liveness and match-day preflight
 

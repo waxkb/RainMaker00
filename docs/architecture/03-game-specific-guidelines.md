@@ -144,7 +144,7 @@ Do not infer a physical event directly from motor hardware in an auto command. U
 
 ### Targeting
 
-Where shooting applies, retain the useful dependency inversion of `ShotCalculator`: pose, velocity and target enter through data/suppliers; maps and offsets enter through configuration. The target architecture additionally requires:
+Where shooting applies, use dependency inversion: pose, velocity and target enter through data/suppliers; maps and offsets enter through configuration. The target architecture additionally requires:
 
 - Continuously updated solutions from the cycle snapshot.
 - Iterative time-of-flight plus characterized sensing/actuation latency.
@@ -176,7 +176,7 @@ Every composed action documents:
 - Normal measured-state finish condition.
 - Soft/hard timeout and whether timeout means `RETRY`, `SKIP`, `SWITCH_ROUTE`, or `ABORT_TO_SAFE`.
 - Interruption, preemption, token release and fallback behavior.
-- Cleanup of static/global controls, especially PathPlanner rotation overrides.
+- Cleanup of static/global controls, especially BLine/path-follower rotation overrides.
 - Sensor-invalid/no-data behavior and recovery budget.
 - Log name, request owner ID and key transition reasons.
 
@@ -259,10 +259,10 @@ Event markers submit intents through the same arbiter as OI and recovery. They d
 
 ### 7.3 Auto setup and release checklist
 
-- [ ] Validate physical drivetrain/path geometry, mass, MOI, friction/current and module ordering against one configuration source.
+- [ ] Validate physical drivetrain/path geometry, BLine robot dimensions, mass, MOI, friction/current and module ordering against one configuration source.
 - [ ] Choose runtime alliance transformation or pre-generated variants, never both accidentally.
-- [ ] Register named behaviors before constructing path autos; every one has ownership and bounded lifetime.
-- [ ] Validate missing/orphan paths and warm up supported path-following code; measure first-path delay.
+- [ ] Register named behaviors before constructing BLine autos; every one has ownership and bounded lifetime.
+- [ ] Validate missing/orphan BLine path files at startup; measure first-path delay.
 - [ ] Give routines stable metadata (`name`, `command/graph`, `startingPose`, supported robots/alliances/zones), not name-prefix behavior.
 - [ ] Seed/reset pose through one coordinated estimator transaction; do not continually reset after auto starts.
 - [ ] Use measured acquisition/launch/readiness/pose conditions with explicit timeout outcomes.
@@ -272,18 +272,7 @@ Event markers submit intents through the same arbiter as OI and recovery. They d
 - [ ] Pass both alliances, all zones, invalid selection/start, early disable and the fault-injection matrix.
 - [ ] Meet full-speed hardware success/time gates before competition selection.
 
-## 8. RainMaker26 migration guidance
-
-Move current game behavior without preserving its hidden writers:
-
-- `SuperStructure`, `IntakeStateMachine`, `ShooterStateMachine`, and `TargetSelectionStateMachine` become pure policies producing candidates and game state.
-- `shootAtHubCommand()` becomes a bounded behavior with explicit drive/feeder/shooter resources and measured completion/failure outcomes.
-- Hopper-empty/launch tracking becomes an initialized game event/completion service with replay tests, not composition-root state.
-- Hub/outpost/passing/trench logic stays in `game`; generic field/vision/alliance utilities receive geometry and alliance as inputs.
-- `PRE_SHOT_UNJAM_SECONDS` and similar timings live with the policy using them; duplicate unused constants are removed.
-- Existing scoped commands are migrated to ownership-checked leases before adding new recovery or assist behavior.
-
-## 9. Volatile-layer definition of done
+## 8. Volatile-layer definition of done
 
 - [ ] Replacing `game` requires no edits below composition/config.
 - [ ] Pure game policies run against fake snapshots with no hardware/DS/clock access.

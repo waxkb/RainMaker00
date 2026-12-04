@@ -1,0 +1,26 @@
+package frc.robot.autos;
+
+import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Commands;
+import frc.robot.drive.BLinePathFollower;
+
+/**
+ * "Just add paths" chooser.
+ *
+ * <p>Every JSON file in {@code deploy/autos/paths} becomes one chooser option. Add or remove files;
+ * do not edit Java to register a single-path routine. Use the game-layer auto registry when an auto
+ * needs to compose multiple paths and measured-state actions.
+ */
+public final class BLinePathChooser {
+  private BLinePathChooser() {}
+
+  public static SendableChooser<Command> build(BLinePathFollower follower) {
+    SendableChooser<Command> chooser = new SendableChooser<>();
+    chooser.setDefaultOption("None", Commands.none());
+    for (String pathName : BLinePathFollower.availablePaths()) {
+      chooser.addOption(pathName, follower.follow(pathName));
+    }
+    return chooser;
+  }
+}

@@ -3,6 +3,9 @@
 These scripts are deliberately dependency-free. They complement, but do not replace, compiling the
 templates in a real WPILib/AdvantageKit project with the annotation processor.
 
+Boundary checks include the BLine-only path policy: drive/autos may not import PathPlanner, and
+game code may not import BLine.
+
 ```bash
 ./verify/check_boundaries.sh
 ./verify/sync_templates.sh /path/to/robot/src/main/java

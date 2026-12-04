@@ -59,7 +59,7 @@ Compare structured decisions cycle by cycle:
 - Separate deterministic decision replay from physics simulation. CTRE/REV firmware and physics need not reproduce bit-for-bit to prove game/arbitration behavior.
 - Replay twice on the same pinned runtime to detect nondeterminism, then run the supported deployment JVM/runtime matrix where practical.
 
-A replay mismatch is a failed regression, not an invitation to automatically regenerate the golden trace.
+A replay mismatch is a failed regression; regenerate the golden trace only after review.
 
 ## 3. Match-log regression corpus
 
@@ -222,7 +222,7 @@ For an optimization, require:
 
 A single successful auto is a smoke test. Before competition selection, establish a declared run count and success criterion for each routine at full speed on the actual robot. Include battery range and realistic field variation. Track failures by physical cause versus decision defect, and reproduce decision defects in replay before changing policy.
 
-Suggested initial release ambition for primary autos: at least 20 consecutive full-speed hardware executions with no software-caused unrecovered failure, plus the complete simulated fault matrix. This is evidence of preparation, not a guarantee of match success.
+Suggested initial release ambition for primary autos: at least 20 consecutive full-speed hardware executions with no software-caused unrecovered failure, plus the complete simulated fault matrix.
 
 ## 7. Release gates and provenance
 
