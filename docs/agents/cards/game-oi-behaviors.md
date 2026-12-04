@@ -2,8 +2,8 @@
 
 **Load when:** the season game layer is involved — rules, targeting/zones, button bindings,
 coordinator/behaviors, recovery policy, auto routine composition, or skill scheduling.
-**Governing spec:** [`03`](../../architecture/03-game-specific-guidelines.md), `07 §7–8`,
-[`09 §3`](../../architecture/09-pragmatic-autonomy-and-match-operations.md).
+**Governing spec:** [`03`](../../architecture/03-game-specific-guidelines.md), `05 §7–8`,
+[`07 §3`](../../architecture/07-pragmatic-autonomy-and-match-operations.md).
 
 ## Hard rules
 
@@ -29,7 +29,7 @@ coordinator/behaviors, recovery policy, auto routine composition, or skill sched
   and a fallback when out of domain. No magic numbers in call sites.
 - Auto routines: bounded phases with explicit success/failure, measured-state transitions, recovery
   budgets. No `Timer`/`DriverStation`/NT reads inside state transitions — use logged environment input.
-- Temporal scheduling (09 §3) schedules **existing skills**; it is not another controller and must not
+- Temporal scheduling (07 §3) schedules **existing skills**; it is not another controller and must not
   replace mechanism feedback control or completion checks.
 
 ## Spec sections, in reading order
@@ -40,9 +40,9 @@ coordinator/behaviors, recovery policy, auto routine composition, or skill sched
    `#34-default-and-manual-behavior`.
 3. `03#4-pure-game-model-and-targeting`, `#5-command-composition-contract` (and its anti-patterns).
 4. `03#6-operator-interface`, `#63-wiring-and-lifecycle`, `#64-oi-verification`.
-5. `03#7-autonomous-behavior-graphs`; `07#7-targeting-and-shottask-solutions`,
-   `07#8-autonomous-behavior-architecture`.
-6. `09#3-temporal-whole-robot-scheduling` only if scheduling is actually being changed.
+5. `03#7-autonomous-behavior-graphs`; `05#7-targeting-and-shottask-solutions`,
+   `05#8-autonomous-behavior-architecture`.
+6. `07#3-temporal-whole-robot-scheduling` only if scheduling is actually being changed.
 
 ## Template entry points
 

@@ -4,7 +4,7 @@
 
 The permanent shell owns robot lifecycle, logging/replay, deterministic cycle execution, hardware abstraction conventions, intent/safety infrastructure, swerve/pose estimation integration, and path-following adapters. It must not know the game, field landmarks, scoring pieces, or button assignments.
 
-The detailed contracts in [06 — Deterministic Runtime, Arbitration, and Safety](06-deterministic-runtime-arbitration-and-safety.md), [07 — Performance, Controls, Estimation, and Autonomy](07-performance-controls-and-autonomy.md), and [08 — Verification, Replay Regression, and Release Engineering](08-verification-replay-and-release.md) are normative parts of this foundation. Hardware abstraction without those contracts is only a reusable skeleton, not the complete robot architecture.
+The detailed contracts in [04 — Deterministic Runtime, Arbitration, and Safety](04-deterministic-runtime-arbitration-and-safety.md), [05 — Performance, Controls, Estimation, and Autonomy](05-performance-controls-and-autonomy.md), and [06 — Verification, Replay Regression, and Release Engineering](06-verification-replay-and-release.md) are normative parts of this foundation. Hardware abstraction without those contracts is only a reusable skeleton, not the complete robot architecture.
 
 Baseline technology set:
 
@@ -268,7 +268,7 @@ BeginCycle
   → Publish (decision trace, health, timing, throttled dashboard)
 ```
 
-[06 — Deterministic Runtime, Arbitration, and Safety](06-deterministic-runtime-arbitration-and-safety.md) defines same-cycle semantics, asynchronous queue handling, freshness, arbitration and output provenance. In particular, vision accepted during acquisition is fused before targeting; all control logic in that cycle sees the resulting same pose snapshot.
+[04 — Deterministic Runtime, Arbitration, and Safety](04-deterministic-runtime-arbitration-and-safety.md) defines same-cycle semantics, asynchronous queue handling, freshness, arbitration and output provenance. In particular, vision accepted during acquisition is fused before targeting; all control logic in that cycle sees the resulting same pose snapshot.
 
 A compatibility adapter may run legacy mechanisms temporarily, but it is a migration boundary and cannot be part of the final architecture. Subsystem `periodic()` input/update/apply behavior must be split into the explicit phases; `beforeScheduler`/`afterScheduler` hooks alone are not a sufficiently precise contract.
 
@@ -345,7 +345,7 @@ For deterministic replay:
 6. Avoid wall-clock time, unseeded randomness, filesystem state, and hardware statics in pure game logic.
 7. Record the game wanted state and every readiness input so replay mismatches can be localized.
 8. Log asynchronous observation sequence/receipt order and configuration/calibration hashes so queue scheduling and changed tuning cannot masquerade as nondeterminism.
-9. Replay and compare arbitration grants, faults, safety decisions and committed requests cycle by cycle using [the replay regression contract](08-verification-replay-and-release.md).
+9. Replay and compare arbitration grants, faults, safety decisions and committed requests cycle by cycle using [the replay regression contract](06-verification-replay-and-release.md).
 
 ## 8. Dashboard and telemetry layout
 

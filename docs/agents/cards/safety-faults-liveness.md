@@ -2,8 +2,8 @@
 
 **Load when:** interlocks, limits, `SafeResponse`, disable behavior, fault policy, brownout/power
 allocation, `GREEN/YELLOW/RED`, watchdogs, or "what happens if X dies" is involved.
-**Governing spec:** [`06 §6–8`](../../architecture/06-deterministic-runtime-arbitration-and-safety.md),
-[`09 §2`](../../architecture/09-pragmatic-autonomy-and-match-operations.md).
+**Governing spec:** [`04 §6–8`](../../architecture/04-deterministic-runtime-arbitration-and-safety.md),
+[`07 §2`](../../architecture/07-pragmatic-autonomy-and-match-operations.md).
 
 ## Hard rules
 
@@ -33,15 +33,15 @@ allocation, `GREEN/YELLOW/RED`, watchdogs, or "what happens if X dies" is involv
 
 ## Spec sections, in reading order
 
-1. `06#6-safety-and-physical-constraint-resolution`, `#61-independent-safety-authority`,
+1. `04#6-safety-and-physical-constraint-resolution`, `#61-independent-safety-authority`,
    `#62-mechanism-specific-safe-responses`, `#63-layered-enforcement`.
-2. `06#7-fault-and-capability-management`, `#71-fault-specification`,
+2. `04#7-fault-and-capability-management`, `#71-fault-specification`,
    `#72-capability-based-degraded-operation`, `#73-power-as-a-shared-constraint`.
-3. `06#8-lifecycle-and-failure-containment`, `#81-independent-liveness`,
+3. `04#8-lifecycle-and-failure-containment`, `#81-independent-liveness`,
    `#82-preflight-and-output-arming`.
-4. `09#21-separate-monitoring-from-the-failure-it-detects`,
-   `09#22-preflight-is-a-capability-and-output-arming-decision`, `09#23-livenesspreflight-evidence`.
-5. `08#5-fault-injection-matrix` before claiming a fault path works.
+4. `07#21-separate-monitoring-from-the-failure-it-detects`,
+   `07#22-preflight-is-a-capability-and-output-arming-decision`, `07#23-livenesspreflight-evidence`.
+5. `06#5-fault-injection-matrix` before claiming a fault path works.
 
 ## Template entry points
 

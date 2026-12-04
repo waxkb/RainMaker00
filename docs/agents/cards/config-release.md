@@ -4,7 +4,7 @@
 provenance, deploy bundle, or "where does this constant belong" is involved.
 **Governing spec:** [`00 §4`](../../architecture/00-codebase-tier-map.md),
 [`01 §2/§7`](../../architecture/01-core-framework-spec.md),
-[`08 §7`](../../architecture/08-verification-replay-and-release.md).
+[`06 §7`](../../architecture/06-verification-replay-and-release.md).
 
 ## Hard rules
 
@@ -29,8 +29,8 @@ provenance, deploy bundle, or "where does this constant belong" is involved.
 
 1. `00#4-configuration-ownership-matrix`, `00#2-what-zero-change-means`.
 2. `01#2-composition-root-and-robot-variants`, `01#74-deterministic-replay-rules`.
-3. `08#7-release-gates-and-provenance`, `#71-match-day-preflight`, `#72-required-gates`.
-4. `09#22-preflight-is-a-capability-and-output-arming-decision` (how config failure becomes `RED`).
+3. `06#7-release-gates-and-provenance`, `#71-match-day-preflight`, `#72-required-gates`.
+4. `07#22-preflight-is-a-capability-and-output-arming-decision` (how config failure becomes `RED`).
 
 ## Template entry points
 

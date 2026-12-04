@@ -2,7 +2,7 @@
 
 **Load when:** the cycle order, `RobotSnapshot`, observation/freshness plumbing, `IntentRequest`,
 leases/epochs, preemption, fallback, or `CommandScheduler` wiring is involved.
-**Governing spec:** [`06`](../../architecture/06-deterministic-runtime-arbitration-and-safety.md)
+**Governing spec:** [`04`](../../architecture/04-deterministic-runtime-arbitration-and-safety.md)
 (also `01 §6–7`, `03 §3`).
 
 ## Hard rules
@@ -31,14 +31,14 @@ leases/epochs, preemption, fallback, or `CommandScheduler` wiring is involved.
 
 ## Spec sections, in reading order
 
-1. `06#1-purpose` — invariants (also in `AGENTS.md`).
-2. `06#2-rate-and-execution-model` — what runs on-device vs. on the loop, 20 ms default.
-3. `06#3-the-per-cycle-data-contract` — the 9 phases; `#scheduler-integration`,
+1. `04#1-purpose` — invariants (also in `AGENTS.md`).
+2. `04#2-rate-and-execution-model` — what runs on-device vs. on the loop, 20 ms default.
+3. `04#3-the-per-cycle-data-contract` — the 9 phases; `#scheduler-integration`,
    `#atomicity-and-same-cycle-semantics`.
-4. `06#41-observation-envelope`, `#42-time-domains`, `#43-robot-snapshot`, `#44-acquisition-bounds`.
-5. `06#51-requests-and-resources`, `#52-leases-and-epochs`, `#53-deterministic-resolution-algorithm`,
+4. `04#41-observation-envelope`, `#42-time-domains`, `#43-robot-snapshot`, `#44-acquisition-bounds`.
+5. `04#51-requests-and-resources`, `#52-leases-and-epochs`, `#53-deterministic-resolution-algorithm`,
    `#54-priority-is-policy-not-an-enum-substitute`.
-6. `06#55-the-motivating-conflict-resolved` — read this before "fixing" a conflict by hand.
+6. `04#55-the-motivating-conflict-resolved` — read this before "fixing" a conflict by hand.
 7. `01#6-scheduler-and-lifecycle-specification`, `01#74-deterministic-replay-rules`,
    `03#33-scoped-commands`.
 
@@ -58,7 +58,7 @@ leases/epochs, preemption, fallback, or `CommandScheduler` wiring is involved.
 - [ ] Any new resource is added to the season resource set and to the priority table explicitly.
 - [ ] Preemption policy (`REJECT`/`PREEMPT`/`SUSPEND`) stated for the new owner, not defaulted.
 - [ ] Fallback for the resource is defined and produces a new epoch.
-- [ ] Trace logging added under `Runtime/`, `Intent/`, `Snapshot/` as in `06#9-…`.
+- [ ] Trace logging added under `Runtime/`, `Intent/`, `Snapshot/` as in `04#9-…`.
 - [ ] No allocation or blocking call added in the steady-state control path.
 - [ ] Replay: the decision is reproducible from logged inputs and config alone.
 

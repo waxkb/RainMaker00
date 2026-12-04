@@ -3,7 +3,7 @@
 **Load when:** swerve config/odometry, drive commands and assists, BLine paths, auto selection or
 auto phase sequencing is involved.
 **Governing spec:** [`01 §4–5`](../../architecture/01-core-framework-spec.md),
-[`07 §4`](../../architecture/07-performance-controls-and-autonomy.md), `03 §7`.
+[`05 §4`](../../architecture/05-performance-controls-and-autonomy.md), `03 §7`.
 
 ## Hard rules
 
@@ -32,7 +32,7 @@ auto phase sequencing is involved.
 1. `01#41-integration-requirements`, `#42-drive-facing-api`, `#43-vision-to-odometry-data-flow`.
 2. `01#51-vendordep-and-deploy-assets`, `#52-adapter-contract`, `#53-alliance-and-mirroring`,
    `#54-startup-validation`, `#55-output-path`.
-3. `07#41-state-and-reference`, `#42-constraint-aware-motion-generation`,
+3. `05#41-state-and-reference`, `#42-constraint-aware-motion-generation`,
    `#43-tracking-and-driver-assistance`, `#44-path-following-versus-replanning`.
 4. `03#7-autonomous-behavior-graphs`, `#71-layering`, `#72-phase-requirements`,
    `#73-auto-setup-and-release-checklist`.

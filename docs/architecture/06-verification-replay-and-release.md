@@ -1,4 +1,4 @@
-# 08 — Verification, Replay Regression, and Release Engineering
+# 06 — Verification, Replay Regression, and Release Engineering
 
 ## 1. Objective
 
@@ -241,7 +241,7 @@ Deploy code, configuration, calibration and auto assets as one validated bundle.
 
 ### 7.1 Match-day preflight
 
-The exact deployed bundle produces a current preflight report with `GREEN`, explicitly acknowledged/degraded `YELLOW`, or output-arming-inhibiting `RED` findings. Findings are capability-specific where possible and include human-readable reasons. The report covers robot identity, required device/configuration health, mechanism starting-state validity, source/calibration health, auto/OI assets, and logging/runtime policy as defined in [09](09-pragmatic-autonomy-and-match-operations.md#2-independent-liveness-and-match-day-preflight).
+The exact deployed bundle produces a current preflight report with `GREEN`, explicitly acknowledged/degraded `YELLOW`, or output-arming-inhibiting `RED` findings. Findings are capability-specific where possible and include human-readable reasons. The report covers robot identity, required device/configuration health, mechanism starting-state validity, source/calibration health, auto/OI assets, and logging/runtime policy as defined in [07](07-pragmatic-autonomy-and-match-operations.md#2-independent-liveness-and-match-day-preflight).
 
 Preflight never moves mechanisms during construction and never suppresses safe responses. Active diagnostics are restricted to disabled/test workflows. Reporting-only validation precedes any new output gate so a false RED cannot unnecessarily disable a competition robot; existing invalid-feedback and hard-limit enforcement remains active throughout.
 

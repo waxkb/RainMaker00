@@ -1,4 +1,4 @@
-# 09 — Pragmatic Autonomy, Independent Liveness, and Match Operations
+# 07 — Pragmatic Autonomy, Independent Liveness, and Match Operations
 
 ## 1. Purpose and adoption rule
 
@@ -16,9 +16,9 @@ These three capabilities each start with a small vertical slice and retain the e
 | Temporal scheduling | Two or three hand-authored timing templates over existing skills, with sequential fallback | General graph search, whole-robot MPC, or replanning every cycle |
 | External perception + world model | One optional coprocessor, one observation type, bounded tracks, and full loss/replay handling | Opponent prediction, learned control, or dependence on ML for basic driving |
 
-All three use the existing [cycle contract](06-deterministic-runtime-arbitration-and-safety.md): observations enter acquisition, decisions consume the immutable snapshot, normal actions submit intents, and only the runtime commits outputs. None creates a second actuator path.
+All three use the existing [cycle contract](04-deterministic-runtime-arbitration-and-safety.md): observations enter acquisition, decisions consume the immutable snapshot, normal actions submit intents, and only the runtime commits outputs. None creates a second actuator path.
 
-Promotion requires the fault tests here and improvement or preservation of the relevant [physical and runtime scorecards](07-performance-controls-and-autonomy.md).
+Promotion requires the fault tests here and improvement or preservation of the relevant [physical and runtime scorecards](05-performance-controls-and-autonomy.md).
 
 ## 2. Independent liveness and match-day preflight
 
@@ -40,7 +40,7 @@ Requirements:
 - Use supported WPILib/vendor watchdog, timeout, neutral-mode, soft-limit, and disable behavior where appropriate. Verify the actual firmware semantics rather than assuming a method name proves the result.
 - A control heartbeat represents successful completion of acquisition, arbitration, constraint resolution, and output commit—not merely a live helper thread. A background thread must not keep refreshing a watchdog while control is stuck.
 - Record cycle ID, last successful input acquisition, last successful output commit, and the age of each. A monitor distinguishes stale control from stale telemetry.
-- Device-side timeouts are a final containment layer, not the normal stopping controller. Normal disable/interruption still uses the mechanism-specific responses in [06](06-deterministic-runtime-arbitration-and-safety.md#62-mechanism-specific-safe-responses).
+- Device-side timeouts are a final containment layer, not the normal stopping controller. Normal disable/interruption still uses the mechanism-specific responses in [04](04-deterministic-runtime-arbitration-and-safety.md#62-mechanism-specific-safe-responses).
 - No watchdog or preflight result may suppress a required safe response. “Preflight failed” is not a reason to release a brake or command an unsafe retreat.
 - Document residual risk. This architecture provides software motion limiting and failure containment; it is not a certified personnel-safety system.
 

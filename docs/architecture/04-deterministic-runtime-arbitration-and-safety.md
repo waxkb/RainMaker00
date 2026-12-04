@@ -1,4 +1,4 @@
-# 06 — Deterministic Runtime, Intent Arbitration, and Safety
+# 04 — Deterministic Runtime, Intent Arbitration, and Safety
 
 ## 1. Purpose
 
@@ -358,7 +358,7 @@ Per-motor current limits are not a robot power budget. A central power allocator
 
 The runtime records successful acquisition and output-commit heartbeats, but a monitor in the same process is diagnostic rather than independent protection against a process/main-loop failure. Supported device timeouts, neutral/disable behavior, and hardware limits provide the final containment layer where appropriate. Their actual behavior is validated for each mechanism; a stale device-side closed-loop request is not assumed safe merely because the Java loop stopped.
 
-A heartbeat represents a successful control cycle, not a live helper thread. Background threads must not continue refreshing a device watchdog while control is stuck. Process kill, main-loop stall, CAN loss, restart, and optional-compute loss are required fault scenarios. Exact contracts and tests are defined in [09](09-pragmatic-autonomy-and-match-operations.md#2-independent-liveness-and-match-day-preflight).
+A heartbeat represents a successful control cycle, not a live helper thread. Background threads must not continue refreshing a device watchdog while control is stuck. Process kill, main-loop stall, CAN loss, restart, and optional-compute loss are required fault scenarios. Exact contracts and tests are defined in [07](07-pragmatic-autonomy-and-match-operations.md#2-independent-liveness-and-match-day-preflight).
 
 ### 8.2 Preflight and output arming
 

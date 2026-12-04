@@ -6,7 +6,7 @@ RainMaker26 already has the right foundational ideas: AdvantageKit AutoLogged IO
 
 The safest strategy is a sequence of behavior-preserving extraction PRs, not a clean rewrite. Keep the 107-test baseline green and compare WPILOG state/output streams at each step.
 
-**Extraction is only the entry ticket.** The roadmap is not complete when code is reusable. It must then deliver the canonical [runtime/arbitration/safety](../architecture/06-deterministic-runtime-arbitration-and-safety.md), [controls/autonomy performance](../architecture/07-performance-controls-and-autonomy.md), and [replay/release](../architecture/08-verification-replay-and-release.md) capabilities. Start timing/accuracy instrumentation before optimization and stop adding generic mechanism abstractions once existing behavior is isolated.
+**Extraction is only the entry ticket.** The roadmap is not complete when code is reusable. It must then deliver the canonical [runtime/arbitration/safety](../architecture/04-deterministic-runtime-arbitration-and-safety.md), [controls/autonomy performance](../architecture/05-performance-controls-and-autonomy.md), and [replay/release](../architecture/06-verification-replay-and-release.md) capabilities. Start timing/accuracy instrumentation before optimization and stop adding generic mechanism abstractions once existing behavior is isolated.
 
 ### Priority order for competitive value
 

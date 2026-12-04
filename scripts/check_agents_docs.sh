@@ -5,7 +5,7 @@
 #   * every file stays inside its token budget,
 #   * every NN#anchor / #anchor citation resolves to a real heading,
 #   * every markdown link target exists,
-#   * the invariant block in AGENTS.md is verbatim from spec 06 §1,
+#   * the invariant block in AGENTS.md is verbatim from spec 04 §1,
 #   * every card is reachable from AGENTS.md or the index.
 #
 # Usage: ./scripts/check_agents_docs.sh [--quiet]
@@ -54,7 +54,7 @@ check_budget "$agents/index.md" "$INDEX_BUDGET"
 for card in "$cards"/*.md; do check_budget "$card" "$CARD_BUDGET"; done
 
 # ---------------------------------------------------------------- citations
-# Backticked tokens of the form `06#anchor` or `#anchor` (bare anchors inherit the
+# Backticked tokens of the form `04#anchor` or `#anchor` (bare anchors inherit the
 # nearest NN# seen earlier on the same line, which keeps card reading lists short).
 check_citations() {
   local file="$1" report

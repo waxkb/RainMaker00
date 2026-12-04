@@ -9,7 +9,7 @@ where to read the rest. The normative specifications are in `docs/architecture/`
 1. Classify the task with the routing table in §4, or with `docs/agents/index.md`.
 2. Read the card for that area: `docs/agents/cards/<area>.md` (300–900 words).
 3. Open **only** the spec sections the card cites. Get anchors with
-   `rg -n '^#{1,4} ' docs/architecture/06-*.md`.
+   `rg -n '^#{1,4} ' docs/architecture/04-*.md`.
 4. Stop reading when the card + cited sections answer the question. If they do not, say what is
    missing instead of inventing a requirement, a limit, or a number.
 5. Concrete numbers (gains, CAN IDs, travel limits, budgets, thresholds) come from configuration
@@ -19,9 +19,9 @@ where to read the rest. The normative specifications are in `docs/architecture/`
 Reading the whole `docs/` or `templates/` tree is a failure mode, not thoroughness. The specs
 duplicate each other deliberately; loading them all produces confident contradictions.
 
-## 1. Non-negotiable runtime invariants (verbatim, `06#1-purpose`)
+## 1. Non-negotiable runtime invariants (verbatim, `04#1-purpose`)
 
-<!-- invariants:sync docs/architecture/06-deterministic-runtime-arbitration-and-safety.md -->
+<!-- invariants:sync docs/architecture/04-deterministic-runtime-arbitration-and-safety.md -->
 1. Each control cycle has one immutable decision snapshot. Control logic never observes half-old/half-new values because a supplier read a device again mid-cycle.
 2. No game command, subsystem `periodic()`, callback, or vision thread writes an actuator directly.
 3. Every actuator receives at most one committed request per control cycle, with an owning lease, cycle ID, and safety provenance.
@@ -65,7 +65,7 @@ IO adapters → vendor libraries                        (only layer that may)
   plausible `0`, `EMPTY`, `FULL`, or last-known-good without an explicit freshness policy.
 - Freshness limits belong to the **consumer**, not one global timeout.
 - `stop()` is not a safety specification: disable/fault behavior is a configured, validated
-  `SafeResponse` per mechanism (`06#62-mechanism-specific-safe-responses`).
+  `SafeResponse` per mechanism (`04#62-mechanism-specific-safe-responses`).
 - Decision code never reads `DriverStation`, `Timer`, `SmartDashboard`, NetworkTables, filesystem,
   wall clock, or unseeded randomness. Use the replay-aware clock and logged environment inputs.
 - Safety is not an intent. It runs after arbitration and may modify, defer or reject a request, and
@@ -79,14 +79,14 @@ IO adapters → vendor libraries                        (only layer that may)
 
 | Task | Card | Minimum spec sections |
 | --- | --- | --- |
-| Cycle order, snapshots, freshness, leases, arbitration | `runtime-arbitration` | 06 §2–5, §9 |
-| Safety projection, faults, capabilities, power, liveness, preflight | `safety-faults-liveness` | 06 §6–8, 09 §2 |
+| Cycle order, snapshots, freshness, leases, arbitration | `runtime-arbitration` | 04 §2–5, §9 |
+| Safety projection, faults, capabilities, power, liveness, preflight | `safety-faults-liveness` | 04 §6–8, 07 §2 |
 | Mechanism (motor, sensor, IO, sim, readiness, command) | `mechanisms` | 02 §1–7, 01 §3 |
-| Vision sources, filtering, trust, pose fusion | `vision-estimation` | 02 §8, 07 §6 |
-| Drive, odometry, path following, autos | `drive-paths-autos` | 01 §4–5, 07 §4 |
-| Game model, OI, behaviors, coordinator, auto routines | `game-oi-behaviors` | 03, 09 §3 |
-| Config records, identity, tuning gate, release bundle | `config-release` | 01 §2/§7, 08 §7 |
-| Tests, replay corpus, performance gates | `verification-replay` | 08 §1–6 |
+| Vision sources, filtering, trust, pose fusion | `vision-estimation` | 02 §8, 05 §6 |
+| Drive, odometry, path following, autos | `drive-paths-autos` | 01 §4–5, 05 §4 |
+| Game model, OI, behaviors, coordinator, auto routines | `game-oi-behaviors` | 03, 07 §3 |
+| Config records, identity, tuning gate, release bundle | `config-release` | 01 §2/§7, 06 §7 |
+| Tests, replay corpus, performance gates | `verification-replay` | 06 §1–6 |
 
 Cross-cutting per-change checklist: §6. Full path/keyword map: `docs/agents/index.md`.
 
@@ -118,7 +118,7 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 
 | Path | Contents |
 | --- | --- |
-| `docs/architecture/00–09` | Normative target architecture (read by section) |
+| `docs/architecture/00–07` | Normative target architecture (read by section) |
 | `docs/refactor/` | Historical source extraction notes and the refactor plan. Historical, not normative. |
 | `templates/` | `.java.template` skeletons implementing the specs; copy order in `templates/README.md` |
 | `templates/MANIFEST.md` | Area → files → purpose → governing spec section |
@@ -134,4 +134,4 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 - `docs/agents/*` is a router. It must not become a second spec: no new requirements, no
   paraphrased thresholds, no duplicated tables. Add pointers, not content.
 - After editing a heading in `docs/architecture/`, run `./scripts/check_agents_docs.sh` — it fails on
-  broken anchors, over-budget files, and invariant drift against `06 §1`.
+  broken anchors, over-budget files, and invariant drift against `04 §1`.

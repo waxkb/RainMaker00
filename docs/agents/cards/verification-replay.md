@@ -2,8 +2,8 @@
 
 **Load when:** writing tests, adding a replay corpus entry, measuring/judging performance, fixing a
 replay divergence, or preparing a release.
-**Governing spec:** [`08`](../../architecture/08-verification-replay-and-release.md),
-`07 §2/§9`, `06 §9`.
+**Governing spec:** [`06`](../../architecture/06-verification-replay-and-release.md),
+`05 §2/§9`, `04 §9`.
 
 ## Hard rules
 
@@ -31,13 +31,13 @@ replay divergence, or preparing a release.
 
 ## Spec sections, in reading order
 
-1. `08#21-boundary`, `#22-replay-envelope`, `#23-equivalence-rules`.
-2. `08#31-corpus-contents`, `#32-execution-cadence`, `#33-automated-triage`.
-3. `08#41-pure-unit-and-property-tests`, `#42-controller-and-estimator-tests`,
+1. `06#21-boundary`, `#22-replay-envelope`, `#23-equivalence-rules`.
+2. `06#31-corpus-contents`, `#32-execution-cadence`, `#33-automated-triage`.
+3. `06#41-pure-unit-and-property-tests`, `#42-controller-and-estimator-tests`,
    `#43-simulation-assertions`, `#44-hardware-verification`.
-4. `08#5-fault-injection-matrix`, `08#61-runtime-instrumentation`, `#62-distributions-and-comparisons`.
-5. `07#2-performance-contract` (budgets table), `07#9-required-performance-scorecard`.
-6. `08#72-required-gates`, `#8-definition-of-done`, `06#9-required-decision-trace-and-acceptance-gates`.
+4. `06#5-fault-injection-matrix`, `06#61-runtime-instrumentation`, `#62-distributions-and-comparisons`.
+5. `05#2-performance-contract` (budgets table), `05#9-required-performance-scorecard`.
+6. `06#72-required-gates`, `#8-definition-of-done`, `04#9-required-decision-trace-and-acceptance-gates`.
 
 ## Template entry points
 

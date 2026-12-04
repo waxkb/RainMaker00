@@ -153,7 +153,7 @@ Where shooting applies, use dependency inversion: pose, velocity and target ente
 - A solution cycle ID consumed consistently by drive and mechanism controllers.
 - No automatic release on invalid pose integrity or stale feedback.
 
-See [the performance specification](07-performance-controls-and-autonomy.md#7-targeting-and-shottask-solutions).
+See [the performance specification](05-performance-controls-and-autonomy.md#7-targeting-and-shottask-solutions).
 
 ## 5. Command composition contract
 
@@ -242,7 +242,7 @@ Auto registry/chooser
   → stable metadata, selection, preview and validated start-pose seeding
 ```
 
-A phase is not complete merely because a timer elapsed. Use measured state and explicit deadlines as described in [the autonomy specification](07-performance-controls-and-autonomy.md#8-autonomous-behavior-architecture).
+A phase is not complete merely because a timer elapsed. Use measured state and explicit deadlines as described in [the autonomy specification](05-performance-controls-and-autonomy.md#8-autonomous-behavior-architecture).
 
 ### 7.2 Phase requirements
 

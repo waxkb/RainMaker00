@@ -2,7 +2,7 @@
 
 The reusable value here is the physical contract: units, timestamped validity, control/readiness semantics, independent safety, and verification. Copyable Java skeletons live under [`../../templates/`](../../templates/); start with [`../../templates/README.md`](../../templates/README.md). They are secondary to this specification.
 
-Do not force a unique mechanism into a generic state machine. Use a custom controller with the same observation, intent, safety, trace and test contracts when that is more faithful. The cross-cutting requirements are defined in [06](06-deterministic-runtime-arbitration-and-safety.md) and [07](07-performance-controls-and-autonomy.md).
+Do not force a unique mechanism into a generic state machine. Use a custom controller with the same observation, intent, safety, trace and test contracts when that is more faithful. The cross-cutting requirements are defined in [04](04-deterministic-runtime-arbitration-and-safety.md) and [05](05-performance-controls-and-autonomy.md).
 
 ## 1. Standard mechanism anatomy
 

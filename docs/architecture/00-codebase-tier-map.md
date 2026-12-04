@@ -17,10 +17,10 @@ The canonical specifications are:
 1. [Core framework and hardware integration](01-core-framework-spec.md).
 2. [Mechanism and vision integration](02-subsystem-and-vision-blueprints.md).
 3. [Game intent and autonomous behavior](03-game-specific-guidelines.md).
-4. [Deterministic runtime, arbitration and safety](06-deterministic-runtime-arbitration-and-safety.md).
-5. [Performance, controls, estimation and autonomy](07-performance-controls-and-autonomy.md).
-6. [Verification, replay and release engineering](08-verification-replay-and-release.md).
-7. [Pragmatic autonomy, independent liveness and match operations](09-pragmatic-autonomy-and-match-operations.md).
+4. [Deterministic runtime, arbitration and safety](04-deterministic-runtime-arbitration-and-safety.md).
+5. [Performance, controls, estimation and autonomy](05-performance-controls-and-autonomy.md).
+6. [Verification, replay and release engineering](06-verification-replay-and-release.md).
+7. [Pragmatic autonomy, independent liveness and match operations](07-pragmatic-autonomy-and-match-operations.md).
 
 **Reuse constraint:** reuse concrete code only when its contract is demonstrably stable. Otherwise reuse observations, ownership, safety, logging and test contracts. A unique mechanism gets a custom controller; it is not distorted to fit a generic base class. New abstraction must remove real duplication or enable a measured capability.
 

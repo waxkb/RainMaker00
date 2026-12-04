@@ -8,7 +8,7 @@
 - **Gate:** minimum verification before reuse.
 - Paths are relative to `RainMaker26/src/main/java/frc/robot/` unless noted.
 
-These sheets describe the analyzed implementation and its recommended extraction. Proposed APIs are design targets. All components also inherit the normative [runtime/arbitration/safety](../architecture/06-deterministic-runtime-arbitration-and-safety.md), [performance](../architecture/07-performance-controls-and-autonomy.md), and [verification/release](../architecture/08-verification-replay-and-release.md) contracts.
+These sheets describe the analyzed implementation and its recommended extraction. Proposed APIs are design targets. All components also inherit the normative [runtime/arbitration/safety](../architecture/04-deterministic-runtime-arbitration-and-safety.md), [performance](../architecture/05-performance-controls-and-autonomy.md), and [verification/release](../architecture/06-verification-replay-and-release.md) contracts.
 
 ## 2. Runtime, composition, and framework components
 

@@ -25,13 +25,13 @@ architecture.
 | [01 — Core Framework Spec](docs/architecture/01-core-framework-spec.md) | Hardware IO, simulation, swerve/odometry, BLine path following, deterministic shell, and logging |
 | [02 — Mechanism and Vision Blueprints](docs/architecture/02-subsystem-and-vision-blueprints.md) | Physical contracts, mechanism-specific safety, estimation integrity, and hardware/sim parity |
 | [03 — Game Intent, OI, Commands, and Autos](docs/architecture/03-game-specific-guidelines.md) | Replaceable game policies, resource intents, command lifecycle, and bounded autonomous behavior |
-| [06 — Deterministic Runtime, Arbitration, and Safety](docs/architecture/06-deterministic-runtime-arbitration-and-safety.md) | **Canonical cycle contract**, snapshots/freshness, intent leases/epochs, independent safety, faults, and degraded operation |
-| [07 — Performance, Controls, Estimation, and Autonomy](docs/architecture/07-performance-controls-and-autonomy.md) | Latency compensation, constrained drive/mechanism control, calibrated estimation, continuous targeting, auto budgets, and numerical targets |
-| [08 — Verification, Replay Regression, and Release Engineering](docs/architecture/08-verification-replay-and-release.md) | Decision replay, match-log corpus, property/fault tests, performance distributions, and immutable release provenance |
-| [09 — Pragmatic Autonomy, Independent Liveness, and Match Operations](docs/architecture/09-pragmatic-autonomy-and-match-operations.md) | Device-level failure containment, match-day preflight, authored temporal skill scheduling, and optional time-synced external perception |
+| [04 — Deterministic Runtime, Arbitration, and Safety](docs/architecture/04-deterministic-runtime-arbitration-and-safety.md) | **Canonical cycle contract**, snapshots/freshness, intent leases/epochs, independent safety, faults, and degraded operation |
+| [05 — Performance, Controls, Estimation, and Autonomy](docs/architecture/05-performance-controls-and-autonomy.md) | Latency compensation, constrained drive/mechanism control, calibrated estimation, continuous targeting, auto budgets, and numerical targets |
+| [06 — Verification, Replay Regression, and Release Engineering](docs/architecture/06-verification-replay-and-release.md) | Decision replay, match-log corpus, property/fault tests, performance distributions, and immutable release provenance |
+| [07 — Pragmatic Autonomy, Independent Liveness, and Match Operations](docs/architecture/07-pragmatic-autonomy-and-match-operations.md) | Device-level failure containment, match-day preflight, authored temporal skill scheduling, and optional time-synced external perception |
 | [Refactor and extraction notes](docs/refactor/README.md) | Source-specific asset classification, component sheets, and the isolated extraction roadmap |
 
-Read **00 → 06 → 07 → 08 → 09** for the target system. Read 01–03 for framework, mechanism, and
+Read **00 → 04 → 05 → 06 → 07** for the target system. Read 01–03 for framework, mechanism, and
 game implementation guidance. The templates are in [`templates/`](templates/README.md).
 
 ## Working with agents
@@ -40,7 +40,7 @@ game implementation guidance. The templates are in [`templates/`](templates/READ
 and a task → card table. Per-area cards live in [`docs/agents/`](docs/agents/README.md) and cite spec
 sections by anchor, so an agent reads one card and a few sections instead of the whole spec set. The
 layout is installable into a robot repository unchanged. `./scripts/check_agents_docs.sh` enforces
-file budgets, anchor resolution, and invariant drift against `06 §1`.
+file budgets, anchor resolution, and invariant drift against `04 §1`.
 
 ## The runtime in one view
 

@@ -30,7 +30,7 @@ cd "$ROBOT" && ./scripts/check_agents_docs.sh
 
 Then verify the cited paths exist. The cards assume:
 
-- `docs/architecture/NN-*.md` — the specs (numbers 00–09),
+- `docs/architecture/NN-*.md` — the specs (numbers 00–07),
 - `docs/agents/cards/*.md` — this kit,
 - `templates/...` — the skeletons, if you copied them.
 
@@ -51,7 +51,7 @@ table. Do not read `docs/architecture/` wholesale."
 
 Exceeding a budget is a design signal: the content belongs in a spec section or another card. The
 script also fails on broken `NN#anchor` citations and on the invariant block in `AGENTS.md` drifting
-from `06 §1`.
+from `04 §1`.
 
 ## Maintenance rules
 
@@ -62,12 +62,12 @@ from `06 §1`.
    cited. Re-run the checker; that is what catches renames.
 3. **Changing a spec heading:** run the checker. It resolves the slug, so a renamed heading shows up
    as a broken citation in the exact card that needs updating.
-4. **Changing the nine invariants:** update `06 §1` first, then regenerate the block in `AGENTS.md`
+4. **Changing the nine invariants:** update `04 §1` first, then regenerate the block in `AGENTS.md`
    (copy verbatim between the `invariants:sync` markers). Never paraphrase it — the checker diffs it
    against the spec. To regenerate from the spec repo root:
 
    ```bash
-   spec=docs/architecture/06-deterministic-runtime-arbitration-and-safety.md
+   spec=docs/architecture/04-deterministic-runtime-arbitration-and-safety.md
    body=$(awk '/^### Non-negotiable invariants/{f=1;next} f&&/^#{1,2} /{exit} f' "$spec" | sed '/^$/d')
    python3 - "$body" <<'PY'
    import sys, re, pathlib
