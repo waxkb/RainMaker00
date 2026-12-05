@@ -9,7 +9,7 @@ generated classes.
 
 | Layer | Package | Owns |
 | --- | --- | --- |
-| Runtime | `frc.robot.framework.*` | time, observations, snapshots, intent leases, safety, lifecycle, mechanism kit |
+| Runtime | `frc.robot.framework.*` | time, observations, snapshots, intent ownership, safety, lifecycle, mechanism kit |
 | Physical | `frc.robot.drive.*`, `frc.robot.vision.*`, `frc.robot.mechanisms.*`, `frc.robot.autos.*` | drive config/signals, BLine path chooser, pose fusion, single-motor mechanisms |
 | Game | `frc.robot.game.*` | pure rules/behaviors, OI mapping, autonomous metadata |
 
@@ -27,7 +27,7 @@ config and sim are shared without importing game code.
 ## The most important rules
 
 - `periodic()` on a `SubsystemBase` does not write outputs. The deterministic runtime commits.
-- Commands submit or renew an `IntentRequest`; they release only their own `OwnerToken`.
+- Commands submit an `IntentRequest` every cycle they run; when one ends it simply stops submitting.
 - Every motor/sensor input has a timestamp and a `Validity`.
 - Disable applies the configured safe response, not a universal zero duty cycle.
 - Named goals are physical presets. Game rules map game intent to them.

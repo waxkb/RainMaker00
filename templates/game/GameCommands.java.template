@@ -5,9 +5,8 @@ import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.Subsystem;
 import frc.robot.framework.intent.IntentRequest;
 import frc.robot.framework.intent.IntentSubmitter;
-import frc.robot.framework.intent.OwnerToken;
 
-/** Adapts a WPILib command lifecycle to one intent lease. */
+/** Adapts a WPILib command lifecycle to one intent candidate. */
 public final class GameCommands {
   private final IntentSubmitter intents;
   private final Subsystem requirement;
@@ -18,13 +17,9 @@ public final class GameCommands {
   }
 
   public Command holdIntent(IntentRequest request) {
-    OwnerToken[] token = {null};
     return Commands.runEnd(
-            () -> token[0] = intents.submitOrRenew(request, token[0]),
-            () -> {
-              intents.releaseIfOwned(token[0]);
-              token[0] = null;
-            },
+            () -> intents.submit(request),
+            () -> {}, // stop submitting; ownership is re-arbitrated next cycle
             requirement)
         .withName(request.ownerId());
   }

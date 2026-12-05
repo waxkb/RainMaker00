@@ -1,7 +1,7 @@
 # Card — Runtime, snapshots, and intent arbitration
 
 **Load when:** the cycle order, `RobotSnapshot`, observation/freshness plumbing, `IntentRequest`,
-leases/epochs, preemption, fallback, or `CommandScheduler` wiring is involved.
+ownership, fallback, or `CommandScheduler` wiring is involved.
 **Governing spec:** [`04`](../../architecture/04-deterministic-runtime-arbitration-and-safety.md)
 (also `01 §6–7`, `03 §3`).
 
@@ -18,11 +18,11 @@ leases/epochs, preemption, fallback, or `CommandScheduler` wiring is involved.
   not a half-running behavior.
 - Ordering is deterministic: mode priority → incumbency → stable registered request ID. Never list
   insertion order, hash iteration, callback order, or `CommandScheduler` registration order.
-- Epoch increments on **every** ownership transfer, including transfer to fallback. Stale renewals
-  and stale releases must fail by construction; releases are idempotent.
-- Held things renew every cycle and expire after a configured small number of missed renewals. A
-  persistent mode is a renewable lease with an owner, not an unowned write that survives forever.
-- Disable invalidates ordinary leases in one transaction. Device safety responses still execute.
+- Ownership is recomputed every cycle; an ended command simply stops submitting. Stale and
+  displaced writes must fail by construction because commit checks the granted owner and cycle.
+- Held behaviors submit a candidate every cycle. A persistent mode is owned by an explicit mode
+  manager, not an unowned write that survives forever.
+- Disable clears ordinary ownership in one transaction. Device safety responses still execute.
 - Acquisition is bounded: no unbounded `waitForAll`, no network call in the loop, explicit CAN
   timeouts, deterministic queue drain order, overflow = fault + logged consequence (never silent
   drop of control-relevant frames).
@@ -36,7 +36,7 @@ leases/epochs, preemption, fallback, or `CommandScheduler` wiring is involved.
 3. `04#3-the-per-cycle-data-contract` — the 9 phases; `#scheduler-integration`,
    `#atomicity-and-same-cycle-semantics`.
 4. `04#41-observation-envelope`, `#42-time-domains`, `#43-robot-snapshot`, `#44-acquisition-bounds`.
-5. `04#51-requests-and-resources`, `#52-leases-and-epochs`, `#53-deterministic-resolution-algorithm`,
+5. `04#51-requests-and-resources`, `#52-ownership-and-releases`, `#53-deterministic-resolution-algorithm`,
    `#54-priority-is-policy-not-an-enum-substitute`.
 6. `04#55-the-motivating-conflict-resolved` — read this before "fixing" a conflict by hand.
 7. `01#6-scheduler-and-lifecycle-specification`, `01#74-deterministic-replay-rules`,
@@ -47,23 +47,23 @@ leases/epochs, preemption, fallback, or `CommandScheduler` wiring is involved.
 `templates/framework/runtime/` (`DeterministicRuntime`, `CycleContext`, `SnapshotBuilder`,
 `ProposedOutputs`, `ControlParticipant`, `StageTimer`, `SimulationRuntime`),
 `templates/framework/observation/`, `templates/framework/snapshot/`, `templates/framework/time/`,
-`templates/framework/intent/` (`IntentArbiter`, `IntentRequest`, `OwnerToken`, `LeasePolicy`,
-`PreemptionPolicy`, `ResourceSet`), `templates/framework/lifecycle/`,
+`templates/framework/intent/` (`IntentArbiter`, `IntentRequest`, `IntentSubmitter`,
+`ResourceSet`), `templates/framework/lifecycle/`,
 `templates/tests/ArbiterPropertyTest.java.template`, `templates/tests/ReplayDebouncerTest.java.template`.
 
 ## Checklist
 
 - [ ] New decision input arrives through the snapshot, with timestamp + validity.
-- [ ] New behavior submits an intent; it holds a token and releases only that token.
+- [ ] New behavior submits an intent every cycle and stops submitting when it ends.
 - [ ] Any new resource is added to the season resource set and to the priority table explicitly.
-- [ ] Preemption policy (`REJECT`/`PREEMPT`/`SUSPEND`) stated for the new owner, not defaulted.
-- [ ] Fallback for the resource is defined and produces a new epoch.
+- [ ] Priority for the new behavior is stated against the priority table, not defaulted.
+- [ ] Fallback for the resource is defined as a candidate subject to arbitration.
 - [ ] Trace logging added under `Runtime/`, `Intent/`, `Snapshot/` as in `04#9-…`.
 - [ ] No allocation or blocking call added in the steady-state control path.
 - [ ] Replay: the decision is reproducible from logged inputs and config alone.
 
 ## Tests to add or update
 
-Permutation-invariant arbitration outcome; stale release cannot change ownership; composite grant
-atomicity; lease expiry/fallback at exact logged times; same-cycle visibility; queue overflow
-consequence; timing of renewal vs. expiry (replay clock, not wall clock).
+Permutation-invariant arbitration outcome; stale write cannot change ownership; composite grant
+atomicity; ownership transfer/fallback at exact logged times; same-cycle visibility; queue overflow
+consequence; timing of submission vs. displacement (replay clock, not wall clock).

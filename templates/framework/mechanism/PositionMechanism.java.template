@@ -1,7 +1,7 @@
 package frc.robot.framework.mechanism;
 
 import edu.wpi.first.math.MathUtil;
-import frc.robot.framework.intent.OwnerToken;
+
 import frc.robot.framework.runtime.CycleContext;
 
 /** A position-controlled arm, pivot, wrist or elevator. Goals are positions in config units. */
@@ -23,29 +23,29 @@ public abstract class PositionMechanism<G extends Enum<G> & SingleMotorMechanism
   }
 
   @Override
-  protected MechanismRequest requestForGoal(G goal, OwnerToken owner, long cycleId) {
+  protected MechanismRequest requestForGoal(G goal, String ownerId, long cycleId) {
     if (!homed) {
-      return MechanismRequest.safe(config.name, config.feedbackLossResponse, owner, cycleId);
+      return MechanismRequest.safe(config.name, config.feedbackLossResponse, ownerId, cycleId);
     }
     return MechanismRequest.position(
-        config.name, clamp(goalValue(goal)), MotorIO.PositionProfile.NORMAL, owner, cycleId);
+        config.name, clamp(goalValue(goal)), MotorIO.PositionProfile.NORMAL, ownerId, cycleId);
   }
 
   @Override
-  protected MechanismRequest requestForIdle(OwnerToken owner, long cycleId) {
+  protected MechanismRequest requestForIdle(String ownerId, long cycleId) {
     if (!homed || !Double.isFinite(holdPosition)) {
-      return MechanismRequest.safe(config.name, config.feedbackLossResponse, owner, cycleId);
+      return MechanismRequest.safe(config.name, config.feedbackLossResponse, ownerId, cycleId);
     }
     return MechanismRequest.position(
-        config.name, clamp(holdPosition), MotorIO.PositionProfile.SMOOTH, owner, cycleId);
+        config.name, clamp(holdPosition), MotorIO.PositionProfile.SMOOTH, ownerId, cycleId);
   }
 
   @Override
-  protected MechanismRequest requestForHome(OwnerToken owner, long cycleId) {
+  protected MechanismRequest requestForHome(String ownerId, long cycleId) {
     if (!config.homingConfigured()) {
-      return requestForIdle(owner, cycleId);
+      return requestForIdle(ownerId, cycleId);
     }
-    return MechanismRequest.voltage(config.name, config.homingVolts, owner, cycleId);
+    return MechanismRequest.voltage(config.name, config.homingVolts, ownerId, cycleId);
   }
 
   @Override

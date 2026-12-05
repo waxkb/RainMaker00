@@ -69,7 +69,7 @@ Rules:
 5. `updateInputs()` refreshes bounded signal groups before reading them and fills timestamp, connection, health, and validity state.
 6. Control request objects are allocated once and reused; avoid periodic device configuration and allocations.
 7. Output writes go through the cycle's arbitration/constraint/output pipeline. Safety can constrain or replace any request; commands and state machines cannot write IO independently.
-8. Public command factories declare subsystem requirements and intent resources. Requirements alone do not arbitrate fine-grained drive/mechanism intent or prevent stale releases.
+8. Public command factories declare subsystem requirements and intent resources. Requirements alone do not arbitrate fine-grained drive/mechanism intent or prevent stale writes.
 
 ### 3.2 Minimum motor input contract
 
@@ -261,7 +261,7 @@ BeginCycle
   → EstimateState (one immutable RobotSnapshot)
   → AssessSafety (faults, capabilities, interlocks)
   → ProduceIntent (CommandScheduler; no output writes)
-  → Arbitrate (leases, epochs, priorities, preemption)
+  → Arbitrate (priorities, ownership resolution)
   → PlanAndControl
   → ResolveConstraints (physical, electrical, collision, safety)
   → CommitOutputs (one request per actuator)
@@ -274,12 +274,12 @@ A compatibility adapter may run legacy mechanisms temporarily, but it is a migra
 
 Lifecycle:
 
-- `disabledInit`: invalidate ordinary intent leases, clear auto rotation and controller state, enable IMU seeding/throttling, and apply each mechanism's configured safe response. “Zero duty cycle” is not universally safe.
-- `autonomousInit`/`teleopInit`: start a fresh arbitration epoch, enable services and select/cancel auto as appropriate; fallback intents apply only until a new owner acquires resources.
+- `disabledInit`: clear ordinary intent ownership, clear auto rotation and controller state, enable IMU seeding/throttling, and apply each mechanism's configured safe response. “Zero duty cycle” is not universally safe.
+- `autonomousInit`/`teleopInit`: start a fresh arbitration pass, enable services and select/cancel auto as appropriate; fallback intents apply only until a new owner acquires resources.
 - `testInit`: cancel coordinated commands and enter restricted independent mode without disabling hard safety.
 - Vision lifecycle: select external-seed and throttle behavior while disabled, and call the intended IMU-assist transition on enable. Verify both transitions on hardware.
 
-A lifecycle interface may delegate ordered service transitions, but output safety does not depend on every service remembering a cleanup callback. The runtime owns global lease invalidation and final output enforcement.
+A lifecycle interface may delegate ordered service transitions, but output safety does not depend on every service remembering a cleanup callback. The runtime owns global ownership clearing and final output enforcement.
 
 ## 7. Logging, telemetry, and replay specification
 
@@ -326,10 +326,10 @@ Pick one convention and migrate documentation and dashboards together. AutoLogge
 - All raw IO inputs with timestamps/sequence/validity, connectivity, requested setpoint/output mode, wanted/internal/previous states.
 - Readiness gates individually, predicted readiness where available, and limiting reason—not only one combined boolean.
 - Pose/module measured/target states, estimator integrity, path current/target poses, vision accepted/rejected reasons and standard deviations.
-- Intent candidates/grants/denials, resource epochs, preemptions/stale releases, capability/fault/interlock transitions and safety request transformations.
+- Intent candidates/grants/denials, ownership transfers/stale writes, capability/fault/interlock transitions and safety request transformations.
 - Intended, proposed and committed actuator requests with cycle/owner provenance and available output acknowledgements.
 - Per-stage and total loop duration, overrun rate, queue depth/drops, auto init durations, selected auto/start pose.
-- Command initialize/finish/interrupt and arbitration preemption, using scheduler-wide hooks for complete coverage.
+- Command initialize/finish/interrupt and arbitration ownership transfers, using scheduler-wide hooks for complete coverage.
 
 ### 7.4 Deterministic replay rules
 
@@ -367,8 +367,8 @@ Game tabs are volatile and belong to the game dashboard package.
 - [ ] Status signals are refreshed and connection status is real, not hard-coded for physical IO.
 - [ ] Mechanism units are explicit and consistent across real/sim/no-op.
 - [ ] Requests and log keys are cached; periodic configuration and avoidable allocation are absent.
-- [ ] Every command has requirement, resource, lease, finish/interruption, preemption and ownership-checked cleanup semantics.
-- [ ] Disable applies validated mechanism-specific safe responses and clears global path overrides; enable starts a fresh arbitration epoch.
+- [ ] Every command has requirement, resource, finish/interruption and ownership-checked cleanup semantics.
+- [ ] Disable applies validated mechanism-specific safe responses and clears global path overrides; enable starts a fresh arbitration pass.
 - [ ] Every control decision consumes one immutable timestamped snapshot with explicit freshness.
 - [ ] Safety, collision, power and traction constraints run after arbitration and before output commit.
 - [ ] Pose observation timestamps use one documented epoch and one conversion at the estimator sink.
@@ -388,5 +388,5 @@ A new project is ready for mechanism work when it can:
 5. Run one terminating path-following command and clean up on disable/interruption.
 6. Record metadata, IO, commands, pose, path, health, and loop timing to WPILOG; open it in AdvantageScope.
 7. Replay a recorded drive/vision segment and compare grants, faults and committed requests without unlogged decision inputs.
-8. Demonstrate arbitration preemption/stale-release protection, safety projection and at least one degraded-mode recovery.
+8. Demonstrate arbitration ownership-transfer/stale-write protection, safety projection and at least one degraded-mode recovery.
 9. Pass build, unit/property tests, simulation assertions, decision-replay corpus, target-hardware timing gates, and a real-robot drive/vision checkout.

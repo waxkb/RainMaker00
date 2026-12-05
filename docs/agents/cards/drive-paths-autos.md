@@ -46,7 +46,7 @@ auto phase sequencing is involved.
 
 ## Checklist
 
-- [ ] New drive request goes through the constraint/commit path, with a resource lease.
+- [ ] New drive request goes through the constraint/commit path, with resource ownership.
 - [ ] Any new pose consumer handles stale pose explicitly (fallback or refusal, not last-known pose).
 - [ ] Path/auto asset referenced by name exists in `deploy/autos/`; missing asset fails loudly.
 - [ ] Alliance handling applied once, at the boundary, with a round-trip test.

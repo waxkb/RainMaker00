@@ -1,17 +1,12 @@
 package frc.robot.tests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import frc.robot.framework.intent.GrantedIntentFrame;
 import frc.robot.framework.intent.IntentArbiter;
 import frc.robot.framework.intent.IntentPayload;
 import frc.robot.framework.intent.IntentRequest;
-import frc.robot.framework.intent.LeasePolicy;
-import frc.robot.framework.intent.OwnerToken;
-import frc.robot.framework.intent.PreemptionPolicy;
-import frc.robot.framework.intent.ReleasePolicy;
 import frc.robot.framework.intent.Resource;
 import frc.robot.framework.intent.ResourceSet;
 import frc.robot.framework.snapshot.RobotSnapshot;
@@ -24,15 +19,7 @@ class ArbiterPropertyTest {
   private static IntentRequest request(
       long id, String owner, int priority, Resource... resources) {
     return new IntentRequest(
-        id,
-        owner,
-        0L,
-        ResourceSet.of(resources),
-        new Payload(owner),
-        priority,
-        LeasePolicy.held(),
-        PreemptionPolicy.PREEMPT,
-        ReleasePolicy.RELEASE_ON_END);
+        id, owner, ResourceSet.of(resources), new Payload(owner), priority);
   }
 
   @Test
@@ -42,30 +29,40 @@ class ArbiterPropertyTest {
     IntentRequest high = request(2L, "high", 300, Resource.FEED);
 
     IntentArbiter first = new IntentArbiter();
-    GrantedIntentFrame a = first.resolve(snapshot, List.of(low, high), List.of());
+    GrantedIntentFrame a = first.resolve(snapshot, List.of(low, high));
 
     IntentArbiter second = new IntentArbiter();
-    GrantedIntentFrame b = second.resolve(snapshot, List.of(high, low), List.of());
+    GrantedIntentFrame b = second.resolve(snapshot, List.of(high, low));
 
-    assertEquals("high", a.grant(Resource.FEED).orElseThrow().token().ownerId());
-    assertEquals("high", b.grant(Resource.FEED).orElseThrow().token().ownerId());
+    assertEquals("high", a.grant(Resource.FEED).orElseThrow().ownerId());
+    assertEquals("high", b.grant(Resource.FEED).orElseThrow().ownerId());
   }
 
   @Test
-  void staleReleaseCannotRemoveNewOwner() {
+  void equalPriorityIncumbentKeepsResource() {
     RobotSnapshot snapshot = FakeSnapshot.create(1L);
     IntentArbiter arbiter = new IntentArbiter();
-    IntentRequest first = request(1L, "first", 300, Resource.SHOOTER);
-    IntentRequest second = request(2L, "second", 500, Resource.SHOOTER);
+    IntentRequest incumbent = request(1L, "incumbent", 300, Resource.SHOOTER);
 
-    GrantedIntentFrame initial = arbiter.resolve(snapshot, List.of(first), List.of());
-    OwnerToken oldToken = initial.grant(Resource.SHOOTER).orElseThrow().token();
+    arbiter.resolve(snapshot, List.of(incumbent));
+    IntentRequest challenger = request(2L, "challenger", 300, Resource.SHOOTER);
+    GrantedIntentFrame frame = arbiter.resolve(snapshot, List.of(incumbent, challenger));
 
-    GrantedIntentFrame replaced = arbiter.resolve(snapshot, List.of(second), List.of());
-    OwnerToken newToken = replaced.grant(Resource.SHOOTER).orElseThrow().token();
-    assertFalse(oldToken.equals(newToken));
+    assertEquals("incumbent", frame.grant(Resource.SHOOTER).orElseThrow().ownerId());
+  }
 
-    GrantedIntentFrame afterStaleRelease = arbiter.resolve(snapshot, List.of(second), List.of(oldToken));
-    assertTrue(afterStaleRelease.grant(Resource.SHOOTER).orElseThrow().token().equals(newToken));
+  @Test
+  void endedOwnerDoesNotBlockNewOwner() {
+    RobotSnapshot snapshot = FakeSnapshot.create(1L);
+    IntentArbiter arbiter = new IntentArbiter();
+
+    // "first" owns the resource, then ends: it stops submitting, no release call needed.
+    arbiter.resolve(snapshot, List.of(request(1L, "first", 300, Resource.SHOOTER)));
+    GrantedIntentFrame idle = arbiter.resolve(snapshot, List.of());
+    assertTrue(idle.grant(Resource.SHOOTER).isEmpty());
+
+    // A new owner acquires the now-unowned resource.
+    GrantedIntentFrame after = arbiter.resolve(snapshot, List.of(request(2L, "second", 300, Resource.SHOOTER)));
+    assertEquals("second", after.grant(Resource.SHOOTER).orElseThrow().ownerId());
   }
 }

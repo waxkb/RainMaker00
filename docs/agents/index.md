@@ -9,7 +9,7 @@ in `docs/architecture/`, and the card only tells you which section to read.
 | Task | Card | Start with |
 | --- | --- | --- |
 | Cycle order, snapshot, freshness, observation queues | `runtime-arbitration` | `04#3-the-per-cycle-data-contract` |
-| `IntentRequest`, leases, epochs, preemption, fallback | `runtime-arbitration` | `04#5-intent-arbitration` |
+| `IntentRequest`, ownership, displacement, fallback | `runtime-arbitration` | `04#5-intent-arbitration` |
 | Interlocks, limits, `SafeResponse`, disable behavior | `safety-faults-liveness` | `04#62-mechanism-specific-safe-responses` |
 | Fault policy, capability degradation, power budget | `safety-faults-liveness` | `04#7-fault-and-capability-management` |
 | Watchdogs, liveness, preflight `GREEN/YELLOW/RED` | `safety-faults-liveness` | `07#2-independent-liveness-and-match-day-preflight` |
@@ -46,7 +46,7 @@ If your change spans two rows, read both cards; they are each under ~1.5k tokens
 | Keyword | Where it lives |
 | --- | --- |
 | `Validity`, `STALE`, `UNKNOWN`, `NaN`, freshness | `04#41-observation-envelope`, `04#42-time-domains` |
-| `OwnerToken`, epoch, stale release, `DEFAULT` | `04#52-leases-and-epochs`, `03#33-scoped-commands` |
+| stale write, displaced owner, `DEFAULT` | `04#52-ownership-and-releases`, `03#33-scoped-commands` |
 | tie-break, insertion order, hash iteration | `04#53-deterministic-resolution-algorithm` |
 | `uniformity`, `COAST`, `BRAKE`, `ACTIVE_HOLD` | `04#62-mechanism-specific-safe-responses` |
 | brownout, current limit, allocation | `04#73-power-as-a-shared-constraint` |

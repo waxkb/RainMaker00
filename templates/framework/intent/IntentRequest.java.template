@@ -2,18 +2,15 @@ package frc.robot.framework.intent;
 
 /**
  * A candidate for one control cycle. Candidates are collected before any grant is decided, then
- * resolved in a deterministic priority/incumbency/requestId order.
+ * resolved in a deterministic priority/incumbency/requestId order. A command owns a resource only
+ * while it is the winning candidate; when it ends, it simply stops submitting.
  */
 public record IntentRequest(
     long requestId,
     String ownerId,
-    long leaseEpoch,
     ResourceSet resources,
     IntentPayload payload,
-    int priority,
-    LeasePolicy lease,
-    PreemptionPolicy preemption,
-    ReleasePolicy release) {
+    int priority) {
 
   public static final int PRIORITY_FALLBACK = 0;
   public static final int PRIORITY_BACKGROUND = 100;
@@ -27,16 +24,8 @@ public record IntentRequest(
     if (ownerId == null || ownerId.isBlank()) {
       throw new IllegalArgumentException("ownerId is required");
     }
-    if (resources == null || payload == null || lease == null || preemption == null || release == null) {
-      throw new IllegalArgumentException("resources, payload, lease, preemption and release are required");
+    if (resources == null || payload == null) {
+      throw new IllegalArgumentException("resources and payload are required");
     }
-    if (leaseEpoch < 0L) {
-      throw new IllegalArgumentException("leaseEpoch must be >= 0");
-    }
-  }
-
-  public IntentRequest withEpoch(long epoch) {
-    return new IntentRequest(
-        requestId, ownerId, epoch, resources, payload, priority, lease, preemption, release);
   }
 }

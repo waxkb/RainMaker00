@@ -7,16 +7,13 @@ import edu.wpi.first.wpilibj2.command.Commands;
 import frc.robot.framework.intent.IntentPayload;
 import frc.robot.framework.intent.IntentRequest;
 import frc.robot.framework.intent.IntentSubmitter;
-import frc.robot.framework.intent.LeasePolicy;
-import frc.robot.framework.intent.OwnerToken;
-import frc.robot.framework.intent.PreemptionPolicy;
-import frc.robot.framework.intent.ReleasePolicy;
 import frc.robot.framework.intent.ResourceSet;
 import java.util.function.Supplier;
 
 /**
- * Command adapters from WPILib lifecycle to intent leases. Commands never call MotorIO. They submit
- * or renew a request each cycle and release only the token they received.
+ * Command adapters from WPILib lifecycle to intent submission. Commands never call MotorIO. They
+ * submit a candidate every cycle they run and simply stop submitting when they end; the arbiter
+ * re-acquires the resource for the next winner.
  */
 public final class MechanismCommands {
   private MechanismCommands() {}
@@ -58,9 +55,10 @@ public final class MechanismCommands {
         .withName(mechanism.getName() + " manual voltage");
   }
 
-  public static Command stop(SingleMotorMechanism<?> mechanism, IntentSubmitter intents) {
-    return Commands.runOnce(
-            () -> intents.releaseIfOwned(intents.tokenFor(mechanism.ownerId())), mechanism)
+  public static Command stop(SingleMotorMechanism<?> mechanism) {
+    // Interrupting the owner ends its command, so it stops submitting next cycle and the
+    // resource is re-arbitrated; no stale cleanup write is possible.
+    return Commands.runOnce(() -> {}, mechanism)
         .withName(mechanism.getName() + " stop");
   }
 
@@ -94,7 +92,6 @@ public final class MechanismCommands {
     private final Supplier<IntentPayload> payload;
     private final int priority;
     private final long requestId;
-    private OwnerToken token;
 
     private IntentCommand(
         SingleMotorMechanism<?> mechanism,
@@ -115,20 +112,15 @@ public final class MechanismCommands {
       IntentRequest request = new IntentRequest(
           requestId,
           mechanism.ownerId(),
-          token == null ? 0L : token.epoch(),
           ResourceSet.of(mechanism.config().resource),
           payload.get(),
-          priority,
-          LeasePolicy.held(),
-          PreemptionPolicy.PREEMPT,
-          ReleasePolicy.RELEASE_ON_END);
-      token = intents.submitOrRenew(request, token);
+          priority);
+      intents.submit(request);
     }
 
     @Override
     public void end(boolean interrupted) {
-      intents.releaseIfOwned(token);
-      token = null;
+      // Stop submitting; ownership is re-arbitrated in the next cycle.
     }
 
     @Override

@@ -42,7 +42,7 @@ Every replayable run records:
 - External observation payloads, source/model/configuration identity, time-sync quality/uncertainty, source restarts, and resulting world-model association/track decisions.
 - Source and receipt timestamps, asynchronous sequence numbers and queue drop/coalescing events.
 - Cycle ID, replay timestamp and nominal period.
-- Intent candidates, ownership tokens/epochs, grants/denials/preemptions and stale releases.
+- Intent candidates, grants/denials, ownership transfers and stale writes.
 - Fault/capability/interlock transitions, preflight findings/acknowledgements, liveness/restart events, and safety transformations.
 - Temporal plan/template/version, trigger/readiness predictions, replan/fallback reasons, and plan-owned intent lifecycle.
 - Proposed and committed actuator requests, path/target references and solver outcomes.
@@ -103,7 +103,7 @@ Every imported log passes through the same analyzer, which:
 
 - Recomputes the performance scorecard and compares it with that robot/config's release baseline.
 - Checks global invariants: multiple owners, stale writes, invalid committed outputs, unbounded queues, unexpected readiness, deadline misses and safety-limit saturation.
-- Reports first occurrence and contributing inputs for faults, arbitration denials/preemptions, estimator rejection bursts, auto recovery and loop overruns.
+- Reports first occurrence and contributing inputs for faults, arbitration denials/transfers, estimator rejection bursts, auto recovery and loop overruns.
 - Extracts a minimized reproducing decision scenario when possible and links it to video/external measurements when available.
 - Distinguishes an observed physical failure from a reproduced decision defect rather than labeling every unsuccessful match a code bug.
 
@@ -120,7 +120,7 @@ Required properties include:
 - Arbitration is deterministic under candidate list permutation.
 - A stale release never changes ownership.
 - Composite grants are atomic and no resource has multiple owners.
-- Lease expiry and fallback occur at exact logged times.
+- Ownership transfer and fallback occur at exact logged times.
 - Safety always dominates every ordinary intent.
 - Output requests are finite, unit-valid and within configured envelopes.
 - An invalid/stale required sensor never creates physical readiness.
@@ -188,7 +188,7 @@ Fault injection is a first-class simulation/test input and, where safe, a contro
 | Robot process crash/hang or stopped output heartbeat | Demonstrated device/system-level containment, safe restart behavior, and no stale intent restoration; an in-process watchdog alone is insufficient evidence |
 | Preflight identity/calibration/device failure | Correct capability-specific RED/YELLOW result, visible reason, and no suppression of safe responses or unrelated healthy capabilities |
 | Invalid target/NaN/non-finite input | Request rejection and reason; no actuator request escapes validation |
-| Rapid OI/auto/recovery conflicts | Correct lease/preemption behavior and no stale release |
+| Rapid OI/auto/recovery conflicts | Correct priority-ownership behavior and no stale write |
 | Disable/restart at every phase | Configured safe responses and no stale request/global override on restart |
 
 ## 6. Performance verification
@@ -270,6 +270,6 @@ The architecture is delivering competitive value when:
 2. Historical failures run automatically as regression scenarios.
 3. Performance changes are promoted using measured latency/accuracy/reliability distributions.
 4. Faults produce tested capability-specific degradation instead of ad hoc special cases or total robot failure.
-5. Driver, auto and recovery requests can coexist without stale releases or writer conflicts.
+5. Driver, auto and recovery requests can coexist without stale writes or writer conflicts.
 6. At least one season of match/test logs forms a versioned corpus used in routine development.
 7. Framework code remains small because engineering effort goes into characterization, control quality, recovery and driver assistance rather than hypothetical reuse.

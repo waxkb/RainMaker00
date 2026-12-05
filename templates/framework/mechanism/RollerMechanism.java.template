@@ -1,6 +1,6 @@
 package frc.robot.framework.mechanism;
 
-import frc.robot.framework.intent.OwnerToken;
+
 import frc.robot.framework.safety.SafeResponse;
 
 /** A voltage-driven roller, indexer, conveyor or intake. Goals are volts. */
@@ -17,15 +17,15 @@ public abstract class RollerMechanism<G extends Enum<G> & SingleMotorMechanism.G
   }
 
   @Override
-  protected MechanismRequest requestForGoal(G goal, OwnerToken owner, long cycleId) {
-    return MechanismRequest.voltage(config.name, goalValue(goal), owner, cycleId);
+  protected MechanismRequest requestForGoal(G goal, String ownerId, long cycleId) {
+    return MechanismRequest.voltage(config.name, goalValue(goal), ownerId, cycleId);
   }
 
   @Override
-  protected MechanismRequest requestForIdle(OwnerToken owner, long cycleId) {
+  protected MechanismRequest requestForIdle(String ownerId, long cycleId) {
     SafeResponse response =
         config.brakeMode ? SafeResponse.BRAKE_NO_TORQUE : SafeResponse.COAST_NO_TORQUE;
-    return MechanismRequest.idle(config.name, response, owner, cycleId);
+    return MechanismRequest.idle(config.name, response, ownerId, cycleId);
   }
 
   @Override

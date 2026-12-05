@@ -1,6 +1,5 @@
 package frc.robot.framework.mechanism;
 
-import frc.robot.framework.intent.OwnerToken;
 import frc.robot.framework.safety.SafeResponse;
 
 /** A vendor-neutral actuator request produced after arbitration. */
@@ -10,7 +9,7 @@ public record MechanismRequest(
     double value,
     MotorIO.PositionProfile profile,
     SafeResponse safeResponse,
-    OwnerToken owner,
+    String ownerId,
     long cycleId) {
 
   public enum Mode {
@@ -41,39 +40,39 @@ public record MechanismRequest(
   }
 
   public static MechanismRequest voltage(
-      String mechanism, double volts, OwnerToken owner, long cycleId) {
+      String mechanism, double volts, String ownerId, long cycleId) {
     return new MechanismRequest(
         mechanism, Mode.VOLTAGE, volts, MotorIO.PositionProfile.NORMAL,
-        SafeResponse.COAST_NO_TORQUE, owner, cycleId);
+        SafeResponse.COAST_NO_TORQUE, ownerId, cycleId);
   }
 
   public static MechanismRequest velocity(
-      String mechanism, double unitsPerSecond, OwnerToken owner, long cycleId) {
+      String mechanism, double unitsPerSecond, String ownerId, long cycleId) {
     return new MechanismRequest(
         mechanism, Mode.VELOCITY, unitsPerSecond, MotorIO.PositionProfile.NORMAL,
-        SafeResponse.COAST_NO_TORQUE, owner, cycleId);
+        SafeResponse.COAST_NO_TORQUE, ownerId, cycleId);
   }
 
   public static MechanismRequest position(
       String mechanism,
       double units,
       MotorIO.PositionProfile profile,
-      OwnerToken owner,
+      String ownerId,
       long cycleId) {
     return new MechanismRequest(
-        mechanism, Mode.POSITION, units, profile, SafeResponse.ACTIVE_HOLD, owner, cycleId);
+        mechanism, Mode.POSITION, units, profile, SafeResponse.ACTIVE_HOLD, ownerId, cycleId);
   }
 
   public static MechanismRequest idle(
-      String mechanism, SafeResponse idleResponse, OwnerToken owner, long cycleId) {
+      String mechanism, SafeResponse idleResponse, String ownerId, long cycleId) {
     return new MechanismRequest(
-        mechanism, Mode.IDLE, 0.0, MotorIO.PositionProfile.NORMAL, idleResponse, owner, cycleId);
+        mechanism, Mode.IDLE, 0.0, MotorIO.PositionProfile.NORMAL, idleResponse, ownerId, cycleId);
   }
 
   public static MechanismRequest safe(
-      String mechanism, SafeResponse response, OwnerToken owner, long cycleId) {
+      String mechanism, SafeResponse response, String ownerId, long cycleId) {
     return new MechanismRequest(
         mechanism, Mode.SAFE_RESPONSE, 0.0, MotorIO.PositionProfile.NORMAL,
-        response == null ? SafeResponse.BRAKE_NO_TORQUE : response, owner, cycleId);
+        response == null ? SafeResponse.BRAKE_NO_TORQUE : response, ownerId, cycleId);
   }
 }

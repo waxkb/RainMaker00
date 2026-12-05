@@ -50,14 +50,14 @@ Coordinated and independent tuning modes must make ownership explicit:
 
 | Mode | Wanted-state writer | Output writer | Intended use |
 | --- | --- | --- | --- |
-| Coordinated | Intent arbiter grants resource lease | Runtime control/output pipeline | Auto and teleop competition |
+| Coordinated | Intent arbiter grants resource ownership | Runtime control/output pipeline | Auto and teleop competition |
 | Independent | Restricted test owner through same arbiter | Runtime control/output pipeline with hard safety | Test mode only |
-| Disabled | Lifecycle invalidates ordinary leases | Mechanism-specific safe response | Disabled |
+| Disabled | Lifecycle clears ordinary ownership | Mechanism-specific safe response | Disabled |
 
 Requirements:
 
-- Resource ownership transfers atomically with a new epoch; stale cleanup cannot change the new owner.
-- Entering independent mode revokes coordinated leases. Leaving it revokes direct-control leases before normal requests resume.
+- Resource ownership transfers atomically; stale cleanup cannot change the new owner.
+- Entering independent mode revokes coordinated ownership. Leaving it revokes direct-control ownership before normal requests resume.
 - Independent mode cannot bypass hard travel, collision, validity or electrical safety.
 - Direct-output requests have finite scope and validated exit responses; a persistent device-side closed loop is explicitly owned and cleaned up.
 - Disable applies a validated response for each mechanism, which may be brake, coast, controlled stop or active hold rather than universally zero duty cycle.

@@ -59,13 +59,13 @@ public final class DefaultSafetyManager implements SafetyManager {
           MechanismRequest.safe(
               name,
               disabledResponses.getOrDefault(name, SafeResponse.BRAKE_NO_TORQUE),
-              request.owner(),
+              request.ownerId(),
               request.cycleId());
       MechanismRequest feedbackLoss =
           MechanismRequest.safe(
               name,
               feedbackLossResponses.getOrDefault(name, SafeResponse.BRAKE_NO_TORQUE),
-              request.owner(),
+              request.ownerId(),
               request.cycleId());
 
       if (!snapshot.environment().enabled()) {

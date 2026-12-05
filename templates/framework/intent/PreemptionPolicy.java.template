@@ -1,8 +1,0 @@
-package frc.robot.framework.intent;
-
-/** What a candidate may do to an existing owner of the same resource. */
-public enum PreemptionPolicy {
-  REJECT,
-  PREEMPT,
-  SUSPEND
-}

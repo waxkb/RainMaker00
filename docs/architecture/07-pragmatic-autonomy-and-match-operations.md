@@ -82,7 +82,7 @@ Preflight phases:
 
 1. **Construction:** validate immutable configuration and report identity. Never move mechanisms to perform a boot check.
 2. **Disabled:** run non-invasive continuous checks and operator-initiated diagnostics. Any active mechanism test requires test mode, explicit controls, progressive energy, and hard safety.
-3. **Enable transition:** reevaluate critical checks using the latest snapshot. Start a fresh arbitration epoch; an old GREEN report is not a permanent authorization.
+3. **Enable transition:** reevaluate critical checks using the latest snapshot. Start a fresh arbitration pass; an old GREEN report is not a permanent authorization.
 4. **Enabled:** run only cheap, non-blocking continuous checks. Fault policy owns new degradation; do not rerun slow pit diagnostics in the control loop.
 5. **Pit/test mode:** provide a bounded, ordered diagnostic with clear pass/fail results. It must not run accidentally from competition OI.
 
@@ -107,7 +107,7 @@ Acceptance requires:
 - YELLOW identifies exactly what remains available and what is lost.
 - Sensor removal, placeholder calibration, missing auto assets, and unknown robot identity produce deterministic reports.
 - The normal disabled preflight completes within the team's operational target and requires no log archaeology to diagnose a RED result.
-- Reboot/restart cannot resurrect old leases, active path overrides, or a one-shot diagnostic motion.
+- Reboot/restart cannot resurrect old ownership or intents, active path overrides, or a one-shot diagnostic motion.
 
 ## 3. Temporal whole-robot scheduling
 
@@ -152,7 +152,7 @@ Initial rules:
 - Use fixed, configuration-driven lead times or simple characterized duration models.
 - Evaluate ordinary triggers without allocation-heavy search. Replan only at declared events such as phase failure, route change, or invalidated readiness.
 - Bound every wait, preparation request, and replan. A stale plan cannot keep a mechanism running merely because its original deadline passed.
-- Preserve reference continuity and safe handoff when skills start, end, suspend, or are preempted.
+- Preserve reference continuity and safe handoff when skills start, end, suspend, or are displaced.
 - Driver-requested timing changes require explicit intent/policy. The scheduler may prepare mechanisms but may not unexpectedly seize translation or ignore a protective override.
 - Collision feasibility remains the responsibility of the coupled-motion planner and safety plane. Temporal overlap is not evidence that two motions can happen together.
 
@@ -188,7 +188,7 @@ Minimum tests:
 - Preparation begins at the intended predicted event for early, nominal, and late readiness.
 - Delayed readiness cannot trigger feed/score without measured readiness.
 - Driver/auto/recovery conflicts produce the documented arbiter winner.
-- Preemption, stale plan completion, disable, and auto→teleop cannot launch delayed work.
+- Displacement, stale plan completion, disable, and auto→teleop cannot launch delayed work.
 - Invalid prediction and planner failure select the tested sequential or safe fallback.
 - Identical logged inputs and plan configuration produce identical scheduling decisions.
 

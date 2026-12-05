@@ -93,8 +93,7 @@ public final class DeterministicRuntime {
     timer.stop("ProduceIntent", time.nowSeconds());
     timer.start("Arbitrate", time.nowSeconds());
 
-    grants = arbiter.resolve(current, intents.requests(), intents.releases());
-    submitter.applyGrants(grants);
+    grants = arbiter.resolve(current, intents.requests());
     timer.stop("Arbitrate", time.nowSeconds());
     timer.start("Propose", time.nowSeconds());
 

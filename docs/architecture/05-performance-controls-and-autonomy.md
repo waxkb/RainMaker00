@@ -258,7 +258,7 @@ Adapt only when expected value exceeds execution risk:
 
 Before adding route adaptation, remove measured dead time between existing drive and mechanism actions. A skill may expose expected duration, readiness lead time, deadlines, resource/capability needs, measured completion, and safe interruption behavior. An authored temporal template can then request intake deployment or shooter preparation before arrival while retaining measured readiness gates.
 
-Temporal scheduling runs in ProduceIntent and submits ordinary candidates. It does not bypass arbitration, turn predicted readiness into physical readiness, or prove that overlapping motions are collision-free. Start with fixed lead times and a sequential fallback rather than a general planner. Replanning is event-driven and work-bounded; stale plans and delayed callbacks cannot survive preemption or disable.
+Temporal scheduling runs in ProduceIntent and submits ordinary candidates. It does not bypass arbitration, turn predicted readiness into physical readiness, or prove that overlapping motions are collision-free. Start with fixed lead times and a sequential fallback rather than a general planner. Replanning is event-driven and work-bounded; stale plans and delayed callbacks cannot survive displacement or disable.
 
 Promote a temporal template only when it improves phase/cycle time or reliability on the same scenarios without increasing safety interventions or violating runtime gates. The complete minimum contract, fallback semantics, and tests are in [07](07-pragmatic-autonomy-and-match-operations.md#3-temporal-whole-robot-scheduling).
 

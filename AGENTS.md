@@ -24,11 +24,11 @@ duplicate each other deliberately; loading them all produces confident contradic
 <!-- invariants:sync docs/architecture/04-deterministic-runtime-arbitration-and-safety.md -->
 1. Each control cycle has one immutable decision snapshot. Control logic never observes half-old/half-new values because a supplier read a device again mid-cycle.
 2. No game command, subsystem `periodic()`, callback, or vision thread writes an actuator directly.
-3. Every actuator receives at most one committed request per control cycle, with an owning lease, cycle ID, and safety provenance.
+3. Every actuator receives at most one committed request per control cycle, with a named owner, cycle ID, and safety provenance.
 4. Safety and physical limits run after intent arbitration and immediately before output commit.
 5. Missing data is `UNKNOWN`/invalid, not a plausible zero, `EMPTY`, `FULL`, or last-known-good value without an explicit freshness policy.
 6. Decision logic uses logged time and logged external inputs. Thread scheduling, map iteration, wall-clock time, and dashboard state cannot change a decision.
-7. Every release is ownership-checked. An old command cannot release or overwrite a newer owner's request.
+7. Every ownership change is ownership-checked. An old or displaced command cannot overwrite the current owner's request.
 8. Performance degradation reduces telemetry or optional planning work, never input validity checks, safety evaluation, or output control.
 9. Behavior required after a main-loop/JVM failure must have a demonstrated device/system-level containment mechanism. An in-process watchdog is not independent of that failure.
 <!-- /invariants:sync -->
@@ -58,7 +58,7 @@ IO adapters → vendor libraries                        (only layer that may)
 ## 3. Rules that bite in every change
 
 - Subsystem `periodic()` is not a control path. The deterministic runtime commits outputs; a
-  command submits or renews an `IntentRequest` and releases only its own `OwnerToken`.
+  command submits an `IntentRequest` every cycle and, when it ends, simply stops submitting.
 - Nothing outside `CommitOutputs` writes an actuator — not a command, callback, vision thread, or
   dashboard.
 - Every input carries a timestamp and a `Validity`. Missing data is `UNKNOWN`/`NaN`, never a
@@ -79,7 +79,7 @@ IO adapters → vendor libraries                        (only layer that may)
 
 | Task | Card | Minimum spec sections |
 | --- | --- | --- |
-| Cycle order, snapshots, freshness, leases, arbitration | `runtime-arbitration` | 04 §2–5, §9 |
+| Cycle order, snapshots, freshness, ownership, arbitration | `runtime-arbitration` | 04 §2–5, §9 |
 | Safety projection, faults, capabilities, power, liveness, preflight | `safety-faults-liveness` | 04 §6–8, 07 §2 |
 | Mechanism (motor, sensor, IO, sim, readiness, command) | `mechanisms` | 02 §1–7, 01 §3 |
 | Vision sources, filtering, trust, pose fusion | `vision-estimation` | 02 §8, 05 §6 |

@@ -11,15 +11,14 @@ coordinator/behaviors, recovery policy, auto routine composition, or skill sched
   controllers, or filesystem paths in game code. It reads mechanism/drive state through vendor-neutral
   interfaces only.
 - `GameCoordinator` derives state/targets from the snapshot and converts behaviors into resource-scoped
-  candidates. It does not own lease/epoch mechanics and does not write wanted-state as an unscoped
+  candidates. It does not own ownership-resolution mechanics and does not write wanted-state as an unscoped
   persistent side effect.
 - Behaviors are small pure components (`IntakeBehavior`, `ScoringBehavior`, `TargetSelection`,
   `RecoveryBehavior`) testable without hardware or a coordinator.
 - A candidate declares: resources, payload (goal/trajectory/target — never a motor output), priority
-  for this mode, renewal/expiry, preemption, release behavior, reason metadata.
-- Commands adapt WPILib lifecycle to lease lifecycle: submit/renew on initialize/execute, release
-  **only own token** on end/interruption; preempted commands follow their declared policy and never
-  keep writing.
+  for this mode, and reason metadata.
+- Commands adapt WPILib lifecycle to intent submission: submit on initialize/execute, stop submitting
+  on end/interruption; displaced commands never keep writing.
 - Priority is published policy per mode (manual protective override > bounded recovery > primary
   action > assist > background > fallback). Recovery does not universally outrank the driver.
 - OI: define behavior before buttons; one visible mapping table; simultaneous operator requests have

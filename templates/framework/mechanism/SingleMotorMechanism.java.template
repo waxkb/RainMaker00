@@ -9,7 +9,6 @@ import frc.robot.framework.config.TuningConfig;
 import frc.robot.framework.intent.GrantedIntentFrame;
 import frc.robot.framework.intent.IntentPayload;
 import frc.robot.framework.intent.IntentSubmitter;
-import frc.robot.framework.intent.OwnerToken;
 import frc.robot.framework.observation.Validity;
 import frc.robot.framework.runtime.ControlParticipant;
 import frc.robot.framework.runtime.CycleContext;
@@ -52,7 +51,7 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
 
   private G grantedGoal;
   private MechanismIntent.Mode activeMode = MechanismIntent.Mode.IDLE;
-  private OwnerToken activeToken;
+  private String activeOwner;
   private double readySinceSeconds = Double.NaN;
   private boolean validFeedback;
   private MechanismReadiness readiness = MechanismReadiness.unknown(config.name);
@@ -173,10 +172,10 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
       RobotSnapshot snapshot,
       GrantedIntentFrame grants,
       ProposedOutputs outputs) {
-    activeToken = grants.token(config.resource).orElse(null);
-    OwnerToken owner = activeToken != null
-        ? activeToken
-        : OwnerToken.unowned("unowned/" + config.name);
+    activeOwner = grants.owner(config.resource).orElse(null);
+    String owner = activeOwner != null
+        ? activeOwner
+        : "unowned/" + config.name;
 
     Optional<IntentPayload> payload = grants.payload(config.resource);
     if (payload.isEmpty()
@@ -223,7 +222,7 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
     if (request == null) {
       return;
     }
-    if (activeToken != null && request.owner() != null && !activeToken.equals(request.owner())) {
+    if (activeOwner != null && request.ownerId() != null && !activeOwner.equals(request.ownerId())) {
       Logger.recordOutput("Control/" + config.name + "/StaleRequestDropped", true);
       return;
     }
@@ -337,17 +336,17 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
     return MechanismCommands.runVoltage(this, intents, volts);
   }
 
-  public Command stop(IntentSubmitter intents) {
-    return MechanismCommands.stop(this, intents);
+  public Command stop() {
+    return MechanismCommands.stop(this);
   }
 
   public Command home(IntentSubmitter intents) {
     return MechanismCommands.home(this, intents);
   }
 
-  protected abstract MechanismRequest requestForGoal(G goal, OwnerToken owner, long cycleId);
+  protected abstract MechanismRequest requestForGoal(G goal, String ownerId, long cycleId);
 
-  protected abstract MechanismRequest requestForIdle(OwnerToken owner, long cycleId);
+  protected abstract MechanismRequest requestForIdle(String ownerId, long cycleId);
 
   protected abstract boolean isNear(double goalValue);
 
@@ -357,11 +356,11 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
     return config.positionTolerance;
   }
 
-  protected MechanismRequest requestForHome(OwnerToken owner, long cycleId) {
+  protected MechanismRequest requestForHome(String ownerId, long cycleId) {
     if (!config.homingConfigured()) {
-      return requestForIdle(owner, cycleId);
+      return requestForIdle(ownerId, cycleId);
     }
-    return MechanismRequest.voltage(config.name, config.homingVolts, owner, cycleId);
+    return MechanismRequest.voltage(config.name, config.homingVolts, ownerId, cycleId);
   }
 
   protected void updateSpecialState(CycleContext context) {}

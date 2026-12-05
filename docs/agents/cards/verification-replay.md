@@ -17,8 +17,8 @@ replay divergence, or preparing a release.
   config as production.
 - Test at the right layer: pure/property/model-based for policy, controller/estimator tests over the
   whole valid domain, sim assertions for physical outcomes, hardware checkout for the rest.
-- Required properties include: deterministic arbitration under permutation; stale release never
-  changes ownership; atomic composite grants; exact lease-expiry/fallback times; safety always
+- Required properties include: deterministic arbitration under permutation; stale write never
+  changes ownership; atomic composite grants; exact ownership-transfer/fallback times; safety always
   dominates; finite/unit-valid/within-envelope requests; invalid sensor never yields readiness;
   alliance round-trip; debounce/latch/recovery on replay time; no hash-iteration/wall-clock/unseeded
   randomness dependence.
@@ -56,6 +56,6 @@ replay divergence, or preparing a release.
 
 ## Tests to add or update
 
-Permutation determinism; stale/expired lease and preemption races; simultaneous request conflicts;
+Permutation determinism; stale-write and displacement races; simultaneous request conflicts;
 queue overflow and backlog bounds; sim physical bounds and path tracking error; fault injection →
 exact capability/response/recovery; replay corpus entry for any decision divergence.

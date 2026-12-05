@@ -8,7 +8,7 @@ It provides:
 - `MotorIO`: one leader plus followers, with validity/timestamp/sequence.
 - `MotorIOTalonFX`, `MotorIOSim`, `MotorIONoop`.
 - `SingleMotorMechanism` and the roller/flywheel/position/linear shells.
-- `MechanismCommands`: command → lease adapters.
+- `MechanismCommands`: command → intent adapters.
 - `SensorIO` and `DebouncedSensor`.
 
 The kit does not own arbitration. `SingleMotorMechanism.propose()` reads a granted

@@ -9,7 +9,7 @@ import java.util.Optional;
 public record GrantedIntentFrame(
     long cycleId, Map<Resource, Grant> grants, List<String> trace) {
 
-  public record Grant(OwnerToken token, IntentRequest request) {}
+  public record Grant(String ownerId, IntentRequest request) {}
 
   public GrantedIntentFrame {
     grants = grants == null ? Map.of() : Map.copyOf(grants);
@@ -24,17 +24,17 @@ public record GrantedIntentFrame(
     return Optional.ofNullable(grants.get(resource));
   }
 
-  public Optional<OwnerToken> token(Resource resource) {
-    return grant(resource).map(Grant::token);
+  public Optional<String> owner(Resource resource) {
+    return grant(resource).map(Grant::ownerId);
   }
 
   public Optional<IntentPayload> payload(Resource resource) {
     return grant(resource).map(grant -> grant.request().payload());
   }
 
-  public boolean owns(Resource resource, OwnerToken token) {
+  public boolean owns(Resource resource, String ownerId) {
     Grant grant = grants.get(resource);
-    return token != null && grant != null && token.equals(grant.token());
+    return ownerId != null && grant != null && ownerId.equals(grant.ownerId());
   }
 
   public Map<Resource, IntentRequest> requests() {

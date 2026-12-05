@@ -3,31 +3,19 @@ package frc.robot.framework.intent;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Collects candidates and release requests during ProduceIntent. */
+/** Collects intent candidates during ProduceIntent. */
 public final class IntentCollector {
   private final List<IntentRequest> requests = new ArrayList<>();
-  private final List<OwnerToken> releases = new ArrayList<>();
 
   public void add(IntentRequest request) {
     requests.add(request);
-  }
-
-  public void release(OwnerToken token) {
-    if (token != null) {
-      releases.add(token);
-    }
   }
 
   public List<IntentRequest> requests() {
     return List.copyOf(requests);
   }
 
-  public List<OwnerToken> releases() {
-    return List.copyOf(releases);
-  }
-
   public void clear() {
     requests.clear();
-    releases.clear();
   }
 }

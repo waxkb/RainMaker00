@@ -1,15 +1,12 @@
 package frc.robot.framework.intent;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
 /**
- * The only bridge commands use to reach the arbiter. Commands submit/renew candidates and release
- * their own token; they never call a mechanism output method.
+ * The only bridge commands use to reach the arbiter. Commands submit a candidate every cycle they
+ * want a resource; they never call a mechanism output method. When a command ends it simply stops
+ * submitting, and the resource is re-arbitrated in the next cycle.
  */
 public final class IntentSubmitter {
   private IntentCollector collector;
-  private final Map<String, OwnerToken> tokens = new LinkedHashMap<>();
 
   public void beginCycle(IntentCollector collector) {
     this.collector = collector;
@@ -19,27 +16,10 @@ public final class IntentSubmitter {
     this.collector = null;
   }
 
-  public OwnerToken submitOrRenew(IntentRequest request, OwnerToken current) {
+  public void submit(IntentRequest request) {
     if (collector == null) {
       throw new IllegalStateException("intent submitted outside ProduceIntent");
     }
     collector.add(request);
-    return tokens.getOrDefault(request.ownerId(), current);
-  }
-
-  public void releaseIfOwned(OwnerToken token) {
-    if (collector != null) {
-      collector.release(token);
-    }
-  }
-
-  public void applyGrants(GrantedIntentFrame frame) {
-    for (GrantedIntentFrame.Grant grant : frame.grants().values()) {
-      tokens.put(grant.token().ownerId(), grant.token());
-    }
-  }
-
-  public OwnerToken tokenFor(String ownerId) {
-    return tokens.get(ownerId);
   }
 }

@@ -6,7 +6,7 @@
 | Observation | `framework/observation/*` | Validity, timestamp envelope, bounded queue, freshness | 04 §4, 01 §3.1 |
 | Snapshot | `framework/snapshot/*` | Immutable cycle snapshot and environment IO | 04 §3-4, 03 §2 |
 | Runtime | `framework/runtime/*` | Nine-phase cycle, participants, proposed outputs, fixed-step sim | 04 §2-3, 01 §6 |
-| Intent | `framework/intent/*` | Resources, leases, epochs, deterministic arbiter, submitter | 04 §5, 03 §3 |
+| Intent | `framework/intent/*` | Resources, deterministic priority arbiter, submitter | 04 §5, 03 §3 |
 | Safety | `framework/safety/*` | Safe responses, capabilities, fault policy | 04 §6-8, 05 §6 |
 | Lifecycle | `framework/lifecycle/*` | Mode transitions to runtime/services | 01 §6, 04 §8 |
 | Config | `config/*` | Runtime policy, identity/factory, CAN/hash registry, preflight | 01 §2, 06 §7 |

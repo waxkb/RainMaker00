@@ -7,7 +7,7 @@ Build a **measurable, deterministic, fault-tolerant control system**, not a univ
 The architecture separates:
 
 - **State:** timestamped observations, freshness, estimation and integrity.
-- **Intent:** resource-scoped requests, priorities, leases and deterministic preemption.
+- **Intent:** resource-scoped requests, priorities and deterministic ownership resolution.
 - **Control:** continuous references, characterized dynamics and constrained trajectories.
 - **Safety:** independent interlocks, collision/power limits, capability degradation and mechanism-specific safe responses.
 - **Evidence:** complete decision traces, automated replay regression and hardware performance distributions.
@@ -78,7 +78,7 @@ Generated Tuner constants, CAN IDs, PID gains, camera transforms, wheel dimensio
 
 | Tier | Owns | Change policy |
 | --- | --- | --- |
-| Permanent framework | Runtime phases, snapshots, observations, intent/lease mechanics, safety/constraints, lifecycle, logging/replay hooks | No game or mechanical calibration edits; API and dependency migrations are expected |
+| Permanent framework | Runtime phases, snapshots, observations, intent/ownership mechanics, safety/constraints, lifecycle, logging/replay hooks | No game or mechanical calibration edits; API and dependency migrations are expected |
 | Semi-permanent physical | Drive/odometry integration, mechanism IO/controllers, vision/fusion, robot configuration, diagnostics | Keep the contract and data flow; replace IDs, geometry, gains, models, and setpoints per robot |
 | Volatile game | Resources/priorities, targets and zones, rules, OI bindings, behaviors, autos, game dashboards | Rewrite or replace per season without touching lower tiers |
 | Configuration | CAN IDs, generated drivetrain definitions, gains, camera transforms, path assets, calibration bundles | Constructor-injected, hash-provenanced, and validated per robot/release |
@@ -98,7 +98,7 @@ A component belongs in the lowest tier that can own it without game or mechanica
 | Field tag layout and dimensions | Season `FieldConfig` | `Robot`, mechanism IO, drivetrain |
 | Mechanism travel limits and safe positions | Mechanism config | Game coordinator |
 | Game landmarks, zones, piece rules, match timeline | Season game config/state machines | Framework, drive, vision, generic mechanisms |
-| Resources, mode-specific priorities, leases and recovery budgets | Season arbitration/behavior config | IO adapters or individual commands as hidden defaults |
+| Resources, mode-specific priorities and recovery budgets | Season arbitration/behavior config | IO adapters or individual commands as hidden defaults |
 | Freshness limits, interlocks, safe responses, collision and power budgets | Validated physical safety config | Game wanted states or a universal `stop()` implementation |
 | Loop/latency/accuracy/reliability gates and characterization results | Versioned performance/release config | Dashboard-only notes or undocumented tuning |
 | Controller ports and button mapping | Season OI | Drive and mechanism classes |
@@ -109,10 +109,10 @@ A component belongs in the lowest tier that can own it without game or mechanica
 Before calling a component permanent or semi-permanent, answer all nine questions:
 
 1. **Contract:** What vendor-neutral inputs and outputs does it expose?
-2. **Ownership:** Which resources does it request, and how do lease/epoch/preemption rules prevent conflicting or stale writes?
+2. **Ownership:** Which resources does it request, and how does priority-based ownership prevent conflicting or stale writes?
 3. **Timing:** What timestamps, freshness limits, latency and execution budget does it require?
 4. **Configuration:** Which values vary by robot or season, and are they constructor-injected and hash-provenanced?
-5. **Lifecycle:** What happens on construction, disable, enable, interruption, preemption, and destruction?
+5. **Lifecycle:** What happens on construction, disable, enable, interruption, ownership transfer, and destruction?
 6. **Safety:** Which independent interlocks and mechanism-specific degraded/safe responses apply?
 7. **Performance:** What accuracy, response, recovery and resource metrics define success?
 8. **Verification:** Which pure/property test, replay check, simulation assertion, fault injection and hardware validation prove the contract?

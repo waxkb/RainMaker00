@@ -7,7 +7,7 @@ The permanent and semi-permanent layers provide snapshots, motion, sensing, loca
 - What is the robot trying to do?
 - Which target, piece, zone, or task is relevant?
 - Which capabilities and readiness conditions are required?
-- How long should the intent own resources, and what may preempt it?
+- Which intents should own a resource, and what may displace them?
 - What measured condition means success, failure, or recovery?
 
 It does not configure motor controllers, read camera NetworkTables directly, fuse vision, or commit mechanism outputs.
@@ -26,7 +26,7 @@ frc.robot
     GameConfig.java             setpoints, priorities, maps, timing, performance gates
     intents/                    season intent/resource payloads
     behaviors/                  scoring, intake, climb, recovery policies
-    GameCommands.java           command-to-lease lifecycle adapters
+    GameCommands.java           command-to-intent lifecycle adapters
     GameOI.java                 physical controls → intent-producing commands
     autos/                      bounded behavior graphs and route assets
 ```
@@ -74,12 +74,12 @@ A game coordinator may organize pure policies, but it is not a giant state enum 
 
 - Derives game state and target/task solutions from the immutable snapshot.
 - Converts behaviors into resource-scoped intent candidates.
-- Declares priority, lease, preemption and recovery policy in one visible place.
+- Declares priority and recovery policy in one visible place.
 - Reads mechanism state/capabilities through vendor-neutral interfaces.
 - Logs every candidate, readiness gate, target solution and behavior transition.
 - Contains no motor objects, CAN IDs, direct camera objects, `SwerveRequest`, controllers, or filesystem paths.
 
-The runtime arbiter, not the coordinator, owns lease/epoch mechanics. The safety plane independently constrains the granted result.
+The runtime arbiter, not the coordinator, owns ownership resolution. The safety plane independently constrains the granted result.
 
 Split independent policies into small pure components such as `IntakeBehavior`, `ScoringBehavior`, `TargetSelection`, and `RecoveryBehavior`. They should be testable without constructing a coordinator or hardware.
 
@@ -91,8 +91,6 @@ A behavior evaluation conceptually returns:
 resources requested
 payload (goal/trajectory/target, not motor output)
 priority for this robot mode
-renewal/expiry policy
-preemption and release behavior
 reason and diagnostic metadata
 ```
 
@@ -100,31 +98,31 @@ All candidates are evaluated before grants. `GameCoordinator.setWantedState(...)
 
 ### 3.3 Scoped commands
 
-Commands adapt WPILib lifecycle to lease lifecycle:
+Commands adapt WPILib lifecycle to intent submission:
 
-- On initialize/execute, submit or renew a request and retain the granted `OwnerToken`.
-- On normal end/interruption, release only that token.
-- Release is idempotent; a stale token cannot install `DEFAULT` or clear a newer owner.
-- If preempted, the command follows its declared policy: end, wait/suspend and renew, or request reacquisition. It never continues writing outputs.
-- A persistent auto mode has an explicit mode-manager owner and renewal/expiry policy. It is not a fire-and-forget global write.
+- On initialize/execute, the command submits its intent candidate; it owns the resource while arbitration grants it.
+- On normal end/interruption, the command simply stops submitting. No release call is required, and a stale cleanup cannot overwrite the new grant.
+- The commit path verifies the granted owner and cycle, so a displaced or stale command can never install `DEFAULT` or overwrite the current owner.
+- If displaced by a higher-priority candidate, the command loses ownership and must not keep writing outputs; it ends or re-submits according to its policy.
+- A persistent auto mode has an explicit mode-manager owner that submits candidates every cycle. It is not a fire-and-forget global write.
 
 Conceptual shape:
 
 ```java
 public Command holdIntent(IntentRequest request) {
   return Commands.runEnd(
-      () -> currentToken = intents.submitOrRenew(request, currentToken),
-      () -> intents.releaseIfOwned(currentToken),
+      () -> intents.submit(request),
+      () -> {}, // stop submitting; ownership is re-arbitrated next cycle
       this);
 }
 ```
 
-The real adapter must store tokens per command instance and handle initialization, denied grants, epoch 0 acquisition, token changes, preemption and exact renewal timing; this snippet is not a complete arbiter implementation.
+The real adapter must handle initialization, denied grants, and displacement reasons in the trace; this snippet is not a complete arbiter implementation.
 
 ### 3.4 Default and manual behavior
 
 - Fallback applies when no request owns a resource; it is not an old command's cleanup write.
-- Driver release normally ends renewal. The resulting fallback or still-active higher-priority owner wins according to policy.
+- Driver release normally ends the command. The resulting fallback or still-active higher-priority owner wins according to policy.
 - Manual protective override has explicit resource scope and priority. It can cancel automatic recovery but cannot suppress independent safety.
 - Simultaneous operator requests follow a documented priority/tie rule. Test the combination rather than relying on binding order.
 
@@ -175,7 +173,7 @@ Every composed action documents:
 - Requirements and the fact that subsystem requirements alone do not arbitrate fine-grained intent.
 - Normal measured-state finish condition.
 - Soft/hard timeout and whether timeout means `RETRY`, `SKIP`, `SWITCH_ROUTE`, or `ABORT_TO_SAFE`.
-- Interruption, preemption, token release and fallback behavior.
+- Interruption, displacement and fallback behavior.
 - Cleanup of static/global controls, especially BLine/path-follower rotation overrides.
 - Sensor-invalid/no-data behavior and recovery budget.
 - Log name, request owner ID and key transition reasons.
@@ -196,7 +194,7 @@ Every composed action documents:
 
 - Controller state enters the cycle's logged snapshot. Command decisions use that sample.
 - Default field-centric driving submits ordinary drive intents and remains independent of game policy where possible.
-- Held actions renew leases; release stops renewal. Toggles are owned by an explicit mode manager.
+- Held actions submit every cycle while held; release stops submitting. Toggles are owned by an explicit mode manager.
 - Driver translation and rotation/aim assistance can request separate resources.
 - Test/direct-output controls are isolated in a non-competition configuration and still obey hard safety.
 - Driver feedback exposes arbitration denial/degraded reasons when an action cannot run; a nonfunctional button should not be mysterious.
@@ -205,7 +203,7 @@ Every composed action documents:
 
 - [ ] List driver intent (`intake`, `score`, `eject`, `climb`, `defense`) and operator intent separately.
 - [ ] Mark each as momentary, toggle, held, automatic, or manual protective override.
-- [ ] Define resource set, priority, preemption, release/fallback and manual override behavior.
+- [ ] Define resource set, priority, release/fallback and manual override behavior.
 - [ ] Define simultaneous-button behavior and recovery cancellation.
 - [ ] Define which actions require aim, pose integrity, piece confidence, or mechanism readiness.
 - [ ] Decide what remains available in each degraded mode.
@@ -216,13 +214,13 @@ Every composed action documents:
 - [ ] Axis signs, deadbands, response curves, alliance perspective and units are tested.
 - [ ] Test bindings are excluded or visibly gated in competition.
 - [ ] Assist acquisition/release initializes from measured state and clears stale PID/global overrides.
-- [ ] Disable invalidates leases; auto/teleop entry requires fresh requests.
+- [ ] Disable clears ownership; auto/teleop entry requires fresh requests.
 - [ ] Accessible stop/eject/recovery controls use the arbitration policy rather than fighting it.
 - [ ] Dashboard shows active owner, requested action, readiness limiter and critical capability/fault reasons.
 
 ### 6.4 OI verification
 
-Test every press, hold, release, toggle and simultaneous-button combination in simulation and on hardware. For each, test interruption, disable, stale sensor, missing alliance, recovery preemption and auto↔teleop transition. Verify the actual winner and committed output, not only the command's running flag.
+Test every press, hold, release, toggle and simultaneous-button combination in simulation and on hardware. For each, test interruption, disable, stale sensor, missing alliance, recovery displacement and auto↔teleop transition. Verify the actual winner and committed output, not only the command's running flag.
 
 ## 7. Autonomous behavior graphs
 
@@ -267,7 +265,7 @@ Event markers submit intents through the same arbiter as OI and recovery. They d
 - [ ] Seed/reset pose through one coordinated estimator transaction; do not continually reset after auto starts.
 - [ ] Use measured acquisition/launch/readiness/pose conditions with explicit timeout outcomes.
 - [ ] Bound every recovery and the complete routine; retain a known feasible fallback.
-- [ ] On end/interruption, release owned tokens, clear rotation overrides and stop/retain mechanisms according to safety policy.
+- [ ] On end/interruption, clear rotation overrides and stop/retain mechanisms according to safety policy.
 - [ ] Log selected auto/config hash, phase transitions, time budget, path errors and recovery outcomes.
 - [ ] Pass both alliances, all zones, invalid selection/start, early disable and the fault-injection matrix.
 - [ ] Meet full-speed hardware success/time gates before competition selection.
@@ -277,7 +275,7 @@ Event markers submit intents through the same arbiter as OI and recovery. They d
 - [ ] Replacing `game` requires no edits below composition/config.
 - [ ] Pure game policies run against fake snapshots with no hardware/DS/clock access.
 - [ ] All OI, auto, background and recovery actions use the same arbitration and safety planes.
-- [ ] No stale release can overwrite a newer request; all conflict/tie/preemption cases are tested.
+- [ ] No stale write can overwrite the current owner's request; all conflict/tie/displacement cases are tested.
 - [ ] Every auto phase has measured completion, bounded timeout/recovery and explicit cleanup.
 - [ ] All decisions, candidates, readiness gates and target solutions are replayable.
 - [ ] Degraded-mode legality is explicit and useful driver feedback exists.

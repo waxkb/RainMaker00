@@ -2,9 +2,6 @@ package frc.robot.game.behaviors;
 
 import frc.robot.framework.intent.IntentCollector;
 import frc.robot.framework.intent.IntentRequest;
-import frc.robot.framework.intent.LeasePolicy;
-import frc.robot.framework.intent.PreemptionPolicy;
-import frc.robot.framework.intent.ReleasePolicy;
 import frc.robot.framework.intent.Resource;
 import frc.robot.framework.intent.ResourceSet;
 import frc.robot.framework.mechanism.MechanismIntent;
@@ -23,12 +20,8 @@ public final class IntakeBehavior implements GameBehavior {
     intents.add(new IntentRequest(
         2L,
         "game/intake",
-        0L,
         ResourceSet.of(Resource.INTAKE),
         MechanismIntent.goal("Intake", "INTAKE"),
-        priority,
-        LeasePolicy.held(),
-        PreemptionPolicy.PREEMPT,
-        ReleasePolicy.RELEASE_ON_END));
+        priority));
   }
 }

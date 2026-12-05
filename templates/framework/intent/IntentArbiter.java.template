@@ -11,65 +11,46 @@ import org.littletonrobotics.junction.Logger;
 /**
  * Deterministic reference arbiter.
  *
- * <p>Resolution order is priority (highest first), then incumbency, then registered request ID.
- * Composite requests are granted atomically. Epochs are only advanced when ownership changes, so a
- * stale release cannot touch a newer owner.
+ * <p>Resolution order is priority (highest first), then incumbency (the previous cycle's owner),
+ * then registered request ID. Composite requests are granted atomically. Ownership exists only
+ * while a candidate is present: an ended command simply stops submitting, and the commit path
+ * checks the granted owner and cycle ID, so a stale or displaced command cannot overwrite the
+ * current owner.
  */
 public final class IntentArbiter {
-  private static final class Lease {
-    OwnerToken token;
-    IntentRequest request;
-    boolean renewed;
+  private Map<Resource, String> previousOwners = Map.of();
 
-    Lease(OwnerToken token, IntentRequest request) {
-      this.token = token;
-      this.request = request;
-    }
-  }
-
-  private final Map<Resource, Lease> leases = new LinkedHashMap<>();
-  private long nextEpoch = 1L;
-
-  public GrantedIntentFrame resolve(
-      RobotSnapshot snapshot, List<IntentRequest> candidates, List<OwnerToken> releases) {
+  public GrantedIntentFrame resolve(RobotSnapshot snapshot, List<IntentRequest> candidates) {
     List<String> trace = new ArrayList<>();
-
-    for (Lease lease : leases.values()) {
-      lease.renewed = false;
-    }
-
-    for (OwnerToken release : releases) {
-      for (Map.Entry<Resource, Lease> entry : leases.entrySet()) {
-        if (entry.getValue().token.equals(release)) {
-          entry.setValue(null);
-          trace.add("RELEASE " + release.ownerId() + " epoch=" + release.epoch() + " " + entry.getKey().name());
-        }
-      }
-      leases.values().removeIf(lease -> lease == null);
-    }
 
     List<IntentRequest> ordered = new ArrayList<>(candidates);
     ordered.sort(
         Comparator.comparingInt(IntentRequest::priority)
             .reversed()
-            .thenComparing(request -> leases.values().stream()
-                .anyMatch(lease -> lease.token.ownerId().equals(request.ownerId())) ? 0 : 1)
+            .thenComparing(request -> isIncumbent(request) ? 0 : 1)
             .thenComparingLong(IntentRequest::requestId));
 
+    Map<Resource, String> owners = new LinkedHashMap<>();
+    Map<Resource, GrantedIntentFrame.Grant> grants = new LinkedHashMap<>();
     for (IntentRequest request : ordered) {
-      if (!canGrant(request)) {
+      if (!canGrant(request, owners)) {
         trace.add("DENY " + request.ownerId() + " priority=" + request.priority());
         continue;
       }
-      grant(request, trace);
+      grant(request, owners, grants, trace);
     }
 
-    leases.values().removeIf(lease -> !lease.renewed);
-
-    Map<Resource, GrantedIntentFrame.Grant> grants = new LinkedHashMap<>();
-    for (Map.Entry<Resource, Lease> entry : leases.entrySet()) {
-      grants.put(entry.getKey(), new GrantedIntentFrame.Grant(entry.getValue().token, entry.getValue().request));
+    Map<Resource, String> newOwners = new LinkedHashMap<>();
+    for (Map.Entry<Resource, GrantedIntentFrame.Grant> entry : grants.entrySet()) {
+      newOwners.put(entry.getKey(), entry.getValue().ownerId());
+      String previous = previousOwners.get(entry.getKey());
+      if (previous != null && !previous.equals(entry.getValue().ownerId())) {
+        trace.add(
+            "TRANSFER " + previous + " -> " + entry.getValue().ownerId() + " "
+                + entry.getKey().name());
+      }
     }
+    previousOwners = newOwners;
 
     GrantedIntentFrame frame = new GrantedIntentFrame(snapshot.cycleId(), grants, trace);
     Logger.recordOutput("Intent/ArbitrationTrace", trace.toArray(String[]::new));
@@ -77,47 +58,39 @@ public final class IntentArbiter {
     return frame;
   }
 
-  private boolean canGrant(IntentRequest request) {
+  private boolean isIncumbent(IntentRequest request) {
     for (Resource resource : request.resources().resources()) {
-      Lease existing = leases.get(resource);
-      if (existing == null || existing.token.ownerId().equals(request.ownerId())) {
-        continue;
+      if (request.ownerId().equals(previousOwners.get(resource))) {
+        return true;
       }
-      if (request.preemption() == PreemptionPolicy.REJECT) {
-        return false;
-      }
-      if (existing.request.priority() > request.priority()) {
-        return false;
-      }
-      if (existing.request.priority() == request.priority() && existing.renewed) {
+    }
+    return false;
+  }
+
+  /**
+   * Candidates are processed highest priority first, so any existing owner of a contested resource
+   * has priority at least as high as this request. Only the owner itself may keep the resource;
+   * every other candidate is denied for its complete resource set.
+   */
+  private boolean canGrant(IntentRequest request, Map<Resource, String> owners) {
+    for (Resource resource : request.resources().resources()) {
+      String owner = owners.get(resource);
+      if (owner != null && !owner.equals(request.ownerId())) {
         return false;
       }
     }
     return true;
   }
 
-  private void grant(IntentRequest request, List<String> trace) {
-    OwnerToken token = null;
+  private void grant(
+      IntentRequest request,
+      Map<Resource, String> owners,
+      Map<Resource, GrantedIntentFrame.Grant> grants,
+      List<String> trace) {
     for (Resource resource : request.resources().resources()) {
-      Lease existing = leases.get(resource);
-      if (existing != null && existing.token.ownerId().equals(request.ownerId())) {
-        token = existing.token;
-        break;
-      }
+      owners.put(resource, request.ownerId());
+      grants.put(resource, new GrantedIntentFrame.Grant(request.ownerId(), request));
     }
-    if (token == null) {
-      token = new OwnerToken(request.ownerId(), nextEpoch++);
-    }
-
-    for (Resource resource : request.resources().resources()) {
-      Lease existing = leases.get(resource);
-      if (existing != null && !existing.token.ownerId().equals(request.ownerId())) {
-        trace.add("PREEMPT " + existing.token.ownerId() + " by " + request.ownerId() + " " + resource.name());
-      }
-      Lease lease = new Lease(token, request);
-      lease.renewed = true;
-      leases.put(resource, lease);
-    }
-    trace.add("GRANT " + request.ownerId() + " epoch=" + token.epoch() + " priority=" + request.priority());
+    trace.add("GRANT " + request.ownerId() + " priority=" + request.priority());
   }
 }

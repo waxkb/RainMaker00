@@ -30,11 +30,11 @@ The planes have different authority:
 
 1. Each control cycle has one immutable decision snapshot. Control logic never observes half-old/half-new values because a supplier read a device again mid-cycle.
 2. No game command, subsystem `periodic()`, callback, or vision thread writes an actuator directly.
-3. Every actuator receives at most one committed request per control cycle, with an owning lease, cycle ID, and safety provenance.
+3. Every actuator receives at most one committed request per control cycle, with a named owner, cycle ID, and safety provenance.
 4. Safety and physical limits run after intent arbitration and immediately before output commit.
 5. Missing data is `UNKNOWN`/invalid, not a plausible zero, `EMPTY`, `FULL`, or last-known-good value without an explicit freshness policy.
 6. Decision logic uses logged time and logged external inputs. Thread scheduling, map iteration, wall-clock time, and dashboard state cannot change a decision.
-7. Every release is ownership-checked. An old command cannot release or overwrite a newer owner's request.
+7. Every ownership change is ownership-checked. An old or displaced command cannot overwrite the current owner's request.
 8. Performance degradation reduces telemetry or optional planning work, never input validity checks, safety evaluation, or output control.
 9. Behavior required after a main-loop/JVM failure must have a demonstrated device/system-level containment mechanism. An in-process watchdog is not independent of that failure.
 
@@ -75,11 +75,11 @@ The explicit runtime owns ordering. Mechanism `periodic()` methods must not inde
 
 4. ProduceIntent
    run scheduler/commands and autonomous behavior evaluation
-   commands submit or renew intent candidates only; no actuator writes
+   commands submit intent candidates only; no actuator writes
 
 5. Arbitrate
-   expire leases, resolve resource ownership atomically, process preemptions
-   produce one immutable GrantedIntentFrame plus a complete conflict trace
+   resolve resource ownership atomically by priority
+   produce one immutable GrantedIntentFrame plus a complete conflict/transfer trace
 
 6. PlanAndControl
    evaluate trajectories, drive control, targeting and readiness from the same snapshot
@@ -90,7 +90,7 @@ The explicit runtime owns ordering. Mechanism `periodic()` methods must not inde
    apply safety projection and mechanism-specific fault responses
 
 8. CommitOutputs
-   validate finite values, units, ownership token and current cycle ID
+   validate finite values, units, granted owner and current cycle ID
    issue one request per actuator; retain intended/proposed/committed values for logging
 
 9. Publish
@@ -114,7 +114,7 @@ The explicit runtime owns ordering. Mechanism `periodic()` methods must not inde
 - All candidates for cycle `N` are collected before ownership for cycle `N` is decided.
 - Granted intents and controller outputs from cycle `N` are first consumed by control in cycle `N`; sensor effects caused by those outputs can only appear in later snapshots.
 - A vision frame drained in cycle `N` may affect pose and targeting in cycle `N`, but never retroactively modify an earlier decision.
-- A request issued by an event marker in the same cycle as driver scoring follows the same priority/lease rules as any other conflict. Scheduler order is not a priority system.
+- A request issued by an event marker in the same cycle as driver scoring follows the same priority/ownership rules as any other conflict. Scheduler order is not a priority system.
 - Output acknowledgements and device health observed in cycle `N+1` are associated with the request's cycle ID where hardware timing permits.
 - A logical output batch is not falsely described as physically atomic. Device writes have bounded status handling; a failed write marks the batch incomplete, records which actuators were attempted, and drives the coupled-group fault response. An unacknowledged request is not treated as applied.
 
@@ -190,42 +190,34 @@ A wanted-state enum is not an ownership model. All normal behavior submits an in
 public record IntentRequest(
     long requestId,
     String ownerId,
-    long leaseEpoch, // 0 for new acquisition; granted epoch when renewing
     ResourceSet resources,
     IntentPayload payload,
-    int priority,
-    LeasePolicy lease,
-    PreemptionPolicy preemption,
-    ReleasePolicy release) {}
-
-public record OwnerToken(String ownerId, long epoch) {}
+    int priority) {}
 ```
 
 Resources represent controllable authority, not hardware objects: for example `DRIVE_TRANSLATION`, `DRIVE_ROTATION`, `INTAKE`, `FEED`, `SHOOTER`, or `CLIMB`. A season defines the minimum useful set. Composite behaviors request all required resources atomically; partial acquisition is failure, not a partially running behavior.
 
 The payload expresses intent (`score this solution`, `follow this trajectory`, `hold intake deployed`), not a vendor output. Mechanism control remains below arbitration.
 
-### 5.2 Leases and epochs
+### 5.2 Ownership and releases
 
-- A new candidate has a stable `ownerId` and epoch 0. Acquisition returns an `OwnerToken(ownerId, epoch)`; every renewal and release must present that token.
-- Increment `epoch` on every ownership transfer, including transfer to fallback. Stale renewals/releases then fail by construction.
-- Held commands renew their lease every cycle. A lease expires after a configured small number of missed renewals.
-- A persistent mode is an explicit renewable lease owned by a mode manager, not an unowned write that survives forever.
-- Releases are idempotent. A stale release is logged and does nothing.
-- When no candidate owns a resource, the fallback policy produces a defined idle/request-safe intent. Fallback is a new epoch, not a release performed by an old command.
-- Disable invalidates all ordinary leases in one transaction. Device safety responses still execute.
+- A command owns a resource only while it is the winning candidate for that resource in the current cycle. Ownership is recomputed every cycle; there is no standing grant that survives without a candidate.
+- An ended, interrupted, or disabled command simply stops submitting. The resource is re-arbitrated in the next cycle — no release call is required, and no stale cleanup can overwrite the new grant.
+- The commit path verifies the granted owner identity and cycle ID. A displaced or stale command cannot install `DEFAULT`, write outputs, or overwrite the current owner's request.
+- Ownership transfers atomically across a composite resource set, and every transfer is logged with the displaced owner and the reason.
+- When no candidate owns a resource, the fallback policy produces a defined idle/request-safe intent. Fallback is itself a candidate subject to arbitration, not an unowned write.
+- Disable clears all ordinary ownership in one transaction. Device safety responses still execute.
 
 ### 5.3 Deterministic resolution algorithm
 
 For each cycle:
 
-1. Reject malformed, expired, disabled, or wrong-epoch candidates and log why.
-2. Expire leases whose renewal deadline passed.
-3. Evaluate candidates in one global deterministic order: **published mode-specific priority**, then lease incumbency, then stable registered request ID. IDs cannot be assigned from candidate list insertion order; never depend on hash-map iteration or callback accident.
-4. For each candidate, evaluate its complete resource set against the current provisional grants. Apply explicit preemption policy: `REJECT`, `PREEMPT`, or `SUSPEND` where supported; notify displaced owners with a reason. A lower-priority candidate cannot displace a higher-priority provisional grant.
-5. Grant the complete resource set or deny the entire request. A higher-priority composite request must be able to displace all required lower-priority owners in one transaction; if policy does not permit the complete transfer, change nothing. Issue new tokens before exposing grants.
-6. Evaluate fallback only for unowned resources.
-7. Freeze and log the complete grant/deny/preemption trace before planning starts.
+1. Reject malformed or disabled candidates and log why.
+2. Evaluate candidates in one global deterministic order: **published mode-specific priority**, then incumbency (the previous cycle's owner of a contested resource), then stable registered request ID. IDs cannot be assigned from candidate list insertion order; never depend on hash-map iteration or callback accident.
+3. For each candidate, evaluate its complete resource set against the current provisional grants. A candidate takes a resource only from a strictly lower-priority incumbent; an equal-priority candidate cannot displace an incumbent. A denied displacement is logged with a reason.
+4. Grant the complete resource set or deny the entire request. A higher-priority composite request must be able to displace all required lower-priority owners in one transaction; if the complete transfer is not possible, change nothing.
+5. Evaluate fallback only for unowned resources.
+6. Freeze and log the complete grant/deny/transfer trace before planning starts.
 
 Equal-priority conflicts are normally incumbent-wins. If there is no incumbent, a stable request ID breaks the tie and raises a configuration warning; game-critical actions should instead have an explicitly designed priority.
 
@@ -237,13 +229,13 @@ The initial normal-mode policy is:
 | --- | --- | --- |
 | Independent safety | collision, invalid feedback, hard limit, electrical protection | Not an intent; always constrains the winner |
 | Manual protective override | operator e-stop-style mechanism stop, explicit eject/manual recovery | Highest ordinary intent; deliberately bounded and logged |
-| Bounded automatic recovery | jam clear, tracking recovery, failed auto phase recovery | May preempt normal actions only in enabled modes and within attempt/time budgets |
+| Bounded automatic recovery | jam clear, tracking recovery, failed auto phase recovery | May displace normal actions only in enabled modes and within attempt/time budgets |
 | Primary mode action | held driver score/intake or active autonomous phase | Mode policy decides whether driver input or auto is primary |
 | Driver assistance | heading, alignment, speed shaping | Owns only resources explicitly granted; driver translation may remain separate |
 | Background automation | spin-up preparation, stow, target acquisition | Never silently overtakes a primary action |
 | Fallback | no owner | Safe game-level idle subject to independent safety |
 
-Recovery does **not** universally outrank the driver. A manual protective override must be able to cancel it. In autonomous, an active recovery can outrank the interrupted phase only if the phase's recovery policy allows it.
+Recovery does **not** universally outrank the driver. A manual protective override must be able to cancel it. In autonomous, an active recovery can outrank the interrupted phase only if the published mode policy assigns recovery the higher priority.
 
 ### 5.5 The motivating conflict, resolved
 
@@ -251,9 +243,9 @@ Given driver scoring, jam recovery, and an auto event marker in one cycle:
 
 1. All three candidates are collected before a winner is selected.
 2. Mode/priority policy chooses one owner for each contested resource. Composite scoring can fail atomically if recovery owns only a required feeder resource.
-3. The old owner is preempted/suspended with a reason; its epoch is retired.
-4. When its old command exits, `release(oldToken)` cannot install `DEFAULT` over recovery or the marker.
-5. If recovery ends and the held driver command is still active and renewable, it may acquire a fresh epoch. Otherwise fallback or the marker's mode manager owns the resource according to policy.
+3. The old owner is displaced with a reason in the trace.
+4. When its old command exits, it simply stops submitting; the commit path rejects its request because the grant names a different owner, so it cannot install `DEFAULT` over recovery or the marker.
+5. If recovery ends and the held driver command is still active, it can re-acquire the resource in the next cycle's arbitration. Otherwise fallback or the marker's mode manager owns the resource according to policy.
 6. Safety may still limit or prohibit the winning motion.
 
 Every step appears in `Arbitration/<cycle>` logs, making surprising transitions inspectable rather than emergent.
@@ -347,12 +339,12 @@ Per-motor current limits are not a robot power budget. A central power allocator
 ## 8. Lifecycle and failure containment
 
 - **Construction:** validate all configuration and resource declarations before enabling outputs. Do not move/zero mechanisms merely because objects were constructed.
-- **Disabled:** continue input acquisition, estimation, health evaluation and logging; invalidate ordinary leases; commit configured disabled responses.
-- **Auto/teleop entry:** create a fresh arbitration epoch, clear stale controller integrators/path overrides, seed only through a coordinated estimator reset transaction, and require explicit new intents.
-- **Command interruption:** release only its own token, cancel owned recovery/planning state, and never directly assign another behavior's wanted state.
+- **Disabled:** continue input acquisition, estimation, health evaluation and logging; clear ordinary ownership; commit configured disabled responses.
+- **Auto/teleop entry:** start a fresh arbitration pass, clear stale controller integrators/path overrides, seed only through a coordinated estimator reset transaction, and require explicit new intents.
+- **Command interruption:** stop submitting its intent, cancel owned recovery/planning state, and never directly assign another behavior's wanted state.
 - **Code restart:** reconstruct from configuration and observed hardware state; persistent faults stored externally require an explicit policy and cannot replace live validation.
 - **Estimator reset/reseed:** atomic, logged, timestamped, and coordinated across drive/Quest/consumers. Individual vision sources cannot reset global pose independently.
-- **Exceptions:** a behavior failure cannot skip safety/output commit. Catch at a defined runtime boundary, revoke the failed owner's lease, enter its fault response, log the failure, and keep remaining capabilities alive where safe.
+- **Exceptions:** a behavior failure cannot skip safety/output commit. Catch at a defined runtime boundary, drop the failed owner's intent, enter its fault response, log the failure, and keep remaining capabilities alive where safe.
 
 ### 8.1 Independent liveness
 
@@ -375,7 +367,7 @@ Runtime/<cycleId>/timestamps, stage durations, queue depths, overruns
 Liveness/lastAcquireTimestamp, lastCommitTimestamp, heartbeatAge, restart events
 Preflight/revision, overallStatus, capability-specific findings and acknowledgements
 Snapshot/<source>/timestamp, age, validity, freshness failures
-Intent/candidates, grants, denials, lease expiry, epoch, preemption reason
+Intent/candidates, grants, denials, ownership transfers and reasons
 Safety/<fault>/state, capability, interlock, original/final request, limiting constraint
 Control/<mechanism>/reference, proposed request, final request, acknowledgement
 Estimator/<source>/innovation, acceptance/quarantine/reset events, covariance/integrity
@@ -387,7 +379,7 @@ A runtime implementation is complete only when tests demonstrate:
 - [ ] A command cannot read two different poses or mechanism positions in one cycle.
 - [ ] No command or asynchronous callback can bypass arbitration/safety and write IO.
 - [ ] Two requests arriving in one cycle produce the documented winner independent of scheduler insertion order.
-- [ ] Stale release, expired lease, command interruption, recovery preemption and disable cannot overwrite a newer owner.
+- [ ] Stale writes, command interruption, ownership transfer and disable cannot overwrite the current owner.
 - [ ] Composite resource acquisition is atomic.
 - [ ] Every safety modification and fallback has a logged reason.
 - [ ] Stale/disconnected/invalid feedback selects the tested mechanism-specific response.

@@ -14,9 +14,9 @@ Robot.robotPeriodic()
   -> NetworkTableInstance.flush() after the scheduler when a Limelight NoFlush write was issued
 ```
 
-`Robot.disabledInit()` calls `lifecycle.disabledInit()`, which invalidates ordinary leases and runs
-each participant's `onDisable`. `autonomousInit`/`teleopInit` start fresh requests; an old command
-cannot restore a stale lease.
+`Robot.disabledInit()` calls `lifecycle.disabledInit()`, which clears ordinary ownership and runs
+each participant's `onDisable`. `autonomousInit`/`teleopInit` start fresh requests; an ended command
+has simply stopped submitting, so it cannot restore stale ownership.
 
 Put `SimulationRuntime` last in the participant list. It steps fixed physics after all mechanism
 outputs commit.
