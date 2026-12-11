@@ -14,11 +14,11 @@ public final class GameModel {
   private MatchPhase phase = MatchPhase.DISABLED;
 
   public void update(RobotSnapshot snapshot) {
-    if (!snapshot.environment().enabled()) {
+    if (!snapshot.environment().enabled) {
       phase = MatchPhase.DISABLED;
-    } else if (snapshot.environment().autonomous()) {
+    } else if (snapshot.environment().autonomous) {
       phase = MatchPhase.AUTO;
-    } else if (snapshot.environment().teleop()) {
+    } else if (snapshot.environment().teleop) {
       phase = MatchPhase.TELEOP;
     } else {
       phase = MatchPhase.TEST;

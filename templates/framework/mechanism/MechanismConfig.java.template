@@ -46,6 +46,25 @@ public final class MechanismConfig {
     NEO_VORTEX
   }
 
+  /**
+   * Which controller family drives this mechanism. It is a hardware fact, so it belongs in the
+   * per-robot config record and in the logged config hash. Every IO adapter checks it and reports a
+   * configuration failure on a mismatch, so a REV config on a TalonFX is loud instead of silent.
+   */
+  public enum ControllerType {
+    /** Phoenix 6 {@code TalonFX}; use {@link MotorIOTalonFX}. */
+    TALON_FX,
+    /** REVLib {@code SparkMax}; use {@link MotorIORev}. */
+    SPARK_MAX,
+    /** REVLib {@code SparkFlex}; use {@link MotorIORev}. */
+    SPARK_FLEX
+  }
+
+  /** True when this controller is a REVLib Spark, i.e. {@link MotorIORev} is the adapter. */
+  public boolean isSpark() {
+    return controllerType == ControllerType.SPARK_MAX || controllerType == ControllerType.SPARK_FLEX;
+  }
+
   public record Follower(int canId, boolean opposeLeader) {
     public Follower {
       if (canId < 0) {
@@ -62,6 +81,7 @@ public final class MechanismConfig {
 
   public final int canId;
   public final String canBusName;
+  public final ControllerType controllerType;
   public final List<Follower> followers;
   public final boolean inverted;
   public final boolean brakeMode;
@@ -133,6 +153,7 @@ public final class MechanismConfig {
     installed = builder.installed;
     canId = builder.canId;
     canBusName = builder.canBusName;
+    controllerType = builder.controllerType;
     followers = List.copyOf(builder.followers);
     inverted = builder.inverted;
     brakeMode = builder.brakeMode;
@@ -189,6 +210,7 @@ public final class MechanismConfig {
         Boolean.toString(installed),
         Integer.toString(canId),
         canBusName,
+        controllerType.name(),
         followers.toString(),
         Double.toString(reduction),
         Double.toString(unitsPerRotation),
@@ -221,6 +243,7 @@ public final class MechanismConfig {
     private boolean installed = true;
     private int canId;
     private String canBusName = "";
+    private ControllerType controllerType = ControllerType.TALON_FX;
     private final List<Follower> followers = new ArrayList<>();
     private boolean inverted = false;
     private boolean brakeMode = true;
@@ -278,6 +301,7 @@ public final class MechanismConfig {
       installed = config.installed;
       canId = config.canId;
       canBusName = config.canBusName;
+      controllerType = config.controllerType;
       followers.addAll(config.followers);
       inverted = config.inverted;
       brakeMode = config.brakeMode;
@@ -337,6 +361,15 @@ public final class MechanismConfig {
 
     public Builder canBusName(String canBusName) {
       this.canBusName = canBusName == null ? "" : canBusName;
+      return this;
+    }
+
+    /**
+     * Declare the controller family. {@link ControllerType#TALON_FX} is the default; a Spark
+     * mechanism must say so explicitly, because the adapter choice depends on it.
+     */
+    public Builder controller(ControllerType controllerType) {
+      this.controllerType = Objects.requireNonNull(controllerType, "controllerType");
       return this;
     }
 

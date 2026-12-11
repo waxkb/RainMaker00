@@ -1,0 +1,48 @@
+package frc.robot.tests;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import frc.robot.framework.mechanism.MechanismConfig;
+import frc.robot.framework.mechanism.MechanismConfig.ControllerType;
+import frc.robot.framework.mechanism.MechanismConfig.MotorModel;
+import frc.robot.framework.mechanism.MotorIO;
+import frc.robot.framework.mechanism.MotorIOSimRev;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Exercises the REV simulation adapter: the shared physics plant must move the mechanism, and the
+ * same validity rules as the Phoenix adapter must hold in simulation.
+ */
+class MotorIORevSimTest {
+  private static MechanismConfig sparkConfig() {
+    return MechanismConfig.builder("RevIntake", 31)
+        .rotations()
+        .reduction(3.0)
+        .currentLimits(60.0, 40.0)
+        .controller(ControllerType.SPARK_MAX)
+        .simMotor(MotorModel.NEO)
+        .simRoller(0.001)
+        .configVersion("rev-sim-test")
+        .build();
+  }
+
+  @Test
+  void committedVoltageMovesTheMechanism() {
+    MotorIOSimRev io = new MotorIOSimRev(sparkConfig());
+    MotorIO.MotorIOInputs inputs = new MotorIO.MotorIOInputs();
+    io.updateInputs(inputs);
+
+    for (int cycle = 0; cycle < 500; cycle++) {
+      io.setVoltage(6.0);
+      io.step(0.004, 12.0);
+      io.updateInputs(inputs);
+    }
+
+    assertEquals("VALID", inputs.validity);
+    assertTrue(inputs.connected, "a simulated controller is present");
+    assertTrue(inputs.position > 0.0, "committed voltage must move the mechanism");
+    assertTrue(inputs.velocity > 0.0, "velocity must be reported in mechanism units");
+    assertEquals(Double.NaN, inputs.supplyCurrentAmps, 0.0, "REV reports no supply current");
+  }
+}

@@ -129,6 +129,8 @@ Use the vendor simulation path that matches the real controller:
 
 Use `FlywheelSim` for rollers/flywheels, `SingleJointedArmSim` for pivots, and `ElevatorSim` for linear elevators. Use deterministic fixed physics substeps (normally 1–4 ms where dynamics require them) within each robot cycle rather than wall-clock-dependent asynchronous stepping. Simulation inputs use the same units, validity and state transitions as real IO.
 
+One physics plant belongs to the mechanism, not to the controller family: the CTRE and REV sim adapters share the same plant and differ only in how they push simulated state back into the controller. Do not let two vendor sim adapters simulate the same mechanism differently.
+
 Simulation requirements:
 
 - Inject motor model, count, gearing, MOI/mass/length, travel limits, initial position, gravity, and sensor model.

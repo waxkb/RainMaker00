@@ -1,0 +1,159 @@
+package frc.robot.framework.mechanism;
+
+import edu.wpi.first.math.system.plant.DCMotor;
+import edu.wpi.first.math.system.plant.LinearSystemId;
+import edu.wpi.first.wpilibj.simulation.DCMotorSim;
+import edu.wpi.first.wpilibj.simulation.ElevatorSim;
+import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
+
+/**
+ * The WPILib physics model behind a simulated mechanism, shared by every vendor sim adapter.
+ *
+ * <p>One implementation exists on purpose: {@link MotorIOSim} (Phoenix 6) and {@link
+ * MotorIOSimRev} (REVLib) must not drift into different physics for the same {@link
+ * MechanismConfig}. Only the controller-side simulation differs; the plant does not.
+ *
+ * <p>Positions and velocities are in <b>mechanism rotations</b>, never motor rotations. The
+ * controller adapter converts to whatever its vendor sensor expects.
+ *
+ * <p>The runtime steps this at a fixed timestep ({@link SimMechanismPlant#step}). No notifier, no
+ * wall clock.
+ */
+public interface SimPhysicsModel {
+  /**
+   * Build the plant named by {@link MechanismConfig#simType}.
+   *
+   * @param startMechanismRotations initial mechanism position, in mechanism rotations
+   */
+  static SimPhysicsModel create(MechanismConfig config, double startMechanismRotations) {
+    DCMotor motor = dcMotor(config);
+    final double twoPi = 2.0 * Math.PI;
+    final double minRotations =
+        Double.isFinite(config.minPosition) ? config.minPosition / config.unitsPerRotation : -1e6;
+    final double maxRotations =
+        Double.isFinite(config.maxPosition) ? config.maxPosition / config.unitsPerRotation : 1e6;
+
+    return switch (config.simType) {
+      case ARM -> {
+        SingleJointedArmSim sim =
+            new SingleJointedArmSim(
+                motor,
+                config.reduction,
+                config.simMoiKgMetersSq,
+                config.simArmLengthMeters,
+                minRotations * twoPi,
+                maxRotations * twoPi,
+                true,
+                startMechanismRotations * twoPi);
+        yield new SimPhysicsModel() {
+          @Override
+          public void step(double volts, double dtSeconds) {
+            sim.setInputVoltage(volts);
+            sim.update(dtSeconds);
+          }
+
+          @Override
+          public double positionMechanismRotations() {
+            return sim.getAngleRads() / twoPi;
+          }
+
+          @Override
+          public double velocityMechanismRps() {
+            return sim.getVelocityRadPerSec() / twoPi;
+          }
+
+          @Override
+          public double currentAmps() {
+            return sim.getCurrentDrawAmps();
+          }
+        };
+      }
+      case ELEVATOR -> {
+        double drumRadius = config.unitsPerRotation / twoPi;
+        ElevatorSim sim =
+            new ElevatorSim(
+                motor,
+                config.reduction,
+                config.simCarriageMassKg,
+                drumRadius,
+                Math.max(minRotations, 0.0) * config.unitsPerRotation,
+                maxRotations * config.unitsPerRotation,
+                true,
+                startMechanismRotations * config.unitsPerRotation);
+        yield new SimPhysicsModel() {
+          @Override
+          public void step(double volts, double dtSeconds) {
+            sim.setInputVoltage(volts);
+            sim.update(dtSeconds);
+          }
+
+          @Override
+          public double positionMechanismRotations() {
+            return sim.getPositionMeters() / config.unitsPerRotation;
+          }
+
+          @Override
+          public double velocityMechanismRps() {
+            return sim.getVelocityMetersPerSecond() / config.unitsPerRotation;
+          }
+
+          @Override
+          public double currentAmps() {
+            return sim.getCurrentDrawAmps();
+          }
+        };
+      }
+      case ROLLER -> {
+        DCMotorSim sim =
+            new DCMotorSim(
+                LinearSystemId.createDCMotorSystem(motor, config.simMoiKgMetersSq, config.reduction),
+                motor);
+        sim.setState(startMechanismRotations * twoPi, 0.0);
+        yield new SimPhysicsModel() {
+          @Override
+          public void step(double volts, double dtSeconds) {
+            sim.setInputVoltage(volts);
+            sim.update(dtSeconds);
+          }
+
+          @Override
+          public double positionMechanismRotations() {
+            return sim.getAngularPositionRotations();
+          }
+
+          @Override
+          public double velocityMechanismRps() {
+            return sim.getAngularVelocityRadPerSec() / twoPi;
+          }
+
+          @Override
+          public double currentAmps() {
+            return sim.getCurrentDrawAmps();
+          }
+        };
+      }
+    };
+  }
+
+  /** One control-cycle substep of the plant. Volts come from the controller simulation. */
+  void step(double volts, double dtSeconds);
+
+  /** Mechanism position in mechanism rotations. */
+  double positionMechanismRotations();
+
+  /** Mechanism velocity in mechanism rotations per second. */
+  double velocityMechanismRps();
+
+  /** Total drivetrain current draw in amps, for central battery aggregation. */
+  double currentAmps();
+
+  private static DCMotor dcMotor(MechanismConfig config) {
+    int count = config.simMotorCount;
+    return switch (config.simMotorModel) {
+      case KRAKEN_X60 -> DCMotor.getKrakenX60(count);
+      case FALCON_500 -> DCMotor.getFalcon500(count);
+      case NEO -> DCMotor.getNEO(count);
+      case NEO_VORTEX -> DCMotor.getNeoVortex(count);
+    };
+  }
+}

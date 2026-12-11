@@ -20,7 +20,7 @@ config and sim are shared without importing game code.
 
 1. `framework/` first: observation envelope, time, snapshot, runtime, intent, safety; then top-level `config/` for identity/factory/preflight.
 2. `framework/mechanism/` and the examples in `mechanisms/`.
-3. `drive/` and `vision/` contracts, then bind them to the concrete swerve/photon/Quest adapters. Add `vendordeps/` and `autos/` for BLine path following.
+3. `drive/` and `vision/` contracts, then bind them to the concrete swerve/photon/Quest adapters. Add `vendordeps/` and `autos/` for BLine path following. Add `vendordeps/REVLib.json` only for a Spark robot.
 4. `game/` last. Nothing below `game` may import it.
 5. `tests/` alongside the components they test.
 
@@ -40,6 +40,10 @@ config and sim are shared without importing game code.
 - **One roller:** add `framework/mechanism` + `mechanisms/intake`.
 - **One position mechanism:** add `framework/mechanism` + `mechanisms/arm`; set
   `feedbackSource(HOMING_REQUIRED)` until the homing/absolute-encoder choice is proven.
+- **REV hardware instead of Phoenix:** keep the same mechanism kit; set
+  `.controller(MechanismConfig.ControllerType.SPARK_MAX)` (or `SPARK_FLEX`), add
+  `vendordeps/REVLib.json`, and use `MotorIORev` with `MotorIOSimRev` in simulation. The mechanism,
+  commands, safety and sim assertions are unchanged.
 - **Full robot:** add `vision/` and `game/`; keep `RobotContainer` composition-only.
 
 ## Migration

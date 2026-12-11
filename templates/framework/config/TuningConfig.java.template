@@ -1,12 +1,8 @@
 package frc.robot.framework.config;
 
-/** Competition builds pass disabled; pit/test builds may pass enabled. */
-public record TuningConfig(boolean enabled) {
-  public static TuningConfig disabled() {
-    return new TuningConfig(false);
-  }
-
-  public static TuningConfig enabled() {
-    return new TuningConfig(true);
-  }
-}
+/**
+ * Competition builds pass disabled; pit/test builds may pass enabled. Construct with
+ * {@code new TuningConfig(boolean)}: a static {@code enabled()}/{@code disabled()} factory would
+ * collide with the record's own {@code enabled()} accessor.
+ */
+public record TuningConfig(boolean enabled) {}

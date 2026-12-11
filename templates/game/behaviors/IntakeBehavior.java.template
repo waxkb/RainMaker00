@@ -13,7 +13,7 @@ import frc.robot.game.GameConfig;
 public final class IntakeBehavior implements GameBehavior {
   @Override
   public void evaluate(RobotSnapshot snapshot, GameConfig config, IntentCollector intents) {
-    if (!snapshot.environment().teleop()) {
+    if (!snapshot.environment().teleop) {
       return;
     }
     int priority = config.priority("intake", IntentRequest.PRIORITY_PRIMARY);

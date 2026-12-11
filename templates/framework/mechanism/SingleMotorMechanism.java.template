@@ -54,12 +54,12 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
   private String activeOwner;
   private double readySinceSeconds = Double.NaN;
   private boolean validFeedback;
-  private MechanismReadiness readiness = MechanismReadiness.unknown(config.name);
+  private MechanismReadiness readiness;
   protected double holdPosition;
   protected boolean homed;
 
   protected SingleMotorMechanism(MechanismConfig config, MotorIO io, Class<G> goalType) {
-    this(config, io, goalType, TuningConfig.disabled());
+    this(config, io, goalType, new TuningConfig(false));
   }
 
   protected SingleMotorMechanism(
@@ -70,6 +70,7 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
     this.goalType = goalType;
     this.homed = config.feedbackSource != MechanismConfig.FeedbackSource.HOMING_REQUIRED;
     this.holdPosition = config.startingPosition;
+    this.readiness = MechanismReadiness.unknown(config.name);
 
     goalValues = new EnumMap<>(goalType);
     for (G goal : goalType.getEnumConstants()) {
@@ -263,7 +264,6 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
   public void onDisable(CycleContext context) {
     grantedGoal = null;
     activeMode = MechanismIntent.Mode.IDLE;
-    activeToken = null;
     readySinceSeconds = Double.NaN;
     io.applySafeResponse(config.disabledResponse);
   }

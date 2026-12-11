@@ -16,6 +16,27 @@ check() {
   fi
 }
 
+# Same check, but scoped to named files. Used where only the vendor adapters may
+# import a vendor library and the rest of the package may not.
+check_files() {
+  local description="$1"
+  local pattern="$2"
+  shift 2
+  local found=0
+  for relative in "$@"; do
+    if grep -InE "$pattern" "$root/$relative" >/dev/null 2>&1; then
+      grep -InE "$pattern" "$root/$relative"
+      found=1
+    fi
+  done
+  if [ "$found" = 1 ]; then
+    echo "FAIL: $description"
+    fail=1
+  else
+    echo "ok: $description"
+  fi
+}
+
 check "framework must not import game" 'import frc\.robot\.game\.' 'framework'
 check "mechanism must not import game" 'import frc\.robot\.game\.' 'framework/mechanism'
 check "game must not import vendor CTRE/REV" 'import com\.ctre\.|import com\.revrobotics\.' 'game'
@@ -25,5 +46,26 @@ check "game must not read Timer directly" 'Timer\.get' 'game'
 check "drive must not import PathPlanner" 'com\.pathplanner' 'drive'
 check "autos must not import PathPlanner" 'com\.pathplanner' 'autos'
 check "game must not import BLine" 'frc\.robot\.lib\.BLine' 'game'
+
+# Vendor libraries stop at the IO adapters: only MotorIO* may import CTRE or REV.
+check_files "mechanism kit logic must not import vendor CTRE/REV" \
+  'import com\.(ctre|revrobotics)\.' \
+  templates/framework/mechanism/MechanismConfig.java.template \
+  templates/framework/mechanism/MotorIO.java.template \
+  templates/framework/mechanism/SingleMotorMechanism.java.template \
+  templates/framework/mechanism/RollerMechanism.java.template \
+  templates/framework/mechanism/FlywheelMechanism.java.template \
+  templates/framework/mechanism/PositionMechanism.java.template \
+  templates/framework/mechanism/LinearActuatorMechanism.java.template \
+  templates/framework/mechanism/MechanismCommands.java.template \
+  templates/framework/mechanism/MechanismReadiness.java.template \
+  templates/framework/mechanism/MechanismIntent.java.template \
+  templates/framework/mechanism/MechanismRequest.java.template \
+  templates/framework/mechanism/SensorIO.java.template \
+  templates/framework/mechanism/DebouncedSensor.java.template \
+  templates/framework/mechanism/SimMechanismPlant.java.template
+check_files "physics model must not import vendor CTRE/REV" \
+  'import com\.(ctre|revrobotics)\.' \
+  templates/framework/mechanism/SimPhysicsModel.java.template
 
 exit "$fail"

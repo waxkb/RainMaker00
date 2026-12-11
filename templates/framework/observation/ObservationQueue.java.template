@@ -13,9 +13,9 @@ import java.util.List;
  */
 public final class ObservationQueue<T> {
   private static final Comparator<Observation<?>> ORDER =
-      Comparator.comparingDouble(Observation::sourceTimestampSeconds)
-          .thenComparing(Observation::source)
-          .thenComparingLong(Observation::sequence);
+      Comparator.comparingDouble((Observation<?> o) -> o.sourceTimestampSeconds())
+          .thenComparing((Observation<?> o) -> o.source())
+          .thenComparingLong((Observation<?> o) -> o.sequence());
 
   private final int capacity;
   private final ArrayDeque<Observation<T>> queue = new ArrayDeque<>();

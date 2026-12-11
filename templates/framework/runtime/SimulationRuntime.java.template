@@ -27,7 +27,7 @@ public final class SimulationRuntime implements ControlParticipant {
 
   @Override
   public void commit(CycleContext context, RobotSnapshot snapshot, ProposedOutputs outputs) {
-    if (!snapshot.environment().enabled() && !snapshot.environment().test()) {
+    if (!snapshot.environment().enabled && !snapshot.environment().test) {
       return;
     }
     double current = 0.0;

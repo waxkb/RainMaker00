@@ -41,7 +41,7 @@ public final class DefaultSafetyManager implements SafetyManager {
     }
     capabilities.putAll(snapshot.safety().capabilities());
 
-    boolean ready = snapshot.environment().enabled();
+    boolean ready = snapshot.environment().enabled;
     String status = ready ? "ENABLED" : "DISABLED";
     return new SafetyState(ready, status, capabilities, snapshot.safety().activeFaults());
   }
@@ -68,7 +68,7 @@ public final class DefaultSafetyManager implements SafetyManager {
               request.ownerId(),
               request.cycleId());
 
-      if (!snapshot.environment().enabled()) {
+      if (!snapshot.environment().enabled) {
         resolved.putMechanism(safe);
         continue;
       }

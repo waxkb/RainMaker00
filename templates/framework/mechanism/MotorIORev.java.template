@@ -1,0 +1,358 @@
+package frc.robot.framework.mechanism;
+
+import com.revrobotics.PersistMode;
+import com.revrobotics.RelativeEncoder;
+import com.revrobotics.ResetMode;
+import com.revrobotics.REVLibError;
+import com.revrobotics.spark.SparkBase;
+import com.revrobotics.spark.SparkBase.ControlType;
+import com.revrobotics.spark.SparkLowLevel.PeriodicStatus0;
+import com.revrobotics.spark.SparkLowLevel.PeriodicStatus1;
+import com.revrobotics.spark.SparkLowLevel.PeriodicStatus2;
+import com.revrobotics.spark.SparkClosedLoopController;
+import com.revrobotics.spark.SparkFlex;
+import com.revrobotics.spark.SparkLowLevel.MotorType;
+import com.revrobotics.spark.SparkMax;
+import com.revrobotics.spark.config.FeedForwardConfig;
+import com.revrobotics.spark.config.SparkBaseConfig;
+import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
+import com.revrobotics.spark.config.SparkFlexConfig;
+import com.revrobotics.spark.config.SparkMaxConfig;
+import edu.wpi.first.math.MathUtil;
+import edu.wpi.first.wpilibj.DriverStation;
+import edu.wpi.first.wpilibj.Timer;
+import frc.robot.framework.mechanism.MechanismConfig.ControllerType;
+import frc.robot.framework.mechanism.MechanismConfig.Gains;
+import frc.robot.framework.safety.SafeResponse;
+
+/**
+ * {@link MotorIO} for a SparkMax or SparkFlex leader and any number of same-family followers
+ * (`01 §3.4`, the REV counterpart of {@link MotorIOTalonFX}).
+ *
+ * <p>Unit conversion happens through the encoder conversion factors, so the encoder — and every
+ * setpoint, limit and gain in this class — is already in the config's mechanism units. Nothing above
+ * IO sees motor rotations, and the same {@link MechanismConfig} produces the same mechanism-unit
+ * meaning as {@link MotorIOTalonFX}:
+ *
+ * <pre>
+ * mechanism units per motor rotation = unitsPerRotation / reduction
+ * </pre>
+ *
+ * <p>Connectivity is the presence of the periodic status frames plus the leader heartbeat lock, the
+ * REV analogue of Phoenix's {@code refreshAll}/{@code isAllGood}. A missing frame is
+ * {@code DISCONNECTED}, never a healthy zero.
+ *
+ * <p>REV has no supply-current telemetry, so {@code supplyCurrentAmps} stays {@code NaN} rather than
+ * reporting {@code getOutputCurrent()} twice.
+ *
+ * <p>Brake versus coast is a controller configuration on REV, not a runtime request. {@link
+ * #applySafeResponse} therefore switches the configured idle mode when a safe response requires the
+ * other mode, applying it once on the change instead of every cycle.
+ */
+public class MotorIORev implements MotorIO {
+  protected final MechanismConfig config;
+  protected final SparkBase leader;
+  protected final SparkBase[] followers;
+  protected final RelativeEncoder encoder;
+  protected final SparkClosedLoopController closedLoop;
+
+  private final SparkBaseConfig leaderConfig;
+  private final SparkBaseConfig brakeIdleOnly;
+  private final SparkBaseConfig coastIdleOnly;
+
+  protected boolean configOk = true;
+  private IdleMode appliedIdleMode;
+  private long sequence;
+
+  public MotorIORev(MechanismConfig config) {
+    this.config = config;
+    if (config.controllerType != ControllerType.SPARK_MAX
+        && config.controllerType != ControllerType.SPARK_FLEX) {
+      configOk = false;
+      DriverStation.reportError(
+          config.name + ": MotorIORev needs SPARK_MAX or SPARK_FLEX, got "
+              + config.controllerType,
+          false);
+    }
+
+    leader = newDevice(config.canId);
+    encoder = leader.getEncoder();
+    closedLoop = leader.getClosedLoopController();
+
+    leaderConfig = buildConfig(config);
+    brakeIdleOnly = idleOnlyConfig(IdleMode.kBrake);
+    coastIdleOnly = idleOnlyConfig(IdleMode.kCoast);
+    appliedIdleMode = config.brakeMode ? IdleMode.kBrake : IdleMode.kCoast;
+
+    // Known-good configuration is persisted deliberately during bring-up. Runtime tuning never is.
+    configOk &= configure(leader, leaderConfig, ResetMode.kResetSafeParameters,
+        PersistMode.kPersistParameters);
+
+    if (config.feedbackSource == MechanismConfig.FeedbackSource.TRUSTED_START) {
+      // Only write a starting position when the team has declared the boot position trustworthy.
+      configOk &= encoder.setPosition(config.startingPosition) == REVLibError.kOk;
+    }
+
+    followers = new SparkBase[config.followers.size()];
+    for (int i = 0; i < followers.length; i++) {
+      MechanismConfig.Follower followerConfig = config.followers.get(i);
+      SparkBase follower = newDevice(followerConfig.canId());
+      // Followers get their own config object: build the leader's settings, then apply follow and
+      // direction. Direction must still be verified on the mechanism, not assumed.
+      SparkBaseConfig followerSparkConfig = buildConfig(config);
+      followerSparkConfig.follow(followerConfig.canId(), followerConfig.opposeLeader());
+      configOk &= configure(
+          follower, followerSparkConfig, ResetMode.kResetSafeParameters,
+          PersistMode.kPersistParameters);
+      followers[i] = follower;
+    }
+  }
+
+  private SparkBase newDevice(int canId) {
+    return config.controllerType == ControllerType.SPARK_FLEX
+        ? new SparkFlex(canId, MotorType.kBrushless)
+        : new SparkMax(canId, MotorType.kBrushless);
+  }
+
+  /**
+   * Configuration shared by the leader and by followers before follow wiring. Signal periods are
+   * chosen deliberately: status frame 0 carries applied output, bus voltage, output current and
+   * temperature, and the leader's applied-output frame is also consumed by follower mode, so it stays
+   * short. The encoder frame carries position and velocity at the vendor default.
+   */
+  private static SparkBaseConfig buildConfig(MechanismConfig config) {
+    SparkBaseConfig c = config.controllerType == ControllerType.SPARK_FLEX
+        ? new SparkFlexConfig()
+        : new SparkMaxConfig();
+
+    c.idleMode(config.brakeMode ? IdleMode.kBrake : IdleMode.kCoast);
+    c.inverted(config.inverted);
+    c.smartCurrentLimit((int) config.statorCurrentLimitAmps, (int) config.supplyCurrentLimitAmps);
+
+    double unitsPerMotorRotation = config.unitsPerRotation / config.reduction;
+    c.encoder.positionConversionFactor(unitsPerMotorRotation);
+    c.encoder.velocityConversionFactor(unitsPerMotorRotation);
+
+    // Gains are already per mechanism unit, and the encoder already reports mechanism units, so no
+    // rescaling happens here — unlike the Phoenix adapter, which converts to sensor units.
+    c.closedLoop.pid(config.gains.kP(), config.gains.kI(), config.gains.kD());
+    FeedForwardConfig feedForward = c.closedLoop.feedForward;
+    feedForward.kS(config.gains.kS());
+    feedForward.kV(config.gains.kV());
+    feedForward.kA(config.gains.kA());
+    if (config.gravityType == MechanismConfig.GravityType.ARM) {
+      // kCos needs the mechanism's absolute rotations, and 0 must be horizontal.
+      feedForward.kCos(config.gains.kG());
+      feedForward.kCosRatio(1.0 / config.unitsPerRotation);
+    } else if (config.gravityType == MechanismConfig.GravityType.ELEVATOR) {
+      feedForward.kG(config.gains.kG());
+    }
+
+    if (config.cruiseVelocity > 0.0) {
+      c.closedLoop.maxMotion.cruiseVelocity(config.cruiseVelocity);
+      c.closedLoop.maxMotion.maxAcceleration(config.acceleration);
+    }
+
+    if (Double.isFinite(config.maxPosition)) {
+      c.softLimit.forwardSoftLimit(config.maxPosition);
+    }
+    if (Double.isFinite(config.minPosition)) {
+      c.softLimit.reverseSoftLimit(config.minPosition);
+    }
+    c.softLimit.forwardSoftLimitEnabled(config.hasSoftLimits());
+    c.softLimit.reverseSoftLimitEnabled(config.hasSoftLimits());
+
+    c.signals.primaryEncoderPositionPeriodMs(20);
+    c.signals.primaryEncoderVelocityPeriodMs(20);
+    return c;
+  }
+
+  /** A config object of the configured controller family, for a partial later update. */
+  private SparkBaseConfig newConfig() {
+    return config.controllerType == ControllerType.SPARK_FLEX
+        ? new SparkFlexConfig()
+        : new SparkMaxConfig();
+  }
+
+  private SparkBaseConfig idleOnlyConfig(IdleMode idleMode) {
+    SparkBaseConfig c = newConfig();
+    c.idleMode(idleMode);
+    return c;
+  }
+
+  @Override
+  public void updateInputs(MotorIOInputs inputs) {
+    boolean linked = leaderLinked();
+    PeriodicStatus0 status0 = linked ? leader.getPeriodicStatus0() : null;
+
+    if (inputs.followersConnected.length != followers.length) {
+      inputs.followersConnected = new boolean[followers.length];
+    }
+    boolean followersOk = true;
+    for (int i = 0; i < followers.length; i++) {
+      boolean ok = followerLinked(followers[i]);
+      inputs.followersConnected[i] = ok;
+      followersOk &= ok;
+    }
+
+    inputs.connected = linked;
+    inputs.sampleTimestampSeconds = linked ? Timer.getFPGATimestamp() : Double.NaN;
+    inputs.sequence = sequence++;
+
+    if (!configOk) {
+      inputs.validity = "INVALID";
+    } else if (!inputs.connected || !followersOk) {
+      inputs.validity = "DISCONNECTED";
+    } else if (Timer.getFPGATimestamp() - inputs.sampleTimestampSeconds
+        > config.maxSampleAgeSeconds) {
+      inputs.validity = "STALE";
+    } else {
+      inputs.validity = "VALID";
+    }
+
+    // Encoder values are already in mechanism units. An unlinked device reads plausible zeros, so
+    // every measurement stays NaN until the heartbeat lock says otherwise.
+    inputs.position = linked ? encoder.getPosition() : Double.NaN;
+    inputs.velocity = linked ? encoder.getVelocity() : Double.NaN;
+    inputs.appliedVolts =
+        linked ? leader.getBusVoltage() * leader.getAppliedOutput() : Double.NaN;
+    inputs.statorCurrentAmps = linked ? leader.getOutputCurrent() : Double.NaN;
+    inputs.supplyCurrentAmps = Double.NaN; // REV reports no supply current.
+    inputs.tempCelsius = linked ? leader.getMotorTemperature() : Double.NaN;
+    if (linked) {
+      inputs.atSoftLimit = status0.softForwardLimitReached || status0.softReverseLimitReached;
+      inputs.lowerLimitSwitch = status0.hardReverseLimitReached;
+      inputs.upperLimitSwitch = status0.hardForwardLimitReached;
+      inputs.limitSwitchesValid = inputs.connected;
+    } else {
+      inputs.atSoftLimit = false;
+      inputs.lowerLimitSwitch = false;
+      inputs.upperLimitSwitch = false;
+      inputs.limitSwitchesValid = false;
+    }
+  }
+
+  /**
+   * Whether the leader is really talking. A REV status object is always non-null, so frame presence
+   * proves nothing: only the heartbeat lock does. {@link MotorIOSimRev} overrides this, because a
+   * simulated device is present by construction and REVLib's simulation does not lock the heartbeat.
+   */
+  protected boolean leaderLinked() {
+    PeriodicStatus0 status0 = leader.getPeriodicStatus0();
+    PeriodicStatus1 status1 = leader.getPeriodicStatus1();
+    PeriodicStatus2 status2 = leader.getPeriodicStatus2();
+    return status0 != null && status1 != null && status2 != null && status0.primaryHeartbeatLock;
+  }
+
+  /** The same heartbeat question for a follower device. */
+  protected boolean followerLinked(SparkBase follower) {
+    PeriodicStatus0 status0 = follower.getPeriodicStatus0();
+    return status0 != null && status0.primaryHeartbeatLock;
+  }
+
+  @Override
+  public void setVoltage(double volts) {
+    // REV's setVoltage is a set-and-forget desired voltage, not a compensation value.
+    leader.setVoltage(volts);
+  }
+
+  @Override
+  public void setVelocity(double unitsPerSecond) {
+    closedLoop.setSetpoint(unitsPerSecond, ControlType.kVelocity);
+  }
+
+  @Override
+  public void setPosition(double units, PositionProfile profile) {
+    double target = MathUtil.clamp(units, config.minPosition, config.maxPosition);
+    boolean smooth =
+        profile == PositionProfile.SMOOTH
+            || (profile == PositionProfile.NORMAL && config.cruiseVelocity > 0.0);
+    if (smooth) {
+      closedLoop.setSetpoint(target, ControlType.kMAXMotionPositionControl);
+    } else {
+      closedLoop.setSetpoint(target, ControlType.kPosition);
+    }
+  }
+
+  @Override
+  public void applySafeResponse(SafeResponse response) {
+    switch (response) {
+      case COAST_NO_TORQUE -> {
+        ensureIdleMode(coastIdleOnly, IdleMode.kCoast);
+        leader.set(0.0);
+      }
+      case BRAKE_NO_TORQUE -> {
+        ensureIdleMode(brakeIdleOnly, IdleMode.kBrake);
+        leader.set(0.0);
+      }
+      case ACTIVE_HOLD, SAFE_RETREAT ->
+          closedLoop.setSetpoint(encoder.getPosition(), ControlType.kPosition);
+      case CONTROLLED_STOP -> closedLoop.setSetpoint(0.0, ControlType.kVelocity);
+      case LIMIT_ONLY -> leader.set(0.0);
+      case NO_OUTPUT -> {
+        // Deliberately no request: the mechanism is declared absent/nonphysical.
+      }
+    }
+  }
+
+  @Override
+  public void resetPosition(double units) {
+    if (encoder.setPosition(units) != REVLibError.kOk) {
+      DriverStation.reportError(config.name + ": encoder reset failed", false);
+    }
+  }
+
+  @Override
+  public void setGains(Gains gains) {
+    SparkBaseConfig update = newConfig();
+    update.closedLoop.pid(gains.kP(), gains.kI(), gains.kD());
+    // Runtime tuning must not wear flash and must not reset other safe parameters.
+    configure(leader, update, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+  }
+
+  @Override
+  public void setSoftLimitsEnabled(boolean enabled) {
+    if (!config.hasSoftLimits()) {
+      return;
+    }
+    SparkBaseConfig update = newConfig();
+    if (Double.isFinite(config.maxPosition)) {
+      update.softLimit.forwardSoftLimit(config.maxPosition);
+    }
+    if (Double.isFinite(config.minPosition)) {
+      update.softLimit.reverseSoftLimit(config.minPosition);
+    }
+    update.softLimit.forwardSoftLimitEnabled(enabled);
+    update.softLimit.reverseSoftLimitEnabled(enabled);
+    configure(leader, update, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+  }
+
+  /**
+   * Applies an idle-mode-only config once per change, on the leader and on every follower; never
+   * every cycle. Followers mirror the leader's output, so they mirror its idle mode.
+   */
+  private void ensureIdleMode(SparkBaseConfig idleConfig, IdleMode mode) {
+    if (appliedIdleMode == mode) {
+      return;
+    }
+    appliedIdleMode = mode;
+    configOk &= configure(leader, idleConfig, ResetMode.kNoResetSafeParameters,
+        PersistMode.kNoPersistParameters);
+    for (SparkBase follower : followers) {
+      configOk &= configure(follower, idleConfig, ResetMode.kNoResetSafeParameters,
+          PersistMode.kNoPersistParameters);
+    }
+  }
+
+  private static boolean configure(
+      SparkBase device,
+      SparkBaseConfig configuration,
+      ResetMode resetMode,
+      PersistMode persistMode) {
+    return device.configure(configuration, resetMode, persistMode) == REVLibError.kOk;
+  }
+
+  public boolean isConfigOk() {
+    return configOk;
+  }
+}

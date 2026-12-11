@@ -1,0 +1,41 @@
+package frc.robot.tests;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import frc.robot.framework.mechanism.MechanismConfig;
+import frc.robot.framework.mechanism.MechanismConfig.ControllerType;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The controller family is a hardware fact, so it is config: it is validated, logged, and covered by
+ * the config hash. This is a pure test — no HAL, no vendor library.
+ */
+class ControllerTypeTest {
+  @Test
+  void defaultsToTalonFxAndIsNotSpark() {
+    MechanismConfig config = MechanismConfig.builder("Intake", 11).build();
+    assertEquals(ControllerType.TALON_FX, config.controllerType);
+    assertTrue(!config.isSpark());
+  }
+
+  @Test
+  void sparkDeclarationChangesTheLoggedConfigHash() {
+    MechanismConfig talon = MechanismConfig.builder("Intake", 11).build();
+    MechanismConfig spark =
+        MechanismConfig.builder("Intake", 11)
+            .controller(ControllerType.SPARK_MAX)
+            .build();
+
+    assertTrue(spark.isSpark());
+    assertNotEquals(talon.summary(), spark.summary());
+    assertTrue(spark.summary().contains("SPARK_MAX"));
+  }
+
+  @Test
+  void nullControllerTypeIsRejected() {
+    assertThrows(NullPointerException.class, () -> MechanismConfig.builder("Intake", 11).controller(null));
+  }
+}

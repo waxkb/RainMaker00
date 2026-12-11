@@ -38,7 +38,8 @@ import java.util.function.Supplier;
  *
  * <p>The TalonFX works in mechanism rotations ({@code SensorToMechanismRatio = reduction}); this
  * class converts positions, velocities and gains to the config's mechanism units. Nothing above IO
- * sees motor rotations.
+ * sees motor rotations. The same {@link MechanismConfig} drives {@link MotorIORev} for a Spark robot
+ * without changing meaning.
  */
 public class MotorIOTalonFX implements MotorIO {
   protected final MechanismConfig config;
@@ -68,6 +69,11 @@ public class MotorIOTalonFX implements MotorIO {
 
   public MotorIOTalonFX(MechanismConfig config) {
     this.config = config;
+    if (config.controllerType != MechanismConfig.ControllerType.TALON_FX) {
+      configOk = false;
+      DriverStation.reportError(
+          config.name + ": MotorIOTalonFX needs TALON_FX, got " + config.controllerType, false);
+    }
     canBus = config.canBusName == null || config.canBusName.isBlank()
         ? new CANBus()
         : new CANBus(config.canBusName);

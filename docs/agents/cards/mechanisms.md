@@ -41,12 +41,15 @@ simulation model, its readiness gates, or its commands.
 
 ## Template entry points
 
-`templates/framework/mechanism/` — `MechanismConfig`, `MotorIO`, `MotorIOTalonFX`, `MotorIOSim`,
-`MotorIONoop`, `SingleMotorMechanism`, `RollerMechanism`, `FlywheelMechanism`,
-`PositionMechanism`, `LinearActuatorMechanism`, `SensorIO`, `DebouncedSensor`,
-`MechanismReadiness`, `MechanismRequest`, `MechanismIntent`, `MechanismCommands`,
-`SimMechanismPlant`. Concrete examples: `templates/mechanisms/intake/`, `.../launcher/`, `.../arm/`.
-Tests: `templates/tests/FakeMotorIO.java.template`, `MechanismSimTest.java.template`.
+`templates/framework/mechanism/` — `MechanismConfig` (including `ControllerType`), `MotorIO`,
+`MotorIOTalonFX` + `MotorIOSim` for Phoenix 6, `MotorIORev` + `MotorIOSimRev` for REVLib,
+`SimPhysicsModel` (shared plant), `MotorIONoop`, `SingleMotorMechanism`, `RollerMechanism`,
+`FlywheelMechanism`, `PositionMechanism`, `LinearActuatorMechanism`, `SensorIO`, `DebouncedSensor`,
+`MechanismReadiness`, `MechanismRequest`, `MechanismIntent`, `MechanismCommands`.
+Concrete examples: `templates/mechanisms/intake/`, `.../launcher/`, `.../arm/`.
+Tests: `templates/tests/FakeMotorIO.java.template`, `MechanismSimTest.java.template`,
+`ControllerTypeTest.java.template` (controller family is validated and covered by the config hash),
+`MotorIORevSimTest.java.template` (the REV sim adapter drives the shared plant and reports VALID).
 
 ## Checklist
 

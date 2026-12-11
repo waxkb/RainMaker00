@@ -2,11 +2,6 @@ package frc.robot.framework.mechanism;
 
 import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.TalonFXSimState;
-import edu.wpi.first.math.system.plant.DCMotor;
-import edu.wpi.first.math.system.plant.LinearSystemId;
-import edu.wpi.first.wpilibj.simulation.DCMotorSim;
-import edu.wpi.first.wpilibj.simulation.ElevatorSim;
-import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
 
 /**
  * Simulated {@link MotorIOTalonFX}. The real TalonFX code runs unchanged, including its onboard
@@ -15,21 +10,14 @@ import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
  * <p>Unlike the common Notifier-based template, this plant is stepped by the runtime at a fixed
  * timestep. That makes simulation deterministic and lets the runtime aggregate battery current
  * centrally.
+ *
+ * <p>The plant itself is {@link SimPhysicsModel}, shared with {@link MotorIOSimRev} so both vendor
+ * sim adapters simulate the same mechanism.
  */
 public class MotorIOSim extends MotorIOTalonFX implements SimMechanismPlant {
   private final TalonFXSimState simState;
   private final double startRotations;
-  private final PhysicsModel model;
-
-  private interface PhysicsModel {
-    void step(double volts, double dtSeconds);
-
-    double positionRotations();
-
-    double velocityRps();
-
-    double currentAmps();
-  }
+  private final SimPhysicsModel model;
 
   public MotorIOSim(MechanismConfig config) {
     super(config);
@@ -39,127 +27,7 @@ public class MotorIOSim extends MotorIOTalonFX implements SimMechanismPlant {
             ? ChassisReference.Clockwise_Positive
             : ChassisReference.CounterClockwise_Positive;
     startRotations = config.startingPosition / config.unitsPerRotation;
-    model = createModel(config, startRotations);
-  }
-
-  private static DCMotor dcMotor(MechanismConfig config) {
-    int count = config.simMotorCount;
-    return switch (config.simMotorModel) {
-      case KRAKEN_X60 -> DCMotor.getKrakenX60(count);
-      case FALCON_500 -> DCMotor.getFalcon500(count);
-      case NEO -> DCMotor.getNEO(count);
-      case NEO_VORTEX -> DCMotor.getNeoVortex(count);
-    };
-  }
-
-  private static PhysicsModel createModel(MechanismConfig config, double startRotations) {
-    final double twoPi = 2.0 * Math.PI;
-    final double minRotations =
-        Double.isFinite(config.minPosition) ? config.minPosition / config.unitsPerRotation : -1e6;
-    final double maxRotations =
-        Double.isFinite(config.maxPosition) ? config.maxPosition / config.unitsPerRotation : 1e6;
-
-    return switch (config.simType) {
-      case ARM -> {
-        SingleJointedArmSim sim =
-            new SingleJointedArmSim(
-                dcMotor(config),
-                config.reduction,
-                config.simMoiKgMetersSq,
-                config.simArmLengthMeters,
-                minRotations * twoPi,
-                maxRotations * twoPi,
-                true,
-                startRotations * twoPi);
-        yield new PhysicsModel() {
-          @Override
-          public void step(double volts, double dtSeconds) {
-            sim.setInputVoltage(volts);
-            sim.update(dtSeconds);
-          }
-
-          @Override
-          public double positionRotations() {
-            return sim.getAngleRads() / twoPi;
-          }
-
-          @Override
-          public double velocityRps() {
-            return sim.getVelocityRadPerSec() / twoPi;
-          }
-
-          @Override
-          public double currentAmps() {
-            return sim.getCurrentDrawAmps();
-          }
-        };
-      }
-      case ELEVATOR -> {
-        double drumRadius = config.unitsPerRotation / twoPi;
-        ElevatorSim sim =
-            new ElevatorSim(
-                dcMotor(config),
-                config.reduction,
-                config.simCarriageMassKg,
-                drumRadius,
-                Math.max(minRotations, 0.0) * config.unitsPerRotation,
-                maxRotations * config.unitsPerRotation,
-                true,
-                startRotations * config.unitsPerRotation);
-        yield new PhysicsModel() {
-          @Override
-          public void step(double volts, double dtSeconds) {
-            sim.setInputVoltage(volts);
-            sim.update(dtSeconds);
-          }
-
-          @Override
-          public double positionRotations() {
-            return sim.getPositionMeters() / config.unitsPerRotation;
-          }
-
-          @Override
-          public double velocityRps() {
-            return sim.getVelocityMetersPerSecond() / config.unitsPerRotation;
-          }
-
-          @Override
-          public double currentAmps() {
-            return sim.getCurrentDrawAmps();
-          }
-        };
-      }
-      case ROLLER -> {
-        DCMotorSim sim =
-            new DCMotorSim(
-                LinearSystemId.createDCMotorSystem(
-                    dcMotor(config), config.simMoiKgMetersSq, config.reduction),
-                dcMotor(config));
-        sim.setState(startRotations * twoPi, 0.0);
-        yield new PhysicsModel() {
-          @Override
-          public void step(double volts, double dtSeconds) {
-            sim.setInputVoltage(volts);
-            sim.update(dtSeconds);
-          }
-
-          @Override
-          public double positionRotations() {
-            return sim.getAngularPositionRotations();
-          }
-
-          @Override
-          public double velocityRps() {
-            return sim.getAngularVelocityRadPerSec() / twoPi;
-          }
-
-          @Override
-          public double currentAmps() {
-            return sim.getCurrentDrawAmps();
-          }
-        };
-      }
-    };
+    model = SimPhysicsModel.create(config, startRotations);
   }
 
   @Override
@@ -170,9 +38,9 @@ public class MotorIOSim extends MotorIOTalonFX implements SimMechanismPlant {
     simState.setSupplyVoltage(batteryVoltage);
     model.step(simState.getMotorVoltage(), dtSeconds);
 
-    double rotorRotations = (model.positionRotations() - startRotations) * config.reduction;
+    double rotorRotations = (model.positionMechanismRotations() - startRotations) * config.reduction;
     simState.setRawRotorPosition(rotorRotations);
-    simState.setRotorVelocity(model.velocityRps() * config.reduction);
+    simState.setRotorVelocity(model.velocityMechanismRps() * config.reduction);
   }
 
   @Override

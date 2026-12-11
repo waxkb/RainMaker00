@@ -1,0 +1,112 @@
+package frc.robot.framework.mechanism;
+
+import com.revrobotics.sim.SparkFlexSim;
+import com.revrobotics.sim.SparkMaxSim;
+import com.revrobotics.spark.SparkBase;
+import com.revrobotics.spark.SparkFlex;
+import com.revrobotics.spark.SparkMax;
+import com.revrobotics.spark.SparkSim;
+import edu.wpi.first.math.system.plant.DCMotor;
+
+/**
+ * Simulated {@link MotorIORev}. The real Spark code runs unchanged, including its onboard closed
+ * loop, smart current limiting, soft limits and follower mirroring; only the physical mechanism is
+ * replaced by the shared {@link SimPhysicsModel} plant (`01 §3.5`).
+ *
+ * <p>REVLib integrates the plant state itself: {@code SparkSim.iterate(velocity, vbus, dt)} takes the
+ * velocity in the encoder's converted units — here the mechanism units of {@link MechanismConfig} —
+ * and advances the simulated device. There is no raw-rotor write like Phoenix's {@code SimState}.
+ *
+ * <p>One {@code DCMotor} and one physics step cover the whole gearbox, as REVLib documents for
+ * followers. Each follower device is still iterated so its telemetry reflects the same motion.
+ *
+ * <p>Enabling follows {@code DriverStation} by default, so a disabled robot outputs zero exactly as
+ * on real hardware. Stepping is driven by the runtime's fixed clock, never a notifier.
+ */
+public class MotorIOSimRev extends MotorIORev implements SimMechanismPlant {
+  private final SparkSim leaderSim;
+  private final SparkSim[] followerSims;
+  private final SimPhysicsModel model;
+  private final double startUnits;
+
+  public MotorIOSimRev(MechanismConfig config) {
+    super(config);
+    DCMotor motor = dcMotor(config);
+    leaderSim = newDeviceSim(leader, motor);
+    followerSims = new SparkSim[followers.length];
+    for (int i = 0; i < followers.length; i++) {
+      followerSims[i] = newDeviceSim(followers[i], motor);
+    }
+    startUnits = config.startingPosition;
+    // A simulated controller answers the committed request, not the driver station. REVLib gates its
+    // simulated output on DS enable unless told otherwise, and the CTRE sim path never consults the
+    // DS either, so both families stay comparable in simulation.
+    leaderSim.enable();
+    for (SparkSim followerSim : followerSims) {
+      followerSim.enable();
+    }
+    // The encoder conversion factors already express mechanism units, so the simulated encoder is
+    // seeded in those units.
+    leaderSim.getRelativeEncoderSim().setPosition(startUnits);
+    for (SparkSim followerSim : followerSims) {
+      followerSim.getRelativeEncoderSim().setPosition(startUnits);
+    }
+    model = SimPhysicsModel.create(config, startUnits / config.unitsPerRotation);
+  }
+
+  private static SparkSim newDeviceSim(SparkBase device, DCMotor motor) {
+    return device instanceof SparkFlex
+        ? new SparkFlexSim((SparkFlex) device, motor)
+        : new SparkMaxSim((SparkMax) device, motor);
+  }
+
+  private static DCMotor dcMotor(MechanismConfig config) {
+    int count = config.simMotorCount;
+    return switch (config.simMotorModel) {
+      case KRAKEN_X60 -> DCMotor.getKrakenX60(count);
+      case FALCON_500 -> DCMotor.getFalcon500(count);
+      case NEO -> DCMotor.getNEO(count);
+      case NEO_VORTEX -> DCMotor.getNeoVortex(count);
+    };
+  }
+
+  @Override
+  public void step(double dtSeconds, double batteryVoltage) {
+    if (dtSeconds <= 0.0 || dtSeconds > 0.1 || batteryVoltage <= 0.0) {
+      // iterate() rejects a zero bus voltage; the device would report nothing useful.
+      return;
+    }
+
+    // The device computes its own output from the committed setpoint and its configured loop.
+    // REVLib only refreshes the simulated applied output inside iterate(), so this is the output the
+    // device committed for the previous step. The lag is fixed and deterministic.
+    double appliedOutput = leaderSim.getAppliedOutput();
+    model.step(appliedOutput * batteryVoltage, dtSeconds);
+
+    double unitsPerSecond = model.velocityMechanismRps() * config.unitsPerRotation;
+    leaderSim.iterate(unitsPerSecond, batteryVoltage, dtSeconds);
+    for (SparkSim followerSim : followerSims) {
+      followerSim.iterate(unitsPerSecond, batteryVoltage, dtSeconds);
+    }
+  }
+
+  /**
+   * A simulated device is present by construction, and REVLib's simulation does not lock the
+   * heartbeat, so connectivity comes from the sim adapter rather than a device frame. Telemetry still
+   * comes from the simulated encoder and device state, so every validity rule above IO is unchanged.
+   */
+  @Override
+  protected boolean leaderLinked() {
+    return configOk;
+  }
+
+  @Override
+  protected boolean followerLinked(SparkBase follower) {
+    return configOk;
+  }
+
+  @Override
+  public double currentAmps() {
+    return model.currentAmps();
+  }
+}

@@ -14,7 +14,7 @@ import frc.robot.game.GameConfig;
 public final class ScoringBehavior implements GameBehavior {
   @Override
   public void evaluate(RobotSnapshot snapshot, GameConfig config, IntentCollector intents) {
-    if (!snapshot.environment().teleop() && !snapshot.environment().autonomous()) {
+    if (!snapshot.environment().teleop && !snapshot.environment().autonomous) {
       return;
     }
     if (snapshot.safety().capability("SHOOTING") == Capability.UNAVAILABLE) {
