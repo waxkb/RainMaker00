@@ -45,7 +45,7 @@ These are starting competition gates for a 20 ms robot loop. Tighten them from m
 | Communication headroom | CAN utilization p99 < 70% per bus; live NT below 50% of configured bandwidth budget | Worst validated match workload |
 | Logging growth | Bounded queues; no sustained live heap growth | Full-match plus endurance runs |
 
-Mechanism accuracy, spin-up, path error and auto time targets are established per physical design in `ControlPerformanceConfig`; no universal number may hide an unmeasured mechanism. Section 9 gives required baseline metrics and suggested starting targets.
+Mechanism accuracy, spin-up, path error and auto time targets are established per physical design in `ControlPerformanceConfig`; no universal number may hide an unmeasured mechanism. Section 9 gives the required baseline metrics.
 
 ## 3. Latency is part of the controls model
 
@@ -256,26 +256,24 @@ Adapt only when expected value exceeds execution risk:
 
 ### 8.4 Temporal scheduling of existing skills
 
-Before adding route adaptation, remove measured dead time between existing drive and mechanism actions. A skill may expose expected duration, readiness lead time, deadlines, resource/capability needs, measured completion, and safe interruption behavior. An authored temporal template can then request intake deployment or shooter preparation before arrival while retaining measured readiness gates.
+Before adding route adaptation, remove measured dead time between existing drive and mechanism actions. A skill exposes expected duration, readiness lead time, deadlines, resource/capability needs, measured completion, and safe interruption behavior; an authored temporal template can then request intake deployment or shooter preparation before arrival while retaining measured readiness gates.
 
-Temporal scheduling runs in ProduceIntent and submits ordinary candidates. It does not bypass arbitration, turn predicted readiness into physical readiness, or prove that overlapping motions are collision-free. Start with fixed lead times and a sequential fallback rather than a general planner. Replanning is event-driven and work-bounded; stale plans and delayed callbacks cannot survive displacement or disable.
-
-Promote a temporal template only when it improves phase/cycle time or reliability on the same scenarios without increasing safety interventions or violating runtime gates. The complete minimum contract, fallback semantics, and tests are in [07](07-pragmatic-autonomy-and-match-operations.md#3-temporal-whole-robot-scheduling).
+Temporal scheduling runs in `ProduceIntent` and submits ordinary candidates. It does not bypass arbitration, turn predicted readiness into physical readiness, or prove that overlapping motions are collision-free. The complete minimum contract, fallback semantics and required tests are in [07 §3](07-pragmatic-autonomy-and-match-operations.md#3-temporal-whole-robot-scheduling).
 
 ## 9. Required performance scorecard
 
-Every release publishes distributions by robot, configuration, auto and scenario. Suggested initial physical-design targets below are starting points to be validated on the robot:
+Every release publishes distributions by robot, configuration, auto and scenario across the measurements below. Targets are per physical design: they live in `ControlPerformanceConfig` alongside the characterization data that justifies them, and no number from another robot or from a spec example may be used in their place.
 
-| Area | Required measurements | Suggested initial target |
-| --- | --- | --- |
-| Drive path tracking | cross-track RMS/p95/max, heading RMS/p95, terminal error, saturation/slip | At design speed: cross-track RMS ≤ 0.04 m, p95 ≤ 0.08 m; heading RMS ≤ 1.5° |
-| Drive response | joystick-to-request, reference-to-measured response, stopping distance | Meet Section 2 latency gates; stopping envelope matches model within 10% |
-| Pose | translation/heading error, innovation, jump rate, loss detection and recovery | Loss rejected next cycle; no uncommanded pose jump beyond configured safety envelope |
-| Flywheel/velocity mechanism | 10–90% spin-up, recovery after launch, steady-state error, readiness false-positive rate | Report p50/p95/p99; zero uncommanded readiness during invalid feedback |
-| Position mechanism | move time, overshoot, settling, steady error, current/temperature, feedback-loss response | No travel/collision violation; settling error inside task window |
-| Targeting | solver time/iterations/failures, intercept error, latency residual | p99 ≤ 2 ms; bounded iterations; zero invalid-domain auto releases |
-| Autonomous | phase and total duration, measured-trigger success, recovery count/outcome | Every selected routine fits auto budget with measured reserve; no unbounded phase |
-| Reliability | faults by type, degraded-mode success, overrun and queue-drop rates | Full-match/endurance run without unexplained decision/output discontinuity |
+| Area | Required measurements |
+| --- | --- |
+| Drive path tracking | cross-track RMS/p95/max, heading RMS/p95, terminal error, saturation/slip |
+| Drive response | joystick-to-request, reference-to-measured response, stopping distance |
+| Pose | translation/heading error, innovation, jump rate, loss detection and recovery |
+| Flywheel/velocity mechanism | 10–90% spin-up, recovery after launch, steady-state error, readiness false-positive rate |
+| Position mechanism | move time, overshoot, settling, steady error, current/temperature, feedback-loss response |
+| Targeting | solver time/iterations/failures, intercept error, latency residual |
+| Autonomous | phase and total duration, measured-trigger success, recovery count/outcome |
+| Reliability | faults by type, degraded-mode success, overrun and queue-drop rates |
 
 ### Competitive comparison
 
@@ -290,15 +288,3 @@ recovery behavior under injected faults
 ```
 
 Promote the simpler system unless the complex one demonstrates a material improvement without violating reliability/timing gates.
-
-## 10. Performance backlog priorities
-
-1. Close timing/freshness instrumentation and establish honest baselines.
-2. Characterize drive, mechanisms, actuation latency and estimator sources.
-3. Remove avoidable motion discontinuities and readiness false positives.
-4. Add shared power/traction/collision constraints and validate degraded behavior.
-5. Optimize auto phase transitions and recovery using measured-state triggers.
-6. Add continuous targeting/readiness prediction where it improves scoring throughput.
-7. Evaluate replanning or advanced estimators only against recorded scenarios that expose limitations of the simpler baseline.
-
-New abstraction is not a backlog item unless it removes measured duplication while preserving these contracts.

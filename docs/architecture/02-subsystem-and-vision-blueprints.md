@@ -264,7 +264,7 @@ public interface SensorIO extends StateMachineSubsystemIO<SensorIOInputsAutoLogg
 - [ ] Battery current aggregated globally, not overwritten per mechanism.
 - [ ] Sim fault injection logged and replay-aware.
 - [ ] Mechanism2d is presentation only; no control decision depends on it.
-- [ ] Real and sim gains/config are compared or shared. Current pivot/hood sim values and travel limits differ from some real adapters and should be deliberate, not accidental.
+- [ ] Real and sim gains/config are compared or shared; any divergence is a recorded, deliberate decision rather than drift.
 - [ ] Sim tests assert bounded positions, finite values, stop behavior, and expected state transitions rather than only “no exception.”
 
 ## 8. Standard vision integration blueprint
@@ -411,35 +411,22 @@ PhotonVision real and simulation adapters use the same observation pipeline:
 
 ### 8.9 Vision verification matrix
 
+The assertions below are vision-specific. Disconnect/loss, stress, replay and hardware cases are the shared fault matrix in [06 §5](06-verification-replay-and-release.md#5-fault-injection-matrix), the replay contract in [06 §2](06-verification-replay-and-release.md#2-deterministic-decision-core), and [06 §4.4](06-verification-replay-and-release.md#44-hardware-verification).
+
 | Test | Required assertion |
 | --- | --- |
 | Pure filter unit tests | Each rejection reason, field edges/margin, non-finite values, tag count/ambiguity |
 | Trust tests | Monotonic distance behavior where intended, correct Quest/camera theta policy |
 | Timestamp tests | Old/future frames handled; exactly one FPGA→CTRE conversion at sink |
 | Multi-source sim | Two cameras + Quest produce independent measurements without list/name aliasing |
-| Disconnect/tracking loss | Alerts and rejection behavior; safe recovery |
-| Replay | Same logged observations/sequence/config produce same accepted measurements and integrity transitions |
-| Hardware | Camera transform, gyro orientation, tag IDs, measured end-to-end latency, field bounds, LL4 IMU mode transitions |
-| Stress | High gyro rate, no tags, single ambiguous tag, far tags, pose jump, queue burst/overflow, loop overruns |
 | Calibration | Reported trust matches observed error by range/motion/tag regime; innovations expose mount/calibration drift |
-| Recovery | Tracking loss invalidates next cycle; reacquisition is stable, bounded and cannot be undone by old queued frames |
 
 ## 9. Telemetry/dashboard blueprint
 
-Per mechanism, publish once to AdvantageKit:
+The log hierarchy is defined once in [01 §7.2](01-core-framework-spec.md#72-log-namespaces). Publish each value once to AdvantageKit under it; do not mirror AutoLogged inputs by hand.
 
-```text
-Mechanisms/<Name>/WantedState
-Mechanisms/<Name>/CurrentState
-Mechanisms/<Name>/PreviousState
-Mechanisms/<Name>/ControlState
-Mechanisms/<Name>/Target<unit>
-Mechanisms/<Name>/Error<unit>
-Mechanisms/<Name>/AtSetpoint
-Mechanisms/<Name>/Faulted
-Subsystems/<Name>/*             AutoLogged IO
-```
+Per mechanism, the `Mechanisms/<name>/*` keys expose wanted/internal/previous/control state, the numeric target and error in their declared units, each readiness gate with its limiting reason, and fault/degraded status. One combined `AtSetpoint` boolean is not sufficient.
 
 Per vision source, publish connection, observations, accepted/rejected counts and reasons, latency, camera transform, and accepted pose/std-dev arrays. Publish Field2d, module states, and health to the generic dashboard. Keep game readiness and match-phase widgets in the game layout.
 
-Use live tunables under `/Tuning/<Name>/` only in test/tuning contexts. Current sim classes expose useful jam/disturbance injection and PID/setpoint tuning; retain the concept but ensure no competition path silently enables it.
+Live tunables are the logged tuning inputs of [01 §7.4](01-core-framework-spec.md#74-deterministic-replay-rules); no competition path may enable them silently.

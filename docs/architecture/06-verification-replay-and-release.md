@@ -241,9 +241,7 @@ Deploy code, configuration, calibration and auto assets as one validated bundle.
 
 ### 7.1 Match-day preflight
 
-The exact deployed bundle produces a current preflight report with `GREEN`, explicitly acknowledged/degraded `YELLOW`, or output-arming-inhibiting `RED` findings. Findings are capability-specific where possible and include human-readable reasons. The report covers robot identity, required device/configuration health, mechanism starting-state validity, source/calibration health, auto/OI assets, and logging/runtime policy as defined in [07](07-pragmatic-autonomy-and-match-operations.md#2-independent-liveness-and-match-day-preflight).
-
-Preflight never moves mechanisms during construction and never suppresses safe responses. Active diagnostics are restricted to disabled/test workflows. Reporting-only validation precedes any new output gate so a false RED cannot unnecessarily disable a competition robot; existing invalid-feedback and hard-limit enforcement remains active throughout.
+The gate is a current preflight report from the exact deployed bundle: `GREEN`, explicitly acknowledged/degraded `YELLOW`, or an output-arming-inhibiting `RED` whose affected capability is unused. Report content, adoption order and the reporting-only-first rule are specified in [07](07-pragmatic-autonomy-and-match-operations.md#2-independent-liveness-and-match-day-preflight); preflight never moves mechanisms during construction and never suppresses a safe response.
 
 ### 7.2 Required gates
 
@@ -264,12 +262,6 @@ A failed numerical gate blocks promotion. “The robot looked fine” is not a w
 
 ## 8. Definition of done
 
-The architecture is delivering competitive value when:
+Any surprising match decision localizes to a cycle with its inputs, owner, safety state and outputs; historical failures run automatically as regression scenarios; faults produce tested capability-specific degradation rather than ad hoc special cases or total failure; and at least one season of match/test logs forms a versioned corpus used in routine development. Framework code stays small because engineering effort goes into characterization, control quality, recovery and driver assistance rather than hypothetical reuse.
 
-1. Any surprising match decision can be localized to a cycle with its inputs, owner, safety state and outputs.
-2. Historical failures run automatically as regression scenarios.
-3. Performance changes are promoted using measured latency/accuracy/reliability distributions.
-4. Faults produce tested capability-specific degradation instead of ad hoc special cases or total robot failure.
-5. Driver, auto and recovery requests can coexist without stale writes or writer conflicts.
-6. At least one season of match/test logs forms a versioned corpus used in routine development.
-7. Framework code remains small because engineering effort goes into characterization, control quality, recovery and driver assistance rather than hypothetical reuse.
+Release promotion is decided only by the gates in [§7.2](#72-required-gates). This section states the outcome those gates exist to produce; it is not a second checklist.

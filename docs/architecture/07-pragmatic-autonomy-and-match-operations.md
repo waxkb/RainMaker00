@@ -331,9 +331,8 @@ The first promotion gate is a useful measured task—for example, successful acq
 
 The additions are delivering value when:
 
-- A failed main loop or optional compute device has a demonstrated, contained hardware outcome.
-- A technician can explain match eligibility and degraded capabilities from one current preflight report.
+- A failed main loop or optional compute device has a demonstrated, contained hardware outcome, and a technician can explain match eligibility and degraded capabilities from one current preflight report.
 - At least one temporal template reduces measured dead time while preserving measured success and all safety/runtime gates.
 - External observations have defensible time/health metadata, bounded world-model behavior, deterministic decision replay, and a useful fallback when unavailable.
 
-Until those gates pass, keep the corresponding implementation in reporting, test, or non-precision assist mode rather than making it a dependency of the competition robot.
+Until those gates pass, keep the corresponding implementation in reporting, test, or non-precision assist mode rather than making it a dependency of the competition robot. Promotion criteria are the adoption rule in [§1](#1-purpose-and-adoption-rule); shared release gates are [06 §7.2](06-verification-replay-and-release.md#72-required-gates).

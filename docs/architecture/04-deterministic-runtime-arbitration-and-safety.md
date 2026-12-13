@@ -106,7 +106,6 @@ The explicit runtime owns ordering. Mechanism `periodic()` methods must not inde
 - Subsystem `periodic()` is presentation, compatibility glue, or empty. It must not produce a second hidden control pipeline.
 - Default commands participate in intent production like every other command; they do not bypass arbitration.
 - Path-following commands submit a path/trajectory intent. The path controller evaluates after arbitration using the cycle snapshot.
-- A compatibility adapter may run legacy mechanisms temporarily, but that adapter is a migration boundary and cannot be part of the final architecture.
 
 ### Atomicity and same-cycle semantics
 

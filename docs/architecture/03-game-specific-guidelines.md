@@ -94,7 +94,7 @@ priority for this robot mode
 reason and diagnostic metadata
 ```
 
-All candidates are evaluated before grants. `GameCoordinator.setWantedState(...)` as an unscoped persistent side effect is not the target design. A thin compatibility implementation may exist during migration, but it cannot provide the required ownership guarantees.
+All candidates are evaluated before grants. `GameCoordinator.setWantedState(...)` as an unscoped persistent side effect is not the target design; an unscoped grant cannot provide the ownership guarantees in [04 §5](04-deterministic-runtime-arbitration-and-safety.md#5-intent-arbitration).
 
 ### 3.3 Scoped commands
 
@@ -244,16 +244,7 @@ A phase is not complete merely because a timer elapsed. Use measured state and e
 
 ### 7.2 Phase requirements
 
-Every phase declares:
-
-- Entry assumptions, required capabilities/resources and initial controller state.
-- Continuous intent and measured-state success condition.
-- Expected duration, soft deadline, hard deadline and shared auto time-budget consumption.
-- Recovery attempt/time limits and route alternatives.
-- Terminal handoff, interruption cleanup and safe abort behavior.
-- Scenario tests and historical performance distribution.
-
-Event markers submit intents through the same arbiter as OI and recovery. They do not have hidden write authority.
+Every phase declares the fields listed in [the autonomy specification](05-performance-controls-and-autonomy.md#81-explicit-phase-contract), plus the route alternatives its recovery policy may choose and the scenario tests and historical distribution that justify it. Event markers submit intents through the same arbiter as OI and recovery. They do not have hidden write authority.
 
 ### 7.3 Auto setup and release checklist
 
@@ -275,8 +266,6 @@ Event markers submit intents through the same arbiter as OI and recovery. They d
 - [ ] Replacing `game` requires no edits below composition/config.
 - [ ] Pure game policies run against fake snapshots with no hardware/DS/clock access.
 - [ ] All OI, auto, background and recovery actions use the same arbitration and safety planes.
-- [ ] No stale write can overwrite the current owner's request; all conflict/tie/displacement cases are tested.
-- [ ] Every auto phase has measured completion, bounded timeout/recovery and explicit cleanup.
-- [ ] All decisions, candidates, readiness gates and target solutions are replayable.
-- [ ] Degraded-mode legality is explicit and useful driver feedback exists.
 - [ ] Drive-only simulation and hardware configurations construct without dummy game objects.
+
+Stale-write, phase-timeout, replay and degraded-mode release criteria are the shared gates in [06 §7.2](06-verification-replay-and-release.md#72-required-gates); they are not restated here.

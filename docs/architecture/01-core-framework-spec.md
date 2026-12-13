@@ -272,7 +272,7 @@ BeginCycle
 
 [04 — Deterministic Runtime, Arbitration, and Safety](04-deterministic-runtime-arbitration-and-safety.md) defines same-cycle semantics, asynchronous queue handling, freshness, arbitration and output provenance. In particular, vision accepted during acquisition is fused before targeting; all control logic in that cycle sees the resulting same pose snapshot.
 
-A compatibility adapter may run legacy mechanisms temporarily, but it is a migration boundary and cannot be part of the final architecture. Subsystem `periodic()` input/update/apply behavior must be split into the explicit phases; `beforeScheduler`/`afterScheduler` hooks alone are not a sufficiently precise contract.
+Subsystem `periodic()` input/update/apply behavior must be split into the explicit phases; `beforeScheduler`/`afterScheduler` hooks alone are not a sufficiently precise contract. Migration sequencing belongs to [`../refactor/`](../refactor/README.md), not to this specification: once the split is complete the runtime has no compatibility path.
 
 Lifecycle:
 
@@ -335,7 +335,7 @@ Pick one convention and migrate documentation and dashboards together. AutoLogge
 
 ### 7.4 Deterministic replay rules
 
-AdvantageKit IO logging alone does not make behavior replay-deterministic. Decision code must not read `DriverStation`, `Timer`, `SmartDashboard`, or NetworkTables directly.
+AdvantageKit IO logging alone does not make behavior replay-deterministic. The decision-core input boundary itself is specified in [06 §2.1](06-verification-replay-and-release.md#21-boundary); this section covers how a run becomes replayable.
 
 For deterministic replay:
 
@@ -344,10 +344,9 @@ For deterministic replay:
 3. Use a replay-aware clock sourced from `Logger.getTimestamp()` for elapsed-time state, including custom timers/debounces where necessary.
 4. Keep NetworkTables tuning inputs out of competition decisions or log them and treat them as replay inputs.
 5. Keep dashboard publication one-way. Dashboard values must not silently become robot state except explicit logged chooser/tuning inputs.
-6. Avoid wall-clock time, unseeded randomness, filesystem state, and hardware statics in pure game logic.
-7. Record the game wanted state and every readiness input so replay mismatches can be localized.
-8. Log asynchronous observation sequence/receipt order and configuration/calibration hashes so queue scheduling and changed tuning cannot masquerade as nondeterminism.
-9. Replay and compare arbitration grants, faults, safety decisions and committed requests cycle by cycle using [the replay regression contract](06-verification-replay-and-release.md).
+6. Record the game wanted state and every readiness input so replay mismatches can be localized.
+7. Log asynchronous observation sequence/receipt order and configuration/calibration hashes so queue scheduling and changed tuning cannot masquerade as nondeterminism.
+8. Replay and compare arbitration grants, faults, safety decisions and committed requests cycle by cycle using [the replay regression contract](06-verification-replay-and-release.md).
 
 ## 8. Dashboard and telemetry layout
 
