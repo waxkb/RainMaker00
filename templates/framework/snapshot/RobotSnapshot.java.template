@@ -91,13 +91,10 @@ public record RobotSnapshot(
       String source, boolean connected, int accepted, int rejected, String lastRejectionReason) {}
 
   public record PowerState(
-      double batteryVoltage,
-      double totalCurrentAmps,
-      double requestedCurrentAmps,
-      double allocatedCurrentAmps) {
+      double batteryVoltage, double totalCurrentAmps, boolean shedding, String shedReason) {
 
     public static PowerState unknown() {
-      return new PowerState(Double.NaN, Double.NaN, Double.NaN, Double.NaN);
+      return new PowerState(Double.NaN, Double.NaN, false, "NO_DATA");
     }
   }
 }

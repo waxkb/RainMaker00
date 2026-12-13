@@ -1,7 +1,7 @@
 # Card — Safety, faults, capability degradation, liveness, preflight
 
-**Load when:** interlocks, limits, `SafeResponse`, disable behavior, fault policy, brownout/power
-allocation, `GREEN/YELLOW/RED`, watchdogs, or "what happens if X dies" is involved.
+**Load when:** interlocks, limits, `SafeResponse`, disable behavior, fault policy, brownout behavior,
+`GREEN/YELLOW/RED`, wiring watchdogs, or "what happens if X dies" is involved.
 **Governing spec:** [`04 §6–8`](../../architecture/04-deterministic-runtime-arbitration-and-safety.md),
 [`07 §2`](../../architecture/07-pragmatic-autonomy-and-match-operations.md).
 
@@ -17,19 +17,21 @@ allocation, `GREEN/YELLOW/RED`, watchdogs, or "what happens if X dies" is involv
   A gravity-loaded arm is not automatically safe at zero duty; `ACTIVE_HOLD` is illegal on stale or
   invalid feedback.
 - Evaluation order is fixed: request validity → hardware-independent hard constraints → feedback
-  validity → coupled geometry/collision → dynamic/electrical envelope → fault-specific degradation.
-- Faults are data-driven policy with executable behavior: ID, scope, affected capabilities,
-  detection + debounce + clear, severity (`INFO`/`DEGRADE`/`DISABLE_CAPABILITY`/`SAFE_MECHANISM`/
-  `SAFE_ROBOT`), latching/reset authority, allowed intents, response, attempt/time budget, tests.
+  validity → configured interlock pairs → dynamic/electrical envelope → fault degradation.
+- Faults are a short table in code, not a framework: ID, scope, affected capabilities, detection +
+  debounce + clear, severity (`INFO`/`DEGRADE`/`DISABLE_CAPABILITY`/`SAFE_MECHANISM`/`SAFE_ROBOT`),
+  latch/reset authority, allowed intents, response. Retry limits live in the behavior that retries.
 - Degradation is per capability (`LOCALIZATION_CONFIDENCE`, `ARM_FEEDBACK`, `PIECE_PRESENCE`,
   `SHOOTING`, `VISION_HEADING`, `DRIVE_TRACTION`), not one global `ok` boolean. One dead device does
   not disable the robot.
-- Power is a shared robot budget, not a per-motor current limit: reserve steering and controlled
-  stop before optional loads; log requested vs. granted and shed reasons.
-- An in-process watchdog is diagnostics, not containment. Name the failure domain and the layer that
-  handles it (device timeouts, neutral mode, hardware limits, DS/roboRIO lifecycle).
+- Power: per-motor limits first, then a configured fixed-order shed list on measured voltage sag.
+  There is no continuous allocator in the loop. Do not add one without a recorded failure that
+  per-motor limits plus shedding did not prevent.
+- An in-process watchdog is diagnostics, not containment. Containment is device-side: controller
+  timeout/neutral behavior and hardware limits, verified once per mechanism. A background thread must
+  never refresh a watchdog while control is stuck.
 - Construction validates configuration; it never moves or zeroes a mechanism. Preflight never writes
-  actuators and never suppresses a safe response.
+  actuators and never suppresses a safe response. Only hard safety facts produce `RED`.
 
 ## Spec sections, in reading order
 
@@ -41,7 +43,7 @@ allocation, `GREEN/YELLOW/RED`, watchdogs, or "what happens if X dies" is involv
    `#82-preflight-and-output-arming`.
 4. `07#21-separate-monitoring-from-the-failure-it-detects`,
    `07#22-preflight-is-a-capability-and-output-arming-decision`, `07#23-livenesspreflight-evidence`.
-5. `06#5-fault-injection-matrix` before claiming a fault path works.
+5. `06#5-fault-injection` before claiming a fault path works.
 
 ## Template entry points
 
@@ -56,16 +58,15 @@ for the projection order.
 - [ ] New actuation path names its hard constraints, its feedback-validity requirement, and its
       configured response for stale/invalid/disconnected feedback.
 - [ ] New interlock has an ID, a debounce, a clear condition, a latch decision, and a test.
-- [ ] Disable and fault behavior validated on hardware (or explicitly flagged as unvalidated).
-- [ ] Nothing in the "relax a limit" direction was added to pass a test or a driver request; test
-      -only relaxation is a separate test config with a visible alert and no competition build.
+- [ ] Disable and fault behavior seen once on hardware at low energy (or explicitly flagged as unvalidated).
+- [ ] Nothing in the "relax a limit" direction was added to pass a test or a driver request; test-only
+      relaxation is a separate test configuration with a visible alert and no competition build.
 - [ ] New capability added to the capability set, with degraded and unavailable semantics.
 - [ ] Logs: `Safety/<fault>/…`, `Liveness/…`, `Preflight/…` names preserved.
 - [ ] Docs updated where the response table changed — the table *is* the contract.
 
 ## Tests to add or update
 
-Each fault: exact capability change, exact safe response, exact recovery/clear timing on the replay
-clock; alternating random request/fault/mode sequences (model-based); power allocation under
-worst-case simultaneous demand; stale-feedback-while-moving; process kill / main-loop stall / CAN loss
-/ restart at low energy; preflight `RED` blocks only the intended authority.
+Each fault: exact capability change, exact safe response, exact clear timing on the replay clock;
+stale-feedback-while-moving; brownout shed order under simultaneous demand; process kill / main-loop
+stall / CAN loss / restart at low energy; preflight `RED` blocks only the intended authority.

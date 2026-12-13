@@ -17,9 +17,9 @@ provenance, deploy bundle, or "where does this constant belong" is involved.
   they live next to permanent code.
 - Validate at construction: ranges, units, non-null, non-placeholder, required assets present. Fail
   loudly; never fall back to a guessed value or an "unknown robot" default in competition.
-- Provenance: a release is one immutable bundle of build SHA + dependency lock + robot identity +
-  hardware config hash + game/arbitration/fault config hash + calibration hashes + asset hashes +
-  schema versions. Startup refuses a mixed bundle.
+- Record provenance so a log answers "what was on the robot?": build SHA + dirty state, robot
+  identity, deployed configuration/calibration/asset identifiers, log schema version. Record it; do not
+  gate on it. A mismatch is a `YELLOW` preflight note and a conversation, never a boot refusal.
 - Tuning is competition-gated: disabled in competition builds, and when enabled it is logged and
   treated as a replay input. Never let a tunable quietly shadow a config value.
 - `RobotContainer` is composition only: construct, validate, wire. No logic, no hardware reads.
@@ -29,7 +29,8 @@ provenance, deploy bundle, or "where does this constant belong" is involved.
 
 1. `00#3-configuration-ownership-matrix`, `00#2-tier-definitions`.
 2. `01#2-composition-root-and-robot-variants`, `01#74-deterministic-replay-rules`.
-3. `06#7-release-gates-and-provenance`, `#71-match-day-preflight`, `#72-required-gates`, `#73-scorecard-reporting-gates`.
+3. `06#7-release-gates-and-provenance`, `#71-match-day-preflight`, `#72-required-gates`,
+   `#73-measured-numbers-are-reported-not-gated`.
 4. `07#22-preflight-is-a-capability-and-output-arming-decision` (how config failure becomes `RED`).
 
 ## Template entry points
@@ -46,7 +47,7 @@ copy.
 - [ ] New value classified (permanent / semi-permanent / volatile / configuration) and placed per the
       ownership matrix.
 - [ ] Validation exists at construction, with a specific failure message.
-- [ ] Hash/provenance updated for whatever registry covers it.
+- [ ] Hash/provenance recorded for whatever registry covers it (no boot-time refusal).
 - [ ] Tuning path (if any) is gated, logged, and does not bypass limits or safety.
 - [ ] Nobody below `game` reads game config; game config does not leak hardware objects.
 - [ ] `RobotContainer` still only composes.
@@ -54,6 +55,6 @@ copy.
 
 ## Tests to add or update
 
-Config validation rejects out-of-range/placeholder/missing fields; identity mismatch refused; bundle
-hash mismatch refused; tuning disabled in competition config; constructor-injected values actually
-reach the device adapter (not shadowed by a static default).
+Config validation rejects out-of-range/placeholder/missing fields; identity mismatch produces a visible
+preflight finding; tuning is disabled in the competition configuration; constructor-injected values
+actually reach the device adapter (not shadowed by a static default).

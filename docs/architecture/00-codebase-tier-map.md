@@ -92,16 +92,38 @@ A component belongs in the lowest tier that can own it without game or mechanica
 
 ## 4. Reuse acceptance rule for every component
 
-Before calling a component permanent or semi-permanent, answer all nine questions:
+A component counts as permanent or semi-permanent only if it passes both gates:
 
-1. **Contract:** What vendor-neutral inputs and outputs does it expose?
-2. **Ownership:** Which resources does it request, and how does priority-based ownership prevent conflicting or stale writes?
-3. **Timing:** What timestamps, freshness limits, latency and execution budget does it require?
-4. **Configuration:** Which values vary by robot or season, and are they constructor-injected and hash-provenanced?
-5. **Lifecycle:** What happens on construction, disable, enable, interruption, ownership transfer, and destruction?
-6. **Safety:** Which independent interlocks and mechanism-specific degraded/safe responses apply?
-7. **Performance:** What accuracy, response, recovery and resource metrics define success?
-8. **Verification:** Which pure/property test, replay check, simulation assertion, fault injection and hardware validation prove the contract?
-9. **Reuse evidence:** Is this a genuinely stable repeated contract, or should only its interfaces/tests/conventions be reused?
+1. **Boundary gate — mechanical.** It compiles with the `game`, OI and game-auto packages deleted, and
+   it can be constructed without a game coordinator, a field landmark, or a season shot map.
+   `templates/verify/check_boundaries.sh` is the enforcement; do not argue with it.
+2. **Contract gate — judgement.** It has a named, vendor-neutral input/output contract that has
+   already survived a season unchanged, or it is infrastructure whose entire purpose is to be stable
+   (clock, snapshot, arbiter, safety projection, logging hooks).
 
-If a reusable class cannot be instantiated without constructing a game coordinator, reading a field landmark, or selecting a season shot map, it has not passed the boundary test.
+If it passes neither, reuse its interface, its tests and its logging conventions — not its
+implementation. That is the whole rule; anything more specific belongs to the component's own
+section.
+
+Design-time review questions (contract / ownership / timing / configuration / lifecycle / safety /
+performance / verification) were how these documents were derived. They are not a per-change
+interview: applying them component by component produces documentation and no robot improvement,
+and the boundary script already catches the failure mode they were aimed at.
+
+## 5. Expiry and retirement rule
+
+Anything in these specifications that has to be refreshed to stay true, and has not been refreshed in
+one season, moves to `docs/refactor/` and stops being cited.
+
+This applies to measured budgets, release records, scorecards, fault tables, log-name tables, replay
+goldens and calibration provenance. A stale normative sentence is worse than no sentence: `AGENTS.md`
+tells a reader — human or agent — to trust what is here, so a rotted rule manufactures confident wrong
+answers.
+
+Corollaries:
+
+- Prefer a rule that cannot rot (*missing data is `UNKNOWN`*) over one that must be maintained
+  (*p99 ≤ 12 ms, measured once on a build nobody has any more*).
+- An unmeasured number is a starting value, not a gate. Keep it where the code reads it, labelled a
+  starting value, not in a status column here.
+- When a rule expires, retire its citations and its card reference in the same change.

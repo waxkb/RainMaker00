@@ -11,7 +11,7 @@ in `docs/architecture/`, and the card only tells you which section to read.
 | Cycle order, snapshot, freshness, observation queues | `runtime-arbitration` | `04#3-the-per-cycle-data-contract` |
 | `IntentRequest`, ownership, displacement, fallback | `runtime-arbitration` | `04#5-intent-arbitration` |
 | Interlocks, limits, `SafeResponse`, disable behavior | `safety-faults-liveness` | `04#62-mechanism-specific-safe-responses` |
-| Fault policy, capability degradation, power budget | `safety-faults-liveness` | `04#7-fault-and-capability-management` |
+| Fault policy, capability degradation, brownout behavior | `safety-faults-liveness` | `04#7-fault-and-capability-management` |
 | Watchdogs, liveness, preflight `GREEN/YELLOW/RED` | `safety-faults-liveness` | `07#2-independent-liveness-and-match-day-preflight` |
 | New motor/sensor mechanism, IO adapter, sim, readiness | `mechanisms` | `02#1-standard-mechanism-anatomy` |
 | Vendor adapter (Phoenix/REV) | `mechanisms` | `01#33-phoenix-6-adapter-pattern`, `01#34-revlib-adapter-pattern` |
@@ -21,7 +21,7 @@ in `docs/architecture/`, and the card only tells you which section to read.
 | Game rules, targeting, zones | `game-oi-behaviors` | `03#4-pure-game-model-and-targeting` |
 | Coordinator, behaviors, button bindings, recovery | `game-oi-behaviors` | `03#3-intent-ownership-replaces-wanted-state-writes`, `03#6-operator-interface` |
 | Config record, identity, tuning gate, release hash | `config-release` | `00#3-configuration-ownership-matrix` |
-| Tests, replay corpus, performance gates, release | `verification-replay` | `06#4-test-architecture`, `06#7-release-gates-and-provenance` |
+| Tests, replay, release gates | `verification-replay` | `06#4-test-architecture`, `06#7-release-gates-and-provenance` |
 | "Where does this constant belong?" | `config-release` | `00#3-configuration-ownership-matrix` |
 | "Why did this thing move?" | `runtime-arbitration` then `safety-faults-liveness` | `04#52-ownership-and-releases` |
 
@@ -31,7 +31,7 @@ in `docs/architecture/`, and the card only tells you which section to read.
 | --- | --- |
 | `src/main/java/frc/robot/framework/runtime/**`, `.../observation/**`, `.../snapshot/**`, `.../time/**` | `runtime-arbitration` |
 | `.../framework/intent/**`, anything that releases/downgrades a wanted state | `runtime-arbitration` |
-| `.../framework/safety/**`, `.../config/Preflight*`, power/current allocation | `safety-faults-liveness` |
+| `.../framework/safety/**`, `.../config/Preflight*`, brownout/shed policy | `safety-faults-liveness` |
 | `.../framework/mechanism/**`, `.../mechanisms/**`, any `<Name>IO*` | `mechanisms` |
 | `.../vision/**` | `vision-estimation` |
 | `.../drive/**`, `.../autos/**`, `deploy/autos/**` | `drive-paths-autos` |
@@ -49,7 +49,7 @@ If your change spans two rows, read both cards; they are each under ~1.5k tokens
 | stale write, displaced owner, `DEFAULT` | `04#52-ownership-and-releases`, `03#33-scoped-commands` |
 | tie-break, insertion order, hash iteration | `04#53-deterministic-resolution-algorithm` |
 | `uniformity`, `COAST`, `BRAKE`, `ACTIVE_HOLD` | `04#62-mechanism-specific-safe-responses` |
-| brownout, current limit, allocation | `04#73-power-as-a-shared-constraint` |
+| brownout, current limit, shed order | `04#73-power-as-a-shared-constraint` |
 | jam, stall, retry cap | `02#2-rollerindexer-template` (mechanism), `03#3-intent-ownership-replaces-wanted-state-writes` (policy) |
 | single-tag ambiguity, std dev, innovation | `02#84-filtering-policy`, `05#62-calibrated-trust` |
 | latency compensation, timestamp conversion | `04#42-time-domains`, `05#3-latency-is-part-of-the-controls-model` |
@@ -57,6 +57,7 @@ If your change spans two rows, read both cards; they are each under ~1.5k tokens
 | pinhole: placeholder calibration, unknown robot | `06#7-release-gates-and-provenance`, `07#22-preflight-is-a-capability-and-output-arming-decision` |
 | tuning gate | `01#74-deterministic-replay-rules`, `01#7-logging-telemetry-and-replay-specification` |
 | dependency direction, tier | `00#1-architectural-objective`, `00#2-tier-definitions` |
+| a rule that may have gone stale, an unmeasured budget | `00#5-expiry-and-retirement-rule` |
 
 ## The spec files
 

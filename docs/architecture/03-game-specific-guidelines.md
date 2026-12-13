@@ -273,8 +273,8 @@ Every phase declares the fields listed in [the autonomy specification](05-perfor
 - [ ] Bound every recovery and the complete routine; retain a known feasible fallback.
 - [ ] On end/interruption, clear rotation overrides and stop/retain mechanisms according to safety policy.
 - [ ] Log selected auto/config hash, phase transitions, time budget, path errors and recovery outcomes.
-- [ ] Pass both alliances, all zones, invalid selection/start, early disable and the fault-injection matrix.
-- [ ] Meet full-speed hardware success/time gates before competition selection.
+- [ ] Pass both alliances, all zones, invalid selection/start, early disable, and the fault table in [06 §5](06-verification-replay-and-release.md#5-fault-injection).
+- [ ] Run it at full speed enough times that you have seen it fail, or would be surprised if it did ([06 §6.3](06-verification-replay-and-release.md#63-does-it-actually-work)).
 
 ## 8. Volatile-layer definition of done
 

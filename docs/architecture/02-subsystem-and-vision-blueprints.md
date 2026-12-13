@@ -351,7 +351,9 @@ Trust policy:
 
 - Tag cameras: distance-interpolated x/y standard deviations are only a starting hypothesis; theta may be set high because MegaTag2 heading is gyro-constrained.
 - Quest: independent x/y/theta values; a starting point is `0.02 m`, `0.02 m`, `5°`, which requires calibration.
-- Fit trust by camera/source, tag geometry/count, ambiguity, range, motion and observed innovation. Validate reported uncertainty against measured error.
+- Fit trust by source and tag count, with distance as the main term; add ambiguity, motion or angle
+  terms only when measured error says the coarse buckets are wrong. Validate reported uncertainty
+  against measured error.
 - Reject non-finite distances/poses and invalid standard deviations before fusion.
 - A disagreeing source is rejected/quarantined using innovation and integrity, not majority vote alone. Tracking loss invalidates immediately; reacquisition requires stable fresh frames and bounded pose jump.
 - Do not describe a delivered measurement as accepted by the estimator unless CTRE confirms that distinction.
@@ -408,7 +410,7 @@ PhotonVision real and simulation adapters use the same observation pipeline:
 
 ### 8.9 Vision verification matrix
 
-The assertions below are vision-specific. Disconnect/loss, stress, replay and hardware cases are the shared fault matrix in [06 §5](06-verification-replay-and-release.md#5-fault-injection-matrix), the replay contract in [06 §2](06-verification-replay-and-release.md#2-deterministic-decision-core), and [06 §4.4](06-verification-replay-and-release.md#44-hardware-verification).
+The assertions below are vision-specific. Disconnect/loss, stress, replay and hardware cases are the shared fault table in [06 §5](06-verification-replay-and-release.md#5-fault-injection), the replay contract in [06 §2](06-verification-replay-and-release.md#2-deterministic-decision-core), and [06 §4.4](06-verification-replay-and-release.md#44-hardware-verification).
 
 | Test | Required assertion |
 | --- | --- |
@@ -416,7 +418,7 @@ The assertions below are vision-specific. Disconnect/loss, stress, replay and ha
 | Trust tests | Monotonic distance behavior where intended, correct Quest/camera theta policy |
 | Timestamp tests | Old/future frames handled; exactly one FPGA→CTRE conversion at sink |
 | Multi-source sim | Two cameras + Quest produce independent measurements without list/name aliasing |
-| Calibration | Reported trust matches observed error by range/motion/tag regime; innovations expose mount/calibration drift |
+| Calibration | Reported trust matches observed error at three ranges per tag count; innovations expose mount/calibration drift |
 
 ## 9. Telemetry/dashboard blueprint
 

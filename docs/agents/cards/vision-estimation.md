@@ -16,8 +16,9 @@ resets, out-of-order or stale frames, or a localization capability is involved.
   reject/quarantine impossible future stamps, log the reason. Never substitute wall-clock time.
 - Filtering before fusion: ambiguity, max |Z|, heading error, tag count/distance, innovation gates.
   Disagreement is resolved by innovation + integrity checks, **not** majority vote alone.
-- Trust is calibrated and per-context (single vs. multi tag, distance, motion). Freshness limits are
-  per consumer — a pose good enough for logging may be too old for shooting.
+- Trust is calibrated per source and tag count, with distance as the main term, and validated against
+  measured error. Freshness limits are per consumer — a pose good enough for logging may be too old
+  for shooting.
 - Estimator reset/reseed is atomic, timestamped, logged, and coordinated (drive/Quest/consumers).
   A single camera cannot reset global pose. Tracking loss invalidates that source in the next cycle;
   reacquisition goes through jump/stability checks.
@@ -47,7 +48,7 @@ resets, out-of-order or stale frames, or a localization capability is involved.
 - [ ] New source implements `VisionIO`, exposes disconnect/tracking/health and throttle hooks.
 - [ ] Frame timestamps converted once, at the sink; transport latency vs. compensation kept separate.
 - [ ] Rejection reason logged for every dropped frame, including queue overflow consequence.
-- [ ] Std devs reflect tag count/distance and are calibrated against measured error.
+- [ ] Std devs reflect tag count/distance and match measured error at the ranges you shoot from.
 - [ ] Any consumer states its own freshness limit and its behavior at that limit.
 - [ ] Reset path is coordinated and cannot be triggered by one source.
 - [ ] Simulation uses the same filter/trust code as real, with injected ground truth.

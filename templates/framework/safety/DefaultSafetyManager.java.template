@@ -16,7 +16,7 @@ import java.util.Map;
  *   <li>disabled mode replaces normal requests with configured disabled responses.
  * </ul>
  *
- * <p>Add collision, power and coupled-motion checks here as the robot acquires them.
+ * <p>Add configured interlock pairs and the brownout shed order here as the robot acquires them.
  */
 public final class DefaultSafetyManager implements SafetyManager {
   private final Map<String, SafeResponse> feedbackLossResponses;

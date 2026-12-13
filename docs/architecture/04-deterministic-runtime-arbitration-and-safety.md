@@ -40,18 +40,20 @@ The planes have different authority:
 
 ## 2. Rate and execution model
 
-Use device-local control for the fastest servo loops and a deterministic robot loop for coordination:
+Device-local control for the fastest servo loops; one deterministic robot loop for coordination.
 
 | Work | Normal execution | Contract |
 | --- | --- | --- |
-| Motor current/velocity/position servo | CTRE/REV controller | Highest-rate feedback remains on-device; robot sends trajectory/setpoint and limits |
-| CTRE odometry and status signals | Vendor high-rate sampling | Timestamped history; nominal 250 Hz on CAN FD is an input rate, not proof of robot-loop performance |
-| Robot control and arbitration | Fixed 20 ms period initially | A 10 ms period is permitted only after on-roboRIO jitter/overrun gates pass |
-| Physics simulation | Fixed 1–4 ms integrator where needed | Multiple deterministic substeps per robot cycle; never variable wall-clock steps |
-| Camera/network acquisition | IO adapters, possibly asynchronous | Timestamp and enqueue immutable observations; never mutate estimator/game state concurrently |
-| Logging/dashboard publication | End of cycle | Loss/coalescing policy must not affect control |
+| Motor servo | CTRE/REV controller | Highest-rate feedback stays on-device; the robot sends references and limits |
+| Robot control and arbitration | Fixed 20 ms period initially | 10 ms only after on-roboRIO jitter/overrun gates pass |
+| Physics simulation | Fixed 1–4 ms integrator where needed | Deterministic substeps per cycle, never variable wall-clock steps |
 
-The main robot loop is **soft real-time Java**, not a hard real-time operating system. Measure deadline misses, bound blocking calls, and put survival behavior in device limits and mechanism-specific safety responses.
+Camera acquisition and logging are IO-adapter concerns ([01 §3](01-core-framework-spec.md#3-hardware-abstraction-specification),
+[§7](01-core-framework-spec.md#7-logging-telemetry-and-replay-specification)): timestamp and enqueue,
+never mutate control state concurrently.
+
+The main robot loop is **soft real-time Java**, not a hard real-time OS. Measure deadline misses, bound
+blocking calls, and put survival behavior in device limits and mechanism-specific safe responses.
 
 ## 3. The per-cycle data contract
 
@@ -247,7 +249,7 @@ Safety consumes snapshots and proposed requests but does not depend on `GameCoor
 1. Request validity: finite numbers, correct units/range, current cycle, valid owner.
 2. Hardware-independent hard constraints: soft limits, direction interlocks, forbidden mechanism combinations.
 3. Feedback validity: whether the requested closed-loop/hold action is legal with current sensors.
-4. Coupled geometry: collision envelope and safe transition corridors.
+4. Coupled geometry: configured interlock pairs and transition rules.
 5. Dynamic/electrical envelope: speed, acceleration, current, voltage, traction and thermal budgets.
 6. Fault-specific degradation and lifecycle restrictions.
 
@@ -284,19 +286,25 @@ A motion planner and safety filter must use the same validated geometry/configur
 
 ### 7.1 Fault specification
 
-Every actionable fault is data-driven policy with executable code, not just an alert:
+A fault is a short data-driven policy in code, not a fault framework. Each actionable fault declares:
 
 ```text
 Fault ID / scope / affected capabilities
-Detection expression, validity requirements, debounce and clear expression
+Detection condition, validity requirements, debounce and clear condition
 Severity: INFO | DEGRADE | DISABLE_CAPABILITY | SAFE_MECHANISM | SAFE_ROBOT
 Latching behavior and reset authority
 Allowed intents and required safe response
-Maximum recovery attempts and total recovery time budget
-Telemetry, driver message and test cases
+Telemetry and driver message
 ```
 
-Fault transitions use the replay clock and snapshot values. Reset requires the configured clear condition plus any required explicit operator/test acknowledgement. Code restart or disable does not silently clear a latched physical fault.
+Six faults with these fields are a table. Sixty are a framework, and the framework is what nobody
+maintains. Retry limits and total time budgets belong to the behavior that retries
+([05 §8.2](05-performance-controls-and-autonomy.md#82-time-and-recovery-budgets)), not to the fault
+record.
+
+Fault transitions use the replay clock and snapshot values. Reset requires the configured clear
+condition plus any required explicit operator/test acknowledgement. Code restart or disable does not
+silently clear a latched physical fault.
 
 ### 7.2 Capability-based degraded operation
 
@@ -304,25 +312,33 @@ Decisions consume capabilities such as `LOCALIZATION_CONFIDENCE`, `ARM_FEEDBACK`
 
 | Condition | Required policy shape |
 | --- | --- |
-| One vision source disagrees | Reject/quarantine by innovation and integrity checks, not majority vote alone; continue with remaining sources while pose uncertainty permits; disable precision assists if integrity is insufficient |
-| Arm encoder becomes stale while moving | Invalidate feedback immediately, stop generating new references, execute the configured feedback-loss response, prohibit scoring/motion until revalidation |
-| Piece sensor missing | No autonomous presence/empty inference; auto-feed may be prohibited; an explicit timed operator shooting mode may remain if mechanically safe |
-| Camera/Quest tracking lost | Mark that source invalid in the next control cycle; do not fuse stale poses; reacquire through jump/stability checks |
-| Brownout/high current | Allocate finite current/torque budgets by configured function priority; shed optional loads before control-critical drive/steering |
-| Main-loop overrun | Preserve acquisition, arbitration, safety and output; shed optional NT/debug work and raise an overrun fault |
+| One vision source disagrees | Reject by innovation/integrity, not majority vote; keep fusing the rest while uncertainty permits; disable precision assists if integrity is insufficient |
+| Arm encoder stale while moving | Invalidate feedback, stop new references, apply the feedback-loss response, block scoring/motion until revalidated |
+| Piece sensor missing | No presence/empty inference; auto-feed may be prohibited; an explicitly timed operator mode may remain if mechanically safe |
+| Camera/Quest tracking lost | Mark the source invalid in the next cycle, do not fuse stale poses, reacquire through jump/stability checks |
+| Brownout/high current | Shed configured optional loads in their fixed order; per-motor limits remain the primary defense; raise a driver-visible fault |
+| Main-loop overrun | Preserve acquisition, arbitration, safety and output; shed optional NT/debug work; raise an overrun fault |
 
 These are required semantics; exact thresholds and whether a manual degraded mode is legal are season/mechanism configuration with tests.
 
 ### 7.3 Power as a shared constraint
 
-Per-motor current limits are not a robot power budget. A central power allocator:
+Robot power is shared, but it is not continuously allocated. Use these three layers in order and stop
+when brownouts stop happening.
 
-- Uses configured battery/PDP limits and measured voltage/current.
-- Reserves essential steering and controlled-stop authority before optional loads.
-- Allocates current/torque ceilings deterministically by priority and need.
-- Prevents recovery or spin-up from consuming the entire budget at once.
-- Logs requested versus granted budget and voltage-limited/shed reasons.
-- Interacts with traction and acceleration limits before output commit.
+1. **Per-motor limits.** Configured current/voltage limits per device, plus the mechanism config's
+   stall and thermal limit. This layer prevents most brownouts on its own and costs nothing.
+2. **Fixed-priority shedding.** A configured ordered list of optional loads (second flywheel, intake,
+   vision frame rate, LEDs) that drops when measured battery voltage stays below a threshold for a
+   configured window. Evaluated once per cycle in `AssessSafety`, deterministic, logged with reason.
+3. **Reserves by construction, not by solving.** Cap optional loads' current limits when building the
+   robot so steering and controlled-stop authority always remain available.
+
+What this section deliberately does **not** require: a continuous priority-based current/torque
+allocator inside the control loop. It needs a measured current draw for every mechanism that is wrong
+as soon as a gear ratio changes, it oscillates when two mechanisms contest a moving budget, and it
+returns a small fraction of what per-motor limits plus a shed list already give. Revisit only with a
+recorded competition failure that those layers did not prevent, and then as a bounded experiment.
 
 ## 8. Lifecycle and failure containment
 
@@ -336,15 +352,30 @@ Per-motor current limits are not a robot power budget. A central power allocator
 
 ### 8.1 Independent liveness
 
-The runtime records successful acquisition and output-commit heartbeats, but a monitor in the same process is diagnostic rather than independent protection against a process/main-loop failure. Supported device timeouts, neutral/disable behavior, and hardware limits provide the final containment layer where appropriate. Their actual behavior is validated for each mechanism; a stale device-side closed-loop request is not assumed safe merely because the Java loop stopped.
+The runtime records a heartbeat after successful acquisition and output commit, but a monitor in the
+same process is diagnostic, not containment. Containment is device-side: supported controller
+watchdog/timeout behavior, neutral mode, and hardware limits, validated once per mechanism on
+hardware. A stale device-side closed-loop request is not assumed safe merely because the Java loop
+stopped.
 
-A heartbeat represents a successful control cycle, not a live helper thread. Background threads must not continue refreshing a device watchdog while control is stuck. Process kill, main-loop stall, CAN loss, restart, and optional-compute loss are required fault scenarios. Exact contracts and tests are defined in [07](07-pragmatic-autonomy-and-match-operations.md#2-independent-liveness-and-match-day-preflight).
+Two rules are worth enforcing:
+
+- A heartbeat means a completed control cycle, never a live helper thread. No background thread may
+  keep refreshing a device watchdog while control is stuck.
+- Verify the firmware semantics you are relying on instead of trusting a method name.
+
+Process kill, main-loop stall, CAN loss, restart, and optional-compute loss go on the same low-energy
+teardown checklist as any other mechanism bring-up. Exact evidence is in
+[07 §2.3](07-pragmatic-autonomy-and-match-operations.md#23-livenesspreflight-evidence); do not build
+liveness bookkeeping beyond the heartbeat you already log.
 
 ### 8.2 Preflight and output arming
 
-Preflight evaluates the current snapshot and deployed identity/config/calibration bundle and produces capability-specific `GREEN`, `YELLOW`, or `RED` findings. Safety consumes those findings when deciding which normal actions may arm. `RED` never suppresses acquisition, health reporting, or a configured safe response.
-
-Preflight does not write actuators, and no construction-time check may move or zero a mechanism. Active diagnostics run only in disabled/test workflows with explicit energy controls. Continuous enabled checks are cheap and non-blocking. Begin with reporting-only integration and enable output gating only after its false-positive behavior and degraded-mode policy are validated; this does not relax existing hard limits or feedback-validity requirements.
+Preflight produces capability-specific `GREEN`/`YELLOW`/`RED` findings from the current snapshot and
+the deployed configuration; safety consumes them when deciding what may arm, and `RED` never
+suppresses acquisition, health reporting or a configured safe response. It never writes actuators, and
+no construction-time check may move or zero a mechanism. Content, phases and evidence are specified
+once, in [07 §2.2](07-pragmatic-autonomy-and-match-operations.md#22-preflight-is-a-capability-and-output-arming-decision).
 
 ## 9. Required decision trace and acceptance gates
 
@@ -352,26 +383,26 @@ Log at least:
 
 ```text
 Runtime/<cycleId>/timestamps, stage durations, queue depths, overruns
-Liveness/lastAcquireTimestamp, lastCommitTimestamp, heartbeatAge, restart events
-Preflight/revision, overallStatus, capability-specific findings and acknowledgements
+Liveness/heartbeatAge, restart events
+Preflight/overallStatus and per-check status/reason/capability
 Snapshot/<source>/timestamp, age, validity, freshness failures
 Intent/candidates, grants, denials, ownership transfers and reasons
 Safety/<fault>/state, capability, interlock, original/final request, limiting constraint
 Control/<mechanism>/reference, proposed request, final request, acknowledgement
 Estimator/<source>/innovation, acceptance/quarantine/reset events, covariance/integrity
-Power/requested, allocated, limited and shed current/torque
+Power/voltage, total current, shed events and reason
 ```
 
 A runtime implementation is complete only when tests demonstrate:
 
-- [ ] A command cannot read two different poses or mechanism positions in one cycle.
-- [ ] No command or asynchronous callback can bypass arbitration/safety and write IO.
-- [ ] Two requests arriving in one cycle produce the documented winner independent of scheduler insertion order.
-- [ ] Stale writes, command interruption, ownership transfer and disable cannot overwrite the current owner.
-- [ ] Composite resource acquisition is atomic.
-- [ ] Every safety modification and fallback has a logged reason.
-- [ ] Stale/disconnected/invalid feedback selects the tested mechanism-specific response.
-- [ ] Collision, power and current constraints hold even for malicious/invalid game requests.
-- [ ] Replaying the same observations/config produces the same grants, faults and control requests.
-- [ ] On-robot timing meets the numerical budgets in the performance and verification specifications.
-- [ ] Process/main-loop failure has demonstrated device/system-level containment, and preflight findings arm or degrade only their intended capabilities.
+- A command cannot read two different poses or mechanism positions in one cycle.
+- No command or asynchronous callback can bypass arbitration/safety and write IO.
+- Two requests arriving in one cycle produce the documented winner independent of scheduler insertion order.
+- Stale writes, command interruption, ownership transfer and disable cannot overwrite the current owner.
+- Composite resource acquisition is atomic, and every safety modification or fallback has a logged reason.
+- Stale/disconnected/invalid feedback selects the tested mechanism-specific response, and configured
+  interlock pairs hold even for invalid game requests.
+- Replaying the same observations/config produces the same grants, faults and control requests.
+- On-robot timing meets the three runtime gates in [05 §2](05-performance-controls-and-autonomy.md#2-performance-contract).
+- Process/main-loop failure has demonstrated device/system-level containment, and preflight findings arm
+  or degrade only their intended capabilities.

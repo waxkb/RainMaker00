@@ -346,8 +346,9 @@ For deterministic replay:
 4. Keep NetworkTables tuning inputs out of competition decisions or log them and treat them as replay inputs.
 5. Keep dashboard publication one-way. Dashboard values must not silently become robot state except explicit logged chooser/tuning inputs.
 6. Record the game wanted state and every readiness input so replay mismatches can be localized.
-7. Log asynchronous observation sequence/receipt order and configuration/calibration hashes so queue scheduling and changed tuning cannot masquerade as nondeterminism.
-8. Replay and compare arbitration grants, faults, safety decisions and committed requests cycle by cycle using [the replay regression contract](06-verification-replay-and-release.md).
+
+Sequence/receipt ordering, the full replay envelope and the cycle-by-cycle comparison rules are
+specified once in [06 §2](06-verification-replay-and-release.md#2-deterministic-decision-core).
 
 ## 8. Dashboard and telemetry layout
 
@@ -391,4 +392,4 @@ A new project is ready for mechanism work when it can:
 6. Record metadata, IO, commands, pose, path, health, and loop timing to WPILOG; open it in AdvantageScope.
 7. Replay a recorded drive/vision segment and compare grants, faults and committed requests without unlogged decision inputs.
 8. Demonstrate arbitration ownership-transfer/stale-write protection, safety projection and at least one degraded-mode recovery.
-9. Pass build, unit/property tests, simulation assertions, decision-replay corpus, target-hardware timing gates, and a real-robot drive/vision checkout.
+9. Pass build, unit/scenario tests, simulation assertions, replay of a stored scenario, target-hardware timing gates, and a real-robot drive/vision checkout.

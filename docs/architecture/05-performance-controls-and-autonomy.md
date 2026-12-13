@@ -23,39 +23,28 @@ Characterization data and validation scenario IDs
 
 A boolean `atSetpoint` is not a complete readiness contract. Readiness should expose measured error, tolerance, stable time, predicted time-to-ready, confidence, and limiting reason.
 
-### Provenance status for every numeric budget
+### The three runtime gates worth writing down
 
-Every numeric budget in this specification carries a status marker:
+For a 20 ms loop on a real roboRIO, three numbers are worth gating. Everything else on this page was
+previously a budget table with a provenance column; that table is gone because nobody re-measures
+sixteen numbers, and an unmeasured gate is worse than no gate ([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
 
-- `MEASURED` — justified by characterization data recorded for a named robot and build.
-- `TARGET` — initial engineering gate; replaced by `MEASURED` data, or tightened through a recorded review.
-- `UNVALIDATED` — placeholder; the release bundle must replace it before competition selection ([06 §7.2](06-verification-replay-and-release.md#72-required-gates)).
+| Metric | Starting gate | Measurement boundary |
+| --- | --- | --- |
+| Main-loop CPU duration | p50 ≤ 4 ms; p95 ≤ 8 ms; p99 ≤ 12 ms | BeginCycle through Publish |
+| Main-loop overruns | < 0.1% of enabled cycles; no unexplained repeated bursts | Nominal 20 ms deadline |
+| Steady-state control-path allocation | No avoidable allocation; ≤ 1 KiB/cycle p99 after warmup | BeginCycle through CommitOutputs |
 
-No budget in this specification may be `MEASURED` without a cited characterization record, and a number copied from another robot, a template default, or a spec example is never `MEASURED`.
+These are starting values, not measurements. Replace them with what this robot shows, and treat a
+loosening as a decision you can explain to a teammate in one sentence — not a record anyone audits.
 
-### Initial robot-level release budgets
+Everything measured but not gated — jitter, joystick-to-output latency, CAN utilization, log growth,
+heap drift, queue depth — is worth looking at **when you suspect it**, which is what
+[06 §6](06-verification-replay-and-release.md#6-performance-verification) is for.
 
-These are starting competition gates for a 20 ms robot loop. None is `MEASURED` on a named robot today; each starts as `TARGET` and tightens from measurements. A change that loosens one requires an explicit engineering review and a recorded reason.
-
-| Metric | Initial gate | Measurement boundary | Status |
-| --- | --- | --- | --- |
-| Main-loop CPU duration | p50 ≤ 4 ms; p95 ≤ 8 ms; p99 ≤ 12 ms | BeginCycle through Publish, real roboRIO | TARGET |
-| Main-loop overruns | < 0.1% of enabled cycles; no unexplained repeated bursts | Nominal 20 ms deadline | TARGET |
-| Loop-period jitter | absolute period error p99 ≤ 2 ms; p99.9 ≤ 5 ms, excluding explicitly logged DS startup/mode transitions | Actual BeginCycle timestamps, real roboRIO | TARGET |
-| Long control stall | No enabled stall > 100 ms; every stall has a cause | Runtime/watchdog plus log | TARGET |
-| Control-path allocation | No avoidable steady-state allocation; measured total ≤ 1 KiB/cycle p99 after warmup | BeginCycle through Commit; profiling plus allocation log | TARGET |
-| Heap stability | Post-GC live heap ≤ 60% of configured maximum; < 5% upward drift over 30-minute endurance run | Target JVM, repeated match workload | TARGET |
-| Joystick-to-granted-intent latency | p99 ≤ 25 ms | OI sample timestamp to grant timestamp | TARGET |
-| Joystick-to-output-request latency | p99 ≤ 40 ms | OI sample timestamp to device request commit | TARGET |
-| Vision algorithmic addition | p99 ≤ one control period beyond measured camera transport/processing | Frame receipt to estimator/control availability | TARGET |
-| Target calculation | p99 ≤ 2 ms; deterministic iteration cap | Snapshot in to complete solution | TARGET |
-| Control allocation | p99 ≤ 2 ms | Proposed requests through power/safety allocation | TARGET |
-| Decision replay | 100% cycle-equivalent decisions | Match/test corpus on pinned build/config | TARGET |
-| Logging backpressure | Zero control/decision-record drops; queue depth p99 < 50% capacity; overflow policy tested | WPILOG/NT queues during full-match and fault bursts | TARGET |
-| Communication headroom | CAN utilization p99 < 70% per bus; live NT below 50% of configured bandwidth budget | Worst validated match workload | TARGET |
-| Logging growth | Bounded queues; no sustained live heap growth | Full-match plus endurance runs | TARGET |
-
-Mechanism accuracy, spin-up, path error and auto time targets are established per physical design in `ControlPerformanceConfig`; no universal number may hide an unmeasured mechanism. Section 9 gives the required baseline metrics.
+Mechanism accuracy, spin-up, path error and auto time are set per physical design in
+`ControlPerformanceConfig`; no universal number may hide an unmeasured mechanism. §9 lists what to
+measure.
 
 ## 3. Latency is part of the controls model
 
@@ -108,7 +97,7 @@ The drive controller and trajectory generator account jointly for:
 - Steering rate and module optimization while moving.
 - Friction/traction limits and measured wheel slip.
 - Robot footprint, game-field constraints and collision regions.
-- Current power allocation shared with other mechanisms.
+- Configured per-motor limits and the brownout shed order ([04 §7.3](04-deterministic-runtime-arbitration-and-safety.md#73-power-as-a-shared-constraint)).
 
 A per-wheel force request is limited by motor capability and an available friction envelope; independently saturating chassis translation and rotation is not enough. When demand is infeasible, scale through a documented policy that preserves the most important control objective (for example path normal correction or heading) and logs the limiting wheel/constraint.
 
@@ -150,21 +139,30 @@ safe response and degraded capabilities
 - Use units at the mechanism boundary and characterized feedforward for gravity, friction, inertia and back-EMF as appropriate.
 - Generate feasible position/velocity/acceleration references; do not repeatedly step a position PID across a large travel and call that trajectory control.
 - Select control mode deliberately: torque/current for feed or launching dynamics, velocity for flywheels, position trajectories for mechanisms. Document device-loop tuning and units.
-- Compensate battery voltage and allocated current without allowing nominal feedforward to defeat safety limits.
+- Compensate battery voltage and the current headroom your limits allow, without letting nominal
+  feedforward defeat a safety limit.
 - Define readiness over an expected future event window. A shooter can be ready for the solution predicted at release, not merely close to a stale RPM target now.
 
 ### 5.2 Coupled motion
 
-Represent geometrically interacting mechanisms as one plant for planning even if IO remains separate.
+Mechanisms that can physically interfere need a shared safety fact, not a shared planner.
 
-- Maintain a conservative collision model derived from the same geometry used by safety.
-- Plan coordinated motion through safe corridors with velocity/acceleration/current constraints.
-- Forbid invalid state pairs and unsafe transition paths, not just unsafe final setpoints.
-- Schedule long motions early using predicted readiness and the active behavior's future needs.
-- If no feasible transition exists, reject the intent with a reason; never independently clamp two mechanisms into a new collision.
-- Validate the collision envelope with swept-volume simulation and slow physical checkout before speed optimization.
+- Derive the interlock from the same validated geometry configuration safety already uses, so there
+  is one source of truth for "may these two positions coexist".
+- Forbid invalid **pairs and transitions** with an explicit table (`arm lower while elevator above X`),
+  evaluated in `AssessSafety` after arbitration. A rejected intent logs the pair and the reason.
+- Clamp every target to travel limits inside the mechanism ([02 §4](02-subsystem-and-vision-blueprints.md#4-position-controlled-pivot-template)).
+  That cheap half covers the common failure: a target outside the legal band.
+- Sequence long motions in the behavior that owns both ([§8.2](#82-time-and-recovery-budgets),
+  [07 §3](07-pragmatic-autonomy-and-match-operations.md#3-temporal-whole-robot-scheduling)),
+  so interference is avoided by ordering rather than resolved inside a 20 ms loop.
 
-Unique mechanisms should have custom controllers. Reuse logging, observation, intent, safety and test contracts—not inheritance that forces every mechanism into roller/pivot/flywheel behavior.
+A costmap or searched corridor planner, swept-volume acceptance evidence, and "no feasible
+transition" rejection logic are **not required**. Build them only after a measured near-miss that the
+interlock table could not express, and keep the table as the fallback path either way.
+
+Unique mechanisms should have custom controllers. Reuse logging, observation, intent, safety and test
+contracts — not inheritance that forces every mechanism into roller/pivot/flywheel behavior.
 
 ## 6. Localization and estimator integrity
 
@@ -185,11 +183,15 @@ The filter logs acceptance/rejection reason, innovation, covariance/trust used, 
 
 ### 6.2 Calibrated trust
 
-- Fit camera/Quest/gyro/wheel noise models from stationary, straight, turning, slipping, single-tag, multi-tag and varying-distance datasets.
-- Use tag count, geometry, ambiguity, range, incidence angle, motion and measured source health where they add predictive value.
-- Validate that reported covariance/std-deviation corresponds to observed error; a numerically stable filter with overconfident covariance is still broken.
-- Track innovations and normalized error distributions by source and regime. Detect calibration drift and mount changes.
-- Do not blindly copy fixed std-deviations between cameras or robots.
+- Start with one standard deviation per source per tag count, from a distance sweep at three ranges
+  against a tape measure. That is about an hour per camera and covers most of the value.
+- Use tag count, distance and ambiguity as the coarse buckets. Add incidence angle, motion, or per-tag
+  terms only when measured error says the coarse buckets are wrong.
+- Check that reported covariance is the same order of magnitude as observed error. A numerically stable
+  filter with overconfident covariance is still broken.
+- Retune a source after a mount change. Never copy std deviations between cameras or robots.
+- Full regime datasets (stationary / straight / turning / slipping / varying distance) are a research
+  task, not a release gate. Run them when a specific accuracy question needs them.
 
 ### 6.3 Disagreement, loss, and recovery
 
@@ -262,24 +264,32 @@ Adapt only when expected value exceeds execution risk:
 - Route/target changes consume current pose integrity, measured piece availability, remaining time and route feasibility.
 - Replanning decisions are deterministic functions of logged inputs and configuration.
 - Keep a known feasible fallback route. A planner failure follows it or aborts safely.
-- Compare adaptive versus fixed versions on completion time and success distributions across a scenario corpus before competition selection.
+- Compare adaptive versus fixed versions on completion time and success across a few recorded runs
+  before competition selection.
 
 ### 8.4 Temporal scheduling of existing skills
 
-Before adding route adaptation, remove measured dead time between existing drive and mechanism actions. A skill exposes expected duration, readiness lead time, deadlines, resource/capability needs, measured completion, and safe interruption behavior; an authored temporal template can then request intake deployment or shooter preparation before arrival while retaining measured readiness gates.
+Before adding route adaptation, remove measured dead time between existing drive and mechanism actions:
+deploy the intake before arrival, spin up before the shot, rather than waiting for one to finish. That
+is a handful of lead-time constants over skills you already have.
 
-Temporal scheduling runs in `ProduceIntent` and submits ordinary candidates. It does not bypass arbitration, turn predicted readiness into physical readiness, or prove that overlapping motions are collision-free. The complete minimum contract, fallback semantics and required tests are in [07 §3](07-pragmatic-autonomy-and-match-operations.md#3-temporal-whole-robot-scheduling).
+Temporal scheduling runs in `ProduceIntent` and submits ordinary candidates. It does not bypass
+arbitration, turn predicted readiness into physical readiness, or prove that overlapping motions are
+collision-free. The minimum contract, fallback semantics and required tests are in
+[07 §3](07-pragmatic-autonomy-and-match-operations.md#3-temporal-whole-robot-scheduling). Do not build
+a scheduler search, a plan-versioning system, or a general skill framework to get two templates.
 
 ## 9. Required performance scorecard
 
-Every release publishes distributions by robot, configuration, auto and scenario across the measurements below. Targets are per physical design: they live in `ControlPerformanceConfig` alongside the characterization data that justifies them, and no number from another robot or from a spec example may be used in their place.
+Measure these when you are tuning, characterizing, or investigating — not on every release. Targets
+live in `ControlPerformanceConfig` next to the characterization data that justifies them.
 
 | Area | Required measurements |
 | --- | --- |
 | Drive path tracking | cross-track RMS/p95/max, heading RMS/p95, terminal error, saturation/slip |
 | Drive response | joystick-to-request, reference-to-measured response, stopping distance |
 | Pose | translation/heading error, innovation, jump rate, loss detection and recovery |
-| Flywheel/velocity mechanism | 10–90% spin-up, recovery after launch, steady-state error, readiness false-positive rate |
+| Flywheel/velocity mechanism | 10–90% spin-up, recovery after launch, steady-state error |
 | Position mechanism | move time, overshoot, settling, steady error, current/temperature, feedback-loss response |
 | Targeting | solver time/iterations/failures, intercept error, latency residual |
 | Autonomous | phase and total duration, measured-trigger success, recovery count/outcome |
@@ -287,14 +297,7 @@ Every release publishes distributions by robot, configuration, auto and scenario
 
 ### Competitive comparison
 
-For each major improvement, retain a baseline and compare:
-
-```text
-success rate and failure severity
-p50/p95/p99 completion time
-accuracy and energy/current cost
-control-loop timing and allocation cost
-recovery behavior under injected faults
-```
-
-Promote the simpler system unless the complex one demonstrates a material improvement without violating reliability/timing gates.
+When you consider replacing something that already works, keep a baseline and say what changed in one
+or two lines: success rate, p50/p95 completion time, and whether timing, safety interventions or
+faults regressed. Promote the simpler system unless the complex one wins on something you can point
+at. No formal statistical protocol is required to make that call.

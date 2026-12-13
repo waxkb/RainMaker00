@@ -86,7 +86,7 @@ IO adapters → vendor libraries                        (only layer that may)
 | Drive, odometry, path following, autos | `drive-paths-autos` | 01 §4–5, 05 §4 |
 | Game model, OI, behaviors, coordinator, auto routines | `game-oi-behaviors` | 03, 07 §3 |
 | Config records, identity, tuning gate, release bundle | `config-release` | 01 §2/§7, 06 §7 |
-| Tests, replay corpus, performance gates | `verification-replay` | 06 §1–6 |
+| Tests, replay, release gates | `verification-replay` | 06 §1–6 |
 
 Cross-cutting per-change checklist: §6. Full path/keyword map: `docs/agents/index.md`.
 
@@ -96,7 +96,7 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 
 1. Read the governing card's *Hard rules* and *Checklist* only.
 2. Reproduce with a test at the same layer: pure test for a policy/arbitration/safety decision,
-   sim test for control or mechanism behavior, replay corpus entry for a decision divergence.
+   sim test for control or mechanism behavior, stored replay scenario for a decision divergence.
 3. Fix the input, the policy, or the configuration — **never** relax validity, freshness, limits,
    arbitration or safety to make a test or a robot pass. If the fix genuinely requires changing an
    invariant, stop and ask; that is an architecture change.
@@ -111,8 +111,10 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 - [ ] One committed request per actuator per cycle, with owner/cycle/safety provenance.
 - [ ] Fault, stale-input and disable behavior for anything touched has a tested response.
 - [ ] Log/debug names still emitted; no new control-path read of DS/NT/wall clock.
-- [ ] If a contract changed, answer the nine reuse-acceptance questions in
-      `00#4-reuse-acceptance-rule-for-every-component`.
+- [ ] If a component became permanent, it passes the boundary gate in
+      `00#4-reuse-acceptance-rule-for-every-component` (`templates/verify/check_boundaries.sh`).
+- [ ] Nothing added to the docs can rot silently: no unmeasured budget presented as a gate, no status
+      markers, no waiver records (`00#5-expiry-and-retirement-rule`).
 
 ## 7. Where things are
 
