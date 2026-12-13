@@ -6,6 +6,7 @@
 #   * every NN#anchor / #anchor citation resolves to a real heading,
 #   * every markdown link target exists,
 #   * the invariant block in AGENTS.md is verbatim from spec 04 §1,
+#   * restated cycle-pipeline and safe-response names match their canonical 04 definitions,
 #   * every card is reachable from AGENTS.md or the index.
 #
 # Usage: ./scripts/check_agents_docs.sh [--quiet]
@@ -140,6 +141,84 @@ check_invariants() {
 }
 
 check_invariants
+
+# ------------------------------------------------------- duplication sync
+# The cycle pipeline and safe-response names are restated in other sheets;
+# keep them consistent with the canonical definitions in 04 §3 and 04 §6.2.
+# A rename or reorder that drifts here fails instead of producing a confident contradiction.
+spec01=$(spec_file_for 01)
+spec02=$(spec_file_for 02)
+spec04=$(spec_file_for 04)
+
+fenced_block() {  # fenced_block <section-start-regex> <section-end-regex> <file>
+  awk -v s="$1" -v e="$2" '
+    $0 ~ s {sec=1}
+    $0 ~ e {sec=0}
+    sec && /^```/ {inside=!inside; next}
+    sec && inside {print}
+  ' "$3"
+}
+
+canonical_stages=$(fenced_block '^## 3[.]' '^## 4[.]' "$spec04" \
+  | sed -nE 's/^[[:space:]]*[0-9]+\.[[:space:]]+([A-Za-z]+)[[:space:]]*$/\1/p')
+if [ -z "$canonical_stages" ]; then
+  bad "04 §3: no canonical cycle pipeline found to sync against"
+else
+  # 01 §6 restates the pipeline: must equal the canonical list exactly.
+  restated01=$(fenced_block '^## 6[.]' '^## 7[.]' "$spec01" \
+    | sed -nE 's/^[[:space:]]*(→[[:space:]]*)?([A-Z][A-Za-z]*)([[:space:](].*)?$/\2/p')
+  c_list=$(printf '%s\n' "$canonical_stages" | awk 'NF')
+  r_list=$(printf '%s\n' "$restated01" | awk 'NF')
+  if [ "$r_list" = "$c_list" ]; then
+    ok "01 §6 pipeline matches the canonical 04 §3 pipeline"
+  else
+    bad "01 §6 pipeline has drifted from the canonical 04 §3 pipeline"
+    diff <(printf '%s\n' "$c_list") <(printf '%s\n' "$r_list") | sed -n '1,20p' | sed 's/^/      /' || true
+  fi
+
+  # 02's mechanism lifecycle phases must be an order-preserving subset of the
+  # canonical pipeline; only the disable response may sit outside the stage list.
+  restated02=$(fenced_block '^### Runtime-participating' '^### Wanted' "$spec02" \
+    | sed -nE 's/^[[:space:]]*([A-Z][A-Za-z]*):[[:space:]]+.*/\1/p')
+  prev=0; drift=0
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    pos=$(printf '%s\n' "$canonical_stages" | grep -nxF -- "$name" | head -1 | cut -d: -f1 || true)
+    if [ -z "$pos" ]; then
+      if [ "$name" != "onDisable" ]; then
+        bad "02 lifecycle phase '$name' has no canonical 04 §3 definition"
+        drift=1
+      fi
+      continue
+    fi
+    if [ "$pos" -lt "$prev" ]; then
+      bad "02 lifecycle phase '$name' is out of canonical 04 §3 order"
+      drift=1
+    fi
+    prev=$pos
+  done <<<"$restated02"
+  [ "$drift" = 0 ] && ok "02 lifecycle phases are an order-preserving subset of 04 §3"
+fi
+
+# Safe-response names must come from the canonical 04 §6.2 table; no sheet may
+# invent or rename a response elsewhere.
+canonical_responses=$(awk '/^## 6[.]/ {f=1} /^## 7[.]/ {f=0} f' "$spec04" \
+  | sed -nE 's/^\|[[:space:]]*`([A-Z][A-Z_]*)`.*/\1/p')
+if [ -z "$canonical_responses" ]; then
+  bad "04 §6.2: no canonical safe-response table found to sync against"
+else
+  resp_fail=0
+  for f in "$specs"/*.md; do
+    [ "$f" = "$spec04" ] && continue
+    for name in $(grep -ohE '`?[A-Z]+(_[A-Z]+)*_(TORQUE|HOLD|STOP|RETREAT|ONLY|OUTPUT)`?' "$f" | tr -d '`' | sort -u || true); do
+      if ! printf '%s\n' "$canonical_responses" | grep -qxF -- "$name"; then
+        bad "$(basename "$f"): safe-response name '$name' has no canonical 04 §6.2 definition"
+        resp_fail=1
+      fi
+    done
+  done
+  [ "$resp_fail" = 0 ] && ok "safe-response names match 04 §6.2"
+fi
 
 # ---------------------------------------------------------------- coverage
 check_coverage() {

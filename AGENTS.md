@@ -134,4 +134,5 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 - `docs/agents/*` is a router. It must not become a second spec: no new requirements, no
   paraphrased thresholds, no duplicated tables. Add pointers, not content.
 - After editing a heading in `docs/architecture/`, run `./scripts/check_agents_docs.sh` — it fails on
-  broken anchors, over-budget files, and invariant drift against `04 §1`.
+  broken anchors, over-budget files, invariant drift against `04 §1`, and duplication drift of the
+  cycle pipeline and safe-response names.

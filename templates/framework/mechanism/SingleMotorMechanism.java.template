@@ -100,7 +100,7 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
   @Override
   public void acquire(CycleContext context) {
     io.updateInputs(inputs);
-    Logger.processInputs("Subsystems/" + config.name, inputs);
+    Logger.processInputs("Mechanisms/" + config.name, inputs);
 
     disconnectedAlert.set(config.installed && !inputs.connected);
     boolean followersOk = true;

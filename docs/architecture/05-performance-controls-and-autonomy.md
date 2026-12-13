@@ -23,27 +23,37 @@ Characterization data and validation scenario IDs
 
 A boolean `atSetpoint` is not a complete readiness contract. Readiness should expose measured error, tolerance, stable time, predicted time-to-ready, confidence, and limiting reason.
 
+### Provenance status for every numeric budget
+
+Every numeric budget in this specification carries a status marker:
+
+- `MEASURED` — justified by characterization data recorded for a named robot and build.
+- `TARGET` — initial engineering gate; replaced by `MEASURED` data, or tightened through a recorded review.
+- `UNVALIDATED` — placeholder; the release bundle must replace it before competition selection ([06 §7.2](06-verification-replay-and-release.md#72-required-gates)).
+
+No budget in this specification may be `MEASURED` without a cited characterization record, and a number copied from another robot, a template default, or a spec example is never `MEASURED`.
+
 ### Initial robot-level release budgets
 
-These are starting competition gates for a 20 ms robot loop. Tighten them from measurements. A change that loosens one requires an explicit engineering review and a recorded reason.
+These are starting competition gates for a 20 ms robot loop. None is `MEASURED` on a named robot today; each starts as `TARGET` and tightens from measurements. A change that loosens one requires an explicit engineering review and a recorded reason.
 
-| Metric | Initial gate | Measurement boundary |
-| --- | --- | --- |
-| Main-loop CPU duration | p50 ≤ 4 ms; p95 ≤ 8 ms; p99 ≤ 12 ms | BeginCycle through Publish, real roboRIO |
-| Main-loop overruns | < 0.1% of enabled cycles; no unexplained repeated bursts | Nominal 20 ms deadline |
-| Loop-period jitter | absolute period error p99 ≤ 2 ms; p99.9 ≤ 5 ms, excluding explicitly logged DS startup/mode transitions | Actual BeginCycle timestamps, real roboRIO |
-| Long control stall | No enabled stall > 100 ms; every stall has a cause | Runtime/watchdog plus log |
-| Control-path allocation | No avoidable steady-state allocation; measured total ≤ 1 KiB/cycle p99 after warmup | BeginCycle through Commit; profiling plus allocation log |
-| Heap stability | Post-GC live heap ≤ 60% of configured maximum; < 5% upward drift over 30-minute endurance run | Target JVM, repeated match workload |
-| Joystick-to-granted-intent latency | p99 ≤ 25 ms | OI sample timestamp to grant timestamp |
-| Joystick-to-output-request latency | p99 ≤ 40 ms | OI sample timestamp to device request commit |
-| Vision algorithmic addition | p99 ≤ one control period beyond measured camera transport/processing | Frame receipt to estimator/control availability |
-| Target calculation | p99 ≤ 2 ms; deterministic iteration cap | Snapshot in to complete solution |
-| Control allocation | p99 ≤ 2 ms | Proposed requests through power/safety allocation |
-| Decision replay | 100% cycle-equivalent decisions | Match/test corpus on pinned build/config |
-| Logging backpressure | Zero control/decision-record drops; queue depth p99 < 50% capacity; overflow policy tested | WPILOG/NT queues during full-match and fault bursts |
-| Communication headroom | CAN utilization p99 < 70% per bus; live NT below 50% of configured bandwidth budget | Worst validated match workload |
-| Logging growth | Bounded queues; no sustained live heap growth | Full-match plus endurance runs |
+| Metric | Initial gate | Measurement boundary | Status |
+| --- | --- | --- | --- |
+| Main-loop CPU duration | p50 ≤ 4 ms; p95 ≤ 8 ms; p99 ≤ 12 ms | BeginCycle through Publish, real roboRIO | TARGET |
+| Main-loop overruns | < 0.1% of enabled cycles; no unexplained repeated bursts | Nominal 20 ms deadline | TARGET |
+| Loop-period jitter | absolute period error p99 ≤ 2 ms; p99.9 ≤ 5 ms, excluding explicitly logged DS startup/mode transitions | Actual BeginCycle timestamps, real roboRIO | TARGET |
+| Long control stall | No enabled stall > 100 ms; every stall has a cause | Runtime/watchdog plus log | TARGET |
+| Control-path allocation | No avoidable steady-state allocation; measured total ≤ 1 KiB/cycle p99 after warmup | BeginCycle through Commit; profiling plus allocation log | TARGET |
+| Heap stability | Post-GC live heap ≤ 60% of configured maximum; < 5% upward drift over 30-minute endurance run | Target JVM, repeated match workload | TARGET |
+| Joystick-to-granted-intent latency | p99 ≤ 25 ms | OI sample timestamp to grant timestamp | TARGET |
+| Joystick-to-output-request latency | p99 ≤ 40 ms | OI sample timestamp to device request commit | TARGET |
+| Vision algorithmic addition | p99 ≤ one control period beyond measured camera transport/processing | Frame receipt to estimator/control availability | TARGET |
+| Target calculation | p99 ≤ 2 ms; deterministic iteration cap | Snapshot in to complete solution | TARGET |
+| Control allocation | p99 ≤ 2 ms | Proposed requests through power/safety allocation | TARGET |
+| Decision replay | 100% cycle-equivalent decisions | Match/test corpus on pinned build/config | TARGET |
+| Logging backpressure | Zero control/decision-record drops; queue depth p99 < 50% capacity; overflow policy tested | WPILOG/NT queues during full-match and fault bursts | TARGET |
+| Communication headroom | CAN utilization p99 < 70% per bus; live NT below 50% of configured bandwidth budget | Worst validated match workload | TARGET |
+| Logging growth | Bounded queues; no sustained live heap growth | Full-match plus endurance runs | TARGET |
 
 Mechanism accuracy, spin-up, path error and auto time targets are established per physical design in `ControlPerformanceConfig`; no universal number may hide an unmeasured mechanism. Section 9 gives the required baseline metrics.
 

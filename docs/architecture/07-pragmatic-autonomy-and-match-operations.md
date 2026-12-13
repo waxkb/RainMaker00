@@ -101,12 +101,12 @@ Preflight/<check>/status, reason, capability, acknowledgement
 
 Acceptance requires:
 
-- Process kill, main-loop stall, code restart, CAN loss, and coprocessor loss tests at low energy before any elevated-energy test.
+- Low-energy fault tests precede elevated-energy ones: process kill, main-loop stall, code restart, CAN loss, coprocessor loss.
 - A demonstrated hardware result for every mechanism's stale-request and disable behavior; no inferred “safe” checkbox.
 - RED blocks only the intended normal authority and never disables safe responses or health reporting.
-- YELLOW identifies exactly what remains available and what is lost.
+- YELLOW names exactly what remains available and what is lost.
 - Sensor removal, placeholder calibration, missing auto assets, and unknown robot identity produce deterministic reports.
-- The normal disabled preflight completes within the team's operational target and requires no log archaeology to diagnose a RED result.
+- Disabled preflight completes within the team's operational target, and a RED result is diagnosable from the report alone.
 - Reboot/restart cannot resurrect old ownership or intents, active path overrides, or a one-shot diagnostic motion.
 
 ## 3. Temporal whole-robot scheduling
@@ -181,7 +181,7 @@ Temporal/replanReason, workCount, fallbackSelected
 Temporal/sequentialWaitSeconds and overlappedWaitSeconds
 ```
 
-Compare the temporal and sequential versions on the same scenario corpus and hardware setup. Report cycle/phase completion-time distributions, success, false readiness predictions, current/energy cost, safety interventions, and driver overrides. Promotion requires a material time or reliability improvement without increased safety violations, unbounded recovery, or missed runtime gates.
+Compare temporal and sequential versions on the same scenario corpus and hardware setup, reporting cycle/phase completion-time distributions, success, false readiness predictions, current/energy cost, safety interventions, and driver overrides. Promotion needs a material time or reliability gain without more safety violations, unbounded recovery, or missed runtime gates; the shared adoption and scorecard rule in [§1](#1-purpose-and-adoption-rule) applies.
 
 Minimum tests:
 
@@ -296,15 +296,15 @@ Task/<consumer>/selectedTrack, selectionReason, freshness/confidence gates
 
 Acceptance requires:
 
-- Disconnect, process restart, heartbeat freeze, clock-sync loss, frame burst, duplicate frame, stale frame, and malformed/non-finite observation tests.
+- Fault tests: disconnect, process restart, heartbeat freeze, clock-sync loss, frame burst/duplicates/stale frames, and malformed or non-finite observations.
 - Precision consumers stop using source data within their declared freshness/time-validity deadline.
 - Coprocessor loss leaves basic drive and configured degraded behavior operational.
-- Track count, association work, and queue use remain bounded under pathological input.
+- Track count, association work, and queue use stay bounded under pathological input.
 - An old frame cannot undo a newer track expiry, estimator reset, or source restart.
 - Replaying the same logged observations and health/time inputs reproduces association, track transitions, and task selection.
 - Hardware evaluation reports timestamp error/uncertainty and task-relevant detection/track performance, not only detector confidence.
 
-The first promotion gate is a useful measured task—for example, successful acquisition of a known game-piece class—while retaining the existing driver/path fallback. A camera demo or high detector confidence alone is not promotion evidence.
+Promotion requires a measured task result — e.g., successful acquisition of a known game-piece class — with the existing driver/path fallback retained. A camera demo or high detector confidence alone is not evidence.
 
 ## 5. Delivery order and definition of done
 
@@ -312,7 +312,7 @@ The first promotion gate is a useful measured task—for example, successful acq
 
 1. Add the read-only preflight report and dashboards.
 2. Document and test device timeout/disable semantics for every physical mechanism.
-3. Add process-kill, stall, restart, and optional-source-loss scenarios to the fault corpus.
+3. Add process-kill, stall, restart, and optional-source-loss scenarios to the fault corpus (evidence list: §2.3).
 4. Enable only proven capability-specific RED/YELLOW gating.
 
 ### Slice B — Faster existing behaviors

@@ -18,6 +18,14 @@ The reusable target specification is in [`../architecture/`](../architecture/). 
 Where this directory says **current**, **extract**, or **source**, it is describing the analyzed
 implementation, not the target design.
 
+## Recorded migration decisions
+
+Decisions the architecture specifications delegate to this directory:
+
+| Decision | Canonical target | Authority |
+| --- | --- | --- |
+| Consolidate `Subsystems/<name>/*` log keys (including `Logger.processInputs` paths in the mechanism templates) onto the mechanism namespace | `Mechanisms/<name>/*` | Spec 01 §7.2 |
+
 ## Contents
 
 | Document | Purpose |

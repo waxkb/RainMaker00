@@ -222,7 +222,7 @@ For an optimization, require:
 
 A single successful auto is a smoke test. Before competition selection, establish a declared run count and success criterion for each routine at full speed on the actual robot. Include battery range and realistic field variation. Track failures by physical cause versus decision defect, and reproduce decision defects in replay before changing policy.
 
-Suggested initial release ambition for primary autos: at least 20 consecutive full-speed hardware executions with no software-caused unrecovered failure, plus the complete simulated fault matrix.
+Initial release target for primary autos, per the provenance markers in [05 §2](05-performance-controls-and-autonomy.md#2-performance-contract): at least 20 consecutive full-speed hardware executions with no software-caused unrecovered failure, plus the complete simulated fault matrix. The count is declared per routine with recorded justification; a lower count is a §7.3 waiver in the release record, not a silent relaxation.
 
 ## 7. Release gates and provenance
 
@@ -245,23 +245,31 @@ The gate is a current preflight report from the exact deployed bundle: `GREEN`, 
 
 ### 7.2 Required gates
 
+Every gate below blocks promotion when failing. Waivers apply only to the scorecard-reporting gates in §7.3.
+
 - [ ] Build, static analysis, format, dependency-direction and package-cycle checks pass.
 - [ ] No forbidden direct hardware/DS/clock/dashboard reads in decision code.
 - [ ] Unit/property/model-based and simulation assertion suites pass.
 - [ ] Full decision corpus replays without unexplained divergence.
 - [ ] All selected autos and OI conflict/interruption/disable scenarios pass.
-- [ ] Runtime p50/p95/p99, overruns, allocation/GC and queues meet target-hardware budgets.
-- [ ] Drive, estimator, mechanism, targeting and auto scorecards meet configured physical gates.
 - [ ] Required fault/degraded-mode tests pass with documented safety responses.
 - [ ] Real robot identity and every deployed calibration/config hash match the tested release.
 - [ ] Current preflight is GREEN or has an explicitly reviewed YELLOW degraded state; no unresolved RED capability is used, and process/stall/restart containment has hardware evidence.
-- [ ] No placeholder calibration, unknown robot fallback, test-only interlock relaxation or stale global path override remains.
+- [ ] No placeholder calibration, unknown robot fallback, test-only interlock relaxation, stale global path override, or `UNVALIDATED` performance budget ([05 §2](05-performance-controls-and-autonomy.md#2-performance-contract)) remains in the competition bundle.
 - [ ] Driver/operator documentation and dashboard agree with actual priority/degraded behavior.
 
-A failed numerical gate blocks promotion. “The robot looked fine” is not a waiver. Any exceptional competition override is explicit, visible in the release record, and re-tested afterward.
+### 7.3 Scorecard-reporting gates
+
+Numerical gates are compared against configured budgets on every release. Each may pass with a recorded reason (“waiver”) visible in the release record and re-tested before the next promotion. A waiver never applies to a §7.2 gate, and an unwritten waiver blocks promotion like a failed gate.
+
+- [ ] Runtime p50/p95/p99, overruns, allocation/GC and queues meet target-hardware budgets.
+- [ ] Drive, estimator, mechanism, targeting and auto scorecards meet configured physical gates.
+- [ ] Per-routine auto run counts and success criteria (§6.3) are met or waived with a recorded reason.
+
+A failed §7.2 gate blocks promotion; a failed §7.3 gate requires an explicit waiver. “The robot looked fine” is not a waiver. Any exceptional competition override is visible in the release record and re-tested afterward.
 
 ## 8. Definition of done
 
 Any surprising match decision localizes to a cycle with its inputs, owner, safety state and outputs; historical failures run automatically as regression scenarios; faults produce tested capability-specific degradation rather than ad hoc special cases or total failure; and at least one season of match/test logs forms a versioned corpus used in routine development. Framework code stays small because engineering effort goes into characterization, control quality, recovery and driver assistance rather than hypothetical reuse.
 
-Release promotion is decided only by the gates in [§7.2](#72-required-gates). This section states the outcome those gates exist to produce; it is not a second checklist.
+Release promotion is decided by the gates in [§7.2](#72-required-gates) and the waivers recorded under [§7.3](#73-scorecard-reporting-gates). This section states the outcome those gates exist to produce; it is not a second checklist.

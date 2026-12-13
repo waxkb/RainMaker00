@@ -3,7 +3,7 @@
 **Load when:** camera sources, AprilTag filtering, std-dev/trust models, pose fusion, estimator
 resets, out-of-order or stale frames, or a localization capability is involved.
 **Governing spec:** [`02 §8`](../../architecture/02-subsystem-and-vision-blueprints.md),
-[`05 §6`](../../architecture/05-performance-controls-and-autonomy.md), `01 §4.3`.
+[`05 §6`](../../architecture/05-performance-controls-and-autonomy.md).
 
 ## Hard rules
 
@@ -30,12 +30,11 @@ resets, out-of-order or stale frames, or a localization capability is involved.
 
 1. `02#81-source-neutral-seam`, `#82-injected-configuration`, `#83-source-neutral-records`.
 2. `02#84-filtering-policy`, `#85-pose-consumer-integration`.
-3. `01#43-vision-to-odometry-data-flow`.
-4. `05#61-measurement-pipeline`, `#62-calibrated-trust`, `#63-disagreement-loss-and-recovery`,
+3. `05#61-measurement-pipeline`, `#62-calibrated-trust`, `#63-disagreement-loss-and-recovery`,
    `#64-ground-truth-and-error-reporting`.
-5. The adapter you are touching: `02#86-limelight-adapter-contract`,
+4. The adapter you are touching: `02#86-limelight-adapter-contract`,
    `#87-photonvision-realsim-contract`, `#88-questnav-adapter-contract`.
-6. `02#89-vision-verification-matrix` before claiming it works.
+5. `02#89-vision-verification-matrix` before claiming it works.
 
 ## Template entry points
 

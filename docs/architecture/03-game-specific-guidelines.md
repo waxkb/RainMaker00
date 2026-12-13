@@ -1,5 +1,20 @@
 # 03 — Game Intent, OI, Commands, and Autonomous Behavior
 
+## 0. Binding vs pointer map
+
+This sheet is binding where its rules exist only here; elsewhere it points, and the cited spec governs. Reading a card that cites this sheet still requires the cited sections — a pointer is a reference, not a relaxation.
+
+| Binding here | Governing citation elsewhere |
+| --- | --- |
+| §1 package layout and game-tier dependencies | Tier rules: 00 §1, §3 |
+| §2 environment input record and service seams | Snapshot and freshness: 04 §4; arbitration: 04 §5 |
+| §3 coordinator, candidate, and command lifecycle | Grant/transfer algorithm and ownership rules: 04 §5 |
+| §5 composition contract, timeout outcomes, anti-patterns | Phase contract and recovery budgets: 05 §8 |
+| §6 operator-interface checklists | Liveness and degraded policy: 07 §2 |
+| §7.3 auto setup and release checklist | Phase contract and time budgets: 05 §8.1 |
+
+§4 (pure game model and targeting) and §7.1–§7.2 are pointers: 05 §7 and 05 §8 govern respectively.
+
 ## 1. The game is a replaceable client, not an output controller
 
 The permanent and semi-permanent layers provide snapshots, motion, sensing, localization, path following, arbitration, safety, and lifecycle. The volatile layer answers:

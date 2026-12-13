@@ -37,7 +37,7 @@ replay divergence, or preparing a release.
    `#43-simulation-assertions`, `#44-hardware-verification`.
 4. `06#5-fault-injection-matrix`, `06#61-runtime-instrumentation`, `#62-distributions-and-comparisons`.
 5. `05#2-performance-contract` (budgets table), `05#9-required-performance-scorecard`.
-6. `06#72-required-gates`, `#8-definition-of-done`, `04#9-required-decision-trace-and-acceptance-gates`.
+6. `06#72-required-gates`, `#73-scorecard-reporting-gates`, `#8-definition-of-done`, `04#9-required-decision-trace-and-acceptance-gates`.
 
 ## Template entry points
 

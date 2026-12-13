@@ -93,6 +93,8 @@ public class MechanismIOInputs {
 
 Use arrays only when independent motor health/feedback matters; document index 0 as leader and cover every motor with disconnect alerts. Do not fabricate unavailable data: add explicit connection/fault fields or an availability flag for signals such as supply current.
 
+This is the single canonical inputs contract. Every `updateInputs()` fills `sampleTimestampSeconds` and increments `sequence`; the mechanism blueprints in `02 §2–§6` extend it with mechanism-specific fields and do not restate these shared fields.
+
 ### 3.3 Phoenix 6 adapter pattern
 
 Required pattern:
@@ -197,18 +199,18 @@ In the target runtime, drive command factories are lifecycle adapters that submi
 
 ### 4.3 Vision-to-odometry data flow
 
-```text
-Camera/Quest adapter
-  → PoseObservation(timestampSeconds, Pose3d, tags, ambiguity, distance, type)
-  → Vision filtering and source-specific standard deviations
-  → VisionMeasurement(timestampSeconds, Pose2d, [xStd, yStd, thetaStd])
-  → VisionMeasurementSink
-  → CTRE addVisionMeasurement(pose, Utils.fpgaToCurrentTime(timestamp), stdDevs)
-```
+The full pipeline — camera/Quest adapters → `PoseObservation` → filtering and source-specific
+standard deviations → `VisionMeasurement` → `VisionMeasurementSink` → CTRE `addVisionMeasurement` —
+is specified canonically in [02 §8](02-subsystem-and-vision-blueprints.md#8-standard-vision-integration-blueprint).
+Drive-facing rules on top of it:
 
-Convert FPGA time to the estimator's time domain exactly once at the sink. Name the record field `timestampSeconds` and document its FPGA epoch. Do not mix epochs in camera adapters; `samplePoseAt()` applies the same conversion.
-
-Keep “delivered” and “accepted” distinct. A boolean that means “measurements were delivered this cycle” must be named accordingly; add estimator acceptance diagnostics where the vendor exposes them.
+- The estimator consumes the cycle's post-fusion pose; drive and control code never read camera or
+  vision objects directly.
+- FPGA→CTRE time is converted exactly once, at the sink; `samplePoseAt()` applies the same epoch.
+  Do not mix epochs in camera adapters.
+- “Delivered” and “accepted” are distinct. A boolean that means “measurements were delivered this
+  cycle” must be named accordingly; add estimator acceptance diagnostics where the vendor exposes
+  them.
 
 ## 5. BLine integration pipeline
 
@@ -300,7 +302,7 @@ Brownout voltage is robot electrical policy, not universal framework truth. Put 
 
 ### 7.2 Log namespaces
 
-Standardize the existing useful hierarchy and eliminate spacing/casing drift:
+Mechanism keys use `Mechanisms/<name>/*` as the one canonical convention. The source codebase's `Subsystems/<name>/*` log keys consolidate onto it; the migration task is recorded in [`../refactor/`](../refactor/README.md). Standardize the existing useful hierarchy and eliminate spacing/casing drift:
 
 ```text
 Robot/LoopTiming/*
@@ -312,8 +314,7 @@ Swerve/Pigeon/*
 Vision/<source>/*                  AutoLogged inputs
 Vision/AcceptedMeasurements
 Vision/Stats/*
-Mechanisms/<name>/*                wanted/internal/previous/control/readiness
-Subsystems/<name>/*                AutoLogged IO inputs (or migrate all under Mechanisms)
+Mechanisms/<name>/*                AutoLogged IO inputs plus wanted/internal/previous/control/readiness
 Commands/<name>/Running
 Autos/BLine/*
 Tuning/<name>/*
@@ -321,7 +322,7 @@ Game/<coordinator>/*               volatile
 Dashboard/...                      only if separate presentation is necessary
 ```
 
-Pick one convention and migrate documentation and dashboards together. AutoLogged inputs appear under the logging framework's input/output areas in AdvantageScope; do not duplicate them manually.
+Migrate documentation and dashboards together with the code. AutoLogged inputs appear under the logging framework's input/output areas in AdvantageScope; do not duplicate them manually.
 
 ### 7.3 Required outputs per cycle
 

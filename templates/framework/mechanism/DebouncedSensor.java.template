@@ -34,7 +34,7 @@ public final class DebouncedSensor extends SubsystemBase implements ControlParti
   @Override
   public void acquire(CycleContext context) {
     io.updateInputs(inputs);
-    Logger.processInputs("Subsystems/" + name, inputs);
+    Logger.processInputs("Mechanisms/" + name, inputs);
     if (debouncer == null) {
       debouncer = new ReplayDebouncer(debounceSeconds, context.time());
     }

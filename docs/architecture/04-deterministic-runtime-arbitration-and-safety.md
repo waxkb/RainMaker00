@@ -198,6 +198,8 @@ Resources represent controllable authority, not hardware objects: for example `D
 
 The payload expresses intent (`score this solution`, `follow this trajectory`, `hold intake deployed`), not a vendor output. Mechanism control remains below arbitration.
 
+`requestId` is assigned by the arbiter registry, never by the candidate: monotonically increasing at candidate registration, unique per owner, and stable across cycles and robot restarts. Candidates registered within one cycle receive distinct IDs in a deterministic registration order. An ID is never derived from candidate-list position, map iteration order, or callback accident — the tie-break in §5.3 depends on this stability.
+
 ### 5.2 Ownership and releases
 
 - A command owns a resource only while it is the winning candidate for that resource in the current cycle. Ownership is recomputed every cycle; there is no standing grant that survives without a candidate.

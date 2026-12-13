@@ -29,7 +29,7 @@ provenance, deploy bundle, or "where does this constant belong" is involved.
 
 1. `00#4-configuration-ownership-matrix`, `00#2-what-zero-change-means`.
 2. `01#2-composition-root-and-robot-variants`, `01#74-deterministic-replay-rules`.
-3. `06#7-release-gates-and-provenance`, `#71-match-day-preflight`, `#72-required-gates`.
+3. `06#7-release-gates-and-provenance`, `#71-match-day-preflight`, `#72-required-gates`, `#73-scorecard-reporting-gates`.
 4. `07#22-preflight-is-a-capability-and-output-arming-decision` (how config failure becomes `RED`).
 
 ## Template entry points

@@ -21,14 +21,14 @@ mechanisms/<name>/
 
 ### Runtime-participating lifecycle
 
-Use a shared lifecycle only where the contract is stable, and split the phases regardless of inheritance:
+Use a shared lifecycle only where the contract is stable, and split the phases regardless of inheritance. The phase names and order are the canonical runtime pipeline of [04 §3](04-deterministic-runtime-arbitration-and-safety.md#3-the-per-cycle-data-contract), restricted to mechanism participation:
 
 ```text
 AcquireInputs:   io.updateInputs(inputs) with timestamps/validity; process raw log
 EstimateState:   update measured state, readiness, jam/stall/fault evidence
 ProduceIntent:   coordinated owner submits/renews intent; no IO output
 PlanAndControl:  granted target becomes a feasible continuous reference
-ResolveSafety:   independent constraints select/modify/reject the request
+ResolveConstraints: independent constraints select/modify/reject the request
 CommitOutputs:   one actuator write with cycle/owner/safety provenance
 Publish:         log measured/reference/committed state and limiting reasons
 
@@ -66,19 +66,19 @@ Requirements:
 
 **Use for:** intake rollers, hopper rollers, indexers, conveyors, simple feeders.
 
-**Contract:**
+**Contract:** the inputs class extends the shared contract in
+[01 §3.2 minimum motor input contract](01-core-framework-spec.md#32-minimum-motor-input-contract);
+only the multi-motor delta is shown here:
 
 ```java
 public interface RollerIO extends StateMachineSubsystemIO<RollerIOInputsAutoLogged> {
   @AutoLog
   public static class RollerIOInputs {
+    // Delta from 01 §3.2: connected and the measured fields are per-motor
+    // arrays (velocityRPM in RPM units); sequence/timestamp/validity still
+    // required on every update.
     public boolean[] connected = new boolean[] {false};
-    public String validity = "UNKNOWN";
-    public double sampleTimestampSeconds = Double.NaN;
     public double[] velocityRPM = new double[] {Double.NaN};
-    public double[] appliedVolts = new double[] {0.0};
-    public double[] statorCurrentAmps = new double[] {Double.NaN};
-    public double[] supplyCurrentAmps = new double[] {Double.NaN};
   }
 
   void setDutyCycle(double dutyCycle);
@@ -137,19 +137,15 @@ Put coast behavior in the mechanism config, not in a robot-type switch. If simul
 
 ### IO contract
 
+The inputs class extends [01 §3.2 minimum motor input contract](01-core-framework-spec.md#32-minimum-motor-input-contract);
+only the mechanism-specific delta is shown here:
+
 ```java
 public interface PivotIO extends StateMachineSubsystemIO<PivotIOInputsAutoLogged> {
   @AutoLog
   public static class PivotIOInputs {
+    // Delta from 01 §3.2:
     public boolean present = false; // physical presence, distinct from connectivity
-    public boolean connected = false;
-    public String validity = "UNKNOWN";
-    public double sampleTimestampSeconds = Double.NaN;
-    public double positionDegrees = Double.NaN;
-    public double velocityDegreesPerSec = Double.NaN;
-    public double appliedVolts = 0.0;
-    public double statorCurrentAmps = Double.NaN;
-    public double supplyCurrentAmps = Double.NaN;
     public boolean brakeMode = true;
   }
 
@@ -196,19 +192,17 @@ public record PivotConfig(
 
 The linear actuator is a sibling of the pivot template, not a renamed pivot.
 
+The inputs class extends [01 §3.2 minimum motor input contract](01-core-framework-spec.md#32-minimum-motor-input-contract)
+with position/velocity in meters; only the mechanism-specific delta is shown here:
+
 ```java
 public interface LinearActuatorIO
     extends StateMachineSubsystemIO<LinearActuatorIOInputsAutoLogged> {
   @AutoLog
   public static class LinearActuatorIOInputs {
-    public boolean connected = false;
-    public String validity = "UNKNOWN";
-    public double sampleTimestampSeconds = Double.NaN;
-    public double positionMeters = Double.NaN;
+    // Delta from 01 §3.2:
+    public double positionMeters = Double.NaN;       // meters, not degrees
     public double velocityMetersPerSec = Double.NaN;
-    public double appliedVolts = 0.0;
-    public double statorCurrentAmps = Double.NaN;
-    public double supplyCurrentAmps = Double.NaN;
     public boolean lowerLimitSwitch = false;
     public boolean upperLimitSwitch = false;
     public boolean limitSwitchesValid = false;
@@ -234,14 +228,17 @@ Additional linear-mechanism requirements:
 
 **Use for:** CANrange, beam breaks, limit switches, distance/proximity sensors.
 
+The inputs class carries the shared timestamp/validity/sequence fields of
+[01 §3.2 minimum motor input contract](01-core-framework-spec.md#32-minimum-motor-input-contract)
+(sensors have no applied/stator/supply current); only the mechanism-specific fields are shown:
+
 ```java
 public interface SensorIO extends StateMachineSubsystemIO<SensorIOInputsAutoLogged> {
   @AutoLog
   public static class SensorIOInputs {
+    public boolean present = false;
     public boolean connected = false;
-    public String validity = "UNKNOWN";
-    public double sampleTimestampSeconds = Double.NaN;
-    public boolean activated = false;
+    public boolean rawActivated = false;
     public boolean activatedAvailable = false;
     public double distanceMeters = Double.NaN;
     public double signalStrength = Double.NaN;
