@@ -306,28 +306,7 @@ Acceptance requires:
 
 Promotion requires a measured task result — e.g., successful acquisition of a known game-piece class — with the existing driver/path fallback retained. A camera demo or high detector confidence alone is not evidence.
 
-## 5. Delivery order and definition of done
-
-### Slice A — Operable baseline
-
-1. Add the read-only preflight report and dashboards.
-2. Document and test device timeout/disable semantics for every physical mechanism.
-3. Add process-kill, stall, restart, and optional-source-loss scenarios to the fault corpus (evidence list: §2.3).
-4. Enable only proven capability-specific RED/YELLOW gating.
-
-### Slice B — Faster existing behaviors
-
-1. Choose one routine with measured waiting between drive and mechanism readiness.
-2. Add skill timing/readiness telemetry before changing behavior.
-3. Implement one authored temporal template and retain its sequential version.
-4. Promote only after replay, fault, runtime, and full-speed hardware comparisons show value.
-
-### Slice C — Optional external observation
-
-1. Add one coprocessor health/time adapter with no world model or automatic action.
-2. Validate timestamps, disconnect behavior, replay, and bounded queues on hardware.
-3. Add one bounded object type and one non-precision consumer.
-4. Enable a precision or autonomous consumer only after its own accuracy, freshness, failure, and fallback gates pass.
+## 5. Definition of done
 
 The additions are delivering value when:
 

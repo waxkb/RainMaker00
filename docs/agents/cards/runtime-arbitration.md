@@ -38,7 +38,7 @@ ownership, fallback, or `CommandScheduler` wiring is involved.
 4. `04#41-observation-envelope`, `#42-time-domains`, `#43-robot-snapshot`, `#44-acquisition-bounds`.
 5. `04#51-requests-and-resources`, `#52-ownership-and-releases`, `#53-deterministic-resolution-algorithm`,
    `#54-priority-is-policy-not-an-enum-substitute`.
-6. `04#55-the-motivating-conflict-resolved` — read this before "fixing" a conflict by hand.
+6. `04#52-ownership-and-releases` — displacement leaves a reason in the trace; read this before "fixing" a conflict by hand.
 7. `01#6-scheduler-and-lifecycle-specification`, `01#74-deterministic-replay-rules`,
    `03#33-scoped-commands`.
 

@@ -2,15 +2,9 @@
 
 ## 0. North star
 
-Build a **measurable, deterministic, fault-tolerant control system**, not a universal robot framework. The desired robot can explain every action from a timestamped snapshot, resolve competing driver/auto/recovery intents without stale transitions, remain useful through partial failures, and improve against numerical latency/accuracy/reliability gates.
-
-The architecture separates:
-
-- **State:** timestamped observations, freshness, estimation and integrity.
-- **Intent:** resource-scoped requests, priorities and deterministic ownership resolution.
-- **Control:** continuous references, characterized dynamics and constrained trajectories.
-- **Safety:** independent interlocks, collision/power limits, capability degradation and mechanism-specific safe responses.
-- **Evidence:** complete decision traces, automated replay regression and hardware performance distributions.
+Build a **measurable, deterministic, fault-tolerant control system**, not a universal robot
+framework. Every spec below assigns its state, intent, control, safety, or evidence to the layer
+that owns it; reuse rules are in §4.
 
 The canonical specifications are:
 
@@ -21,8 +15,6 @@ The canonical specifications are:
 5. [Performance, controls, estimation and autonomy](05-performance-controls-and-autonomy.md).
 6. [Verification, replay and release engineering](06-verification-replay-and-release.md).
 7. [Pragmatic autonomy, independent liveness and match operations](07-pragmatic-autonomy-and-match-operations.md).
-
-**Reuse constraint:** reuse concrete code only when its contract is demonstrably stable. Otherwise reuse observations, ownership, safety, logging and test contracts. A unique mechanism gets a custom controller; it is not distorted to fit a generic base class. New abstraction must remove real duplication or enable a measured capability.
 
 **Tier boundary:** the target architecture is self-contained. Source-specific extraction notes and refactor plans live in [`../refactor/`](../refactor/README.md); they are not dependencies of the reusable layers.
 
@@ -64,17 +56,11 @@ Forbidden dependencies:
 
 A useful build test is: **delete the game, OI, and game-auto packages; the drive, vision, framework, mechanisms, simulation, and their tests must still compile.**
 
-## 2. What “zero change” means
+## 2. Tier definitions
 
-No FRC source is literally immutable across WPILib and vendor releases. Definitions:
-
-- **Permanent** means no game-specific edits and no mechanical calibration edits. API migrations and annual dependency updates are expected.
-- **Semi-permanent** means retain the class contract and data flow, but inject new IDs, geometry, tuning, device models, and mechanism states.
-- **Volatile** means expected to be rewritten or replaced for each game without modifying lower tiers.
-
-Generated Tuner constants, CAN IDs, PID gains, camera transforms, wheel dimensions, and shot maps are **configuration**, even when they live beside permanent code.
-
-## 3. Tier definitions
+Change policy describes expected edits across WPILib/vendor and game-year releases, not literal
+immutability. Generated Tuner constants, CAN IDs, PID gains, camera transforms, wheel dimensions,
+and shot maps are configuration wherever they live.
 
 | Tier | Owns | Change policy |
 | --- | --- | --- |
@@ -86,7 +72,7 @@ Generated Tuner constants, CAN IDs, PID gains, camera transforms, wheel dimensio
 
 A component belongs in the lowest tier that can own it without game or mechanical knowledge. When a class mixes tiers, split it rather than adding a conditional for the current game.
 
-## 4. Configuration ownership matrix
+## 3. Configuration ownership matrix
 
 | Configuration | Owner | Must not be hard-coded in |
 | --- | --- | --- |
@@ -104,7 +90,7 @@ A component belongs in the lowest tier that can own it without game or mechanica
 | Controller ports and button mapping | Season OI | Drive and mechanism classes |
 | Log paths, PDH ID, brownout threshold | Robot runtime config | Game logic |
 
-## 5. Reuse acceptance rule for every component
+## 4. Reuse acceptance rule for every component
 
 Before calling a component permanent or semi-permanent, answer all nine questions:
 

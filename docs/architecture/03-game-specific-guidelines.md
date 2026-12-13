@@ -6,7 +6,7 @@ This sheet is binding where its rules exist only here; elsewhere it points, and 
 
 | Binding here | Governing citation elsewhere |
 | --- | --- |
-| §1 package layout and game-tier dependencies | Tier rules: 00 §1, §3 |
+| §1 package layout and game-tier dependencies | Tier rules: 00 §1, §2 |
 | §2 environment input record and service seams | Snapshot and freshness: 04 §4; arbitration: 04 §5 |
 | §3 coordinator, candidate, and command lifecycle | Grant/transfer algorithm and ownership rules: 04 §5 |
 | §5 composition contract, timeout outcomes, anti-patterns | Phase contract and recovery budgets: 05 §8 |

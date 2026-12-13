@@ -51,7 +51,7 @@ IO adapters → vendor libraries                        (only layer that may)
   mechanisms, simulation and their tests must still compile.
 - Reusable code needs a demonstrably stable contract. Otherwise reuse interfaces, decision traces,
   safety rules, tests and logging conventions only. A unique mechanism gets a custom controller.
-- Configuration ownership is fixed by the matrix in `00#4-configuration-ownership-matrix`.
+- Configuration ownership is fixed by the matrix in `00#3-configuration-ownership-matrix`.
   IDs/geometry/gains/camera transforms/setpoints are constructor-injected configuration, never
   constants inside generic code or game logic.
 
@@ -112,7 +112,7 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 - [ ] Fault, stale-input and disable behavior for anything touched has a tested response.
 - [ ] Log/debug names still emitted; no new control-path read of DS/NT/wall clock.
 - [ ] If a contract changed, answer the nine reuse-acceptance questions in
-      `00#5-reuse-acceptance-rule-for-every-component`.
+      `00#4-reuse-acceptance-rule-for-every-component`.
 
 ## 7. Where things are
 

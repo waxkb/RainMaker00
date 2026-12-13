@@ -20,10 +20,10 @@ in `docs/architecture/`, and the card only tells you which section to read.
 | BLine paths, auto selection, path deploy assets | `drive-paths-autos` | `01#5-bline-integration-pipeline` |
 | Game rules, targeting, zones | `game-oi-behaviors` | `03#4-pure-game-model-and-targeting` |
 | Coordinator, behaviors, button bindings, recovery | `game-oi-behaviors` | `03#3-intent-ownership-replaces-wanted-state-writes`, `03#6-operator-interface` |
-| Config record, identity, tuning gate, release hash | `config-release` | `00#4-configuration-ownership-matrix` |
+| Config record, identity, tuning gate, release hash | `config-release` | `00#3-configuration-ownership-matrix` |
 | Tests, replay corpus, performance gates, release | `verification-replay` | `06#4-test-architecture`, `06#7-release-gates-and-provenance` |
-| "Where does this constant belong?" | `config-release` | `00#4-configuration-ownership-matrix` |
-| "Why did this thing move?" | `runtime-arbitration` then `safety-faults-liveness` | `04#55-the-motivating-conflict-resolved` |
+| "Where does this constant belong?" | `config-release` | `00#3-configuration-ownership-matrix` |
+| "Why did this thing move?" | `runtime-arbitration` then `safety-faults-liveness` | `04#52-ownership-and-releases` |
 
 ## Entry point 2 — you know which files you are touching
 
@@ -56,7 +56,7 @@ If your change spans two rows, read both cards; they are each under ~1.5k tokens
 | loop time, overrun, allocation, GC | `05#2-performance-contract` |
 | pinhole: placeholder calibration, unknown robot | `06#7-release-gates-and-provenance`, `07#22-preflight-is-a-capability-and-output-arming-decision` |
 | tuning gate | `01#74-deterministic-replay-rules`, `01#7-logging-telemetry-and-replay-specification` |
-| dependency direction, tier | `00#1-architectural-objective`, `00#3-tier-definitions` |
+| dependency direction, tier | `00#1-architectural-objective`, `00#2-tier-definitions` |
 
 ## The spec files
 

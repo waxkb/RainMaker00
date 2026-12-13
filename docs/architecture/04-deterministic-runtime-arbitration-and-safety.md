@@ -238,19 +238,6 @@ The initial normal-mode policy is:
 
 Recovery does **not** universally outrank the driver. A manual protective override must be able to cancel it. In autonomous, an active recovery can outrank the interrupted phase only if the published mode policy assigns recovery the higher priority.
 
-### 5.5 The motivating conflict, resolved
-
-Given driver scoring, jam recovery, and an auto event marker in one cycle:
-
-1. All three candidates are collected before a winner is selected.
-2. Mode/priority policy chooses one owner for each contested resource. Composite scoring can fail atomically if recovery owns only a required feeder resource.
-3. The old owner is displaced with a reason in the trace.
-4. When its old command exits, it simply stops submitting; the commit path rejects its request because the grant names a different owner, so it cannot install `DEFAULT` over recovery or the marker.
-5. If recovery ends and the held driver command is still active, it can re-acquire the resource in the next cycle's arbitration. Otherwise fallback or the marker's mode manager owns the resource according to policy.
-6. Safety may still limit or prohibit the winning motion.
-
-Every step appears in `Arbitration/<cycle>` logs, making surprising transitions inspectable rather than emergent.
-
 ## 6. Safety and physical constraint resolution
 
 ### 6.1 Independent safety authority

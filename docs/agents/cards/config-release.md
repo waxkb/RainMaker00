@@ -2,13 +2,13 @@
 
 **Load when:** adding a config record or field, robot identity/variants, tuning gates, hash
 provenance, deploy bundle, or "where does this constant belong" is involved.
-**Governing spec:** [`00 §4`](../../architecture/00-codebase-tier-map.md),
+**Governing spec:** [`00 §3`](../../architecture/00-codebase-tier-map.md),
 [`01 §2/§7`](../../architecture/01-core-framework-spec.md),
 [`06 §7`](../../architecture/06-verification-replay-and-release.md).
 
 ## Hard rules
 
-- Configuration ownership is fixed by `00#4-configuration-ownership-matrix`. Put the value where the
+- Configuration ownership is fixed by `00#3-configuration-ownership-matrix`. Put the value where the
   matrix says; do not add a second constants block for the same concept.
 - Everything that changes per robot or per season is constructor-injected: CAN IDs, buses, motor model,
   inversion, followers, geometry, limits, gains, camera transforms, latency, trust, field layout,
@@ -27,7 +27,7 @@ provenance, deploy bundle, or "where does this constant belong" is involved.
 
 ## Spec sections, in reading order
 
-1. `00#4-configuration-ownership-matrix`, `00#2-what-zero-change-means`.
+1. `00#3-configuration-ownership-matrix`, `00#2-tier-definitions`.
 2. `01#2-composition-root-and-robot-variants`, `01#74-deterministic-replay-rules`.
 3. `06#7-release-gates-and-provenance`, `#71-match-day-preflight`, `#72-required-gates`, `#73-scorecard-reporting-gates`.
 4. `07#22-preflight-is-a-capability-and-output-arming-decision` (how config failure becomes `RED`).
