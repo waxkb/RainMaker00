@@ -77,6 +77,12 @@ These sheets describe the analyzed implementation and its recommended extraction
 
 ### 2.7 Deterministic runtime and snapshot — proposed
 
+> Historical proposal. The adopted target is the four-stage cycle (`Acquire`, `Decide`, `Constrain`,
+> `Commit`) with narrow frozen cycle inputs; see `../architecture/04-…§3-4` and
+> [the deferred-design note](06-deferred-designs.md#1-nine-phase-runtime-and-a-whole-robot-snapshot-record).
+> The "Keep" row below is superseded on **immutable per-cycle snapshot** and on the epoch/lease
+> machinery.
+
 | Field | Specification |
 | --- | --- |
 | Tier | P |
@@ -87,6 +93,10 @@ These sheets describe the analyzed implementation and its recommended extraction
 | Gate | Same-cycle consistency, no direct output bypass, deterministic queue ordering, bounded blocking, target-hardware timing and exact replay decisions |
 
 ### 2.8 Intent arbiter — proposed
+
+> Historical proposal. The adopted target is WPILib requirements + declared resources + a published
+> priority table, with no registry, leases, epochs or preemption protocol; see
+> [the deferred-design note](06-deferred-designs.md#2-arbiter-with-registry-assigned-request-ids-incumbency-tie-break-composite-transfer).
 
 | Field | Specification |
 | --- | --- |

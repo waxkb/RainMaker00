@@ -16,7 +16,7 @@ Baseline technology set:
 | Phoenix 6 | 26.1.3 |
 | REVLib | 2026.0.5 |
 | PhotonLib | 2026.3.3 |
-| QuestNavLib | 2026-2.2.0 |
+| QuestNavLib | 2026-2.2.0 (optional tagless source) |
 | BLine-Lib | 0.8.4 |
 
 Preserve the annotation processor, `BuildConstants` metadata generation, desktop simulation support, JUnit 5, simulation smoke-test entry point, formatting/static-analysis tasks, and CI build/test/simulation gates. Review vendor migration notes each year before upgrading.
@@ -81,7 +81,7 @@ public class MechanismIOInputs {
   public boolean connected = false;
   public String validity = "UNKNOWN";       // VALID/STALE/DISCONNECTED/INVALID/etc.
   public double sampleTimestampSeconds = Double.NaN;
-  public long sequence = 0L;
+  public long sequence = 0L;                // optional: add when a source can reorder/drop frames
   public double positionDegrees = Double.NaN;       // or positionMeters
   public double velocityDegreesPerSec = Double.NaN; // or metersPerSec / RPM
   public double appliedVolts = 0.0;
@@ -93,7 +93,7 @@ public class MechanismIOInputs {
 
 Use arrays only when independent motor health/feedback matters; document index 0 as leader and cover every motor with disconnect alerts. Do not fabricate unavailable data: add explicit connection/fault fields or an availability flag for signals such as supply current.
 
-This is the single canonical inputs contract. Every `updateInputs()` fills `sampleTimestampSeconds` and increments `sequence`; the mechanism blueprints in `02 §2–§6` extend it with mechanism-specific fields and do not restate these shared fields.
+This is the single canonical inputs contract. Every `updateInputs()` fills `sampleTimestampSeconds` and `validity`; add `sequence` only for a source that can deliver out-of-order or duplicate frames. The mechanism blueprints in `02 §2–§6` extend it with mechanism-specific fields and do not restate these shared fields.
 
 ### 3.3 Phoenix 6 adapter pattern
 
@@ -131,7 +131,10 @@ Use the vendor simulation path that matches the real controller:
 
 Use `FlywheelSim` for rollers/flywheels, `SingleJointedArmSim` for pivots, and `ElevatorSim` for linear elevators. Use deterministic fixed physics substeps (normally 1–4 ms where dynamics require them) within each robot cycle rather than wall-clock-dependent asynchronous stepping. Simulation inputs use the same units, validity and state transitions as real IO.
 
-One physics plant belongs to the mechanism, not to the controller family: the CTRE and REV sim adapters share the same plant and differ only in how they push simulated state back into the controller. Do not let two vendor sim adapters simulate the same mechanism differently.
+One mechanism is simulated by the adapter for the controller family it actually uses. Supporting both
+vendor families on the same mechanism, with a shared plant, is optional and only worth it if the team
+really runs both controllers on one design; two adapters that simulate the same mechanism differently
+is the failure to avoid.
 
 Simulation requirements:
 
@@ -199,7 +202,7 @@ In the target runtime, drive command factories are lifecycle adapters that submi
 
 ### 4.3 Vision-to-odometry data flow
 
-The full pipeline — camera/Quest adapters → `PoseObservation` → filtering and source-specific
+The full pipeline — camera adapters → `PoseObservation` → filtering and distance-based
 standard deviations → `VisionMeasurement` → `VisionMeasurementSink` → CTRE `addVisionMeasurement` —
 is specified canonically in [02 §8](02-subsystem-and-vision-blueprints.md#8-standard-vision-integration-blueprint).
 Drive-facing rules on top of it:
@@ -257,22 +260,16 @@ A BLine command submits a path/trajectory intent. Its speed consumer is a post-a
 
 ## 6. Scheduler and lifecycle specification
 
-The target runtime is an explicit phase pipeline, not an emergent ordering of subsystem `periodic()` methods:
+The target runtime is an explicit ordered pipeline, not an emergent ordering of subsystem `periodic()` methods:
 
 ```text
-BeginCycle
-  → AcquireInputs (timestamped raw batch)
-  → EstimateState (one immutable RobotSnapshot)
-  → AssessSafety (faults, capabilities, interlocks)
-  → ProduceIntent (CommandScheduler; no output writes)
-  → Arbitrate (priorities, ownership resolution)
-  → PlanAndControl
-  → ResolveConstraints (physical, electrical, collision, safety)
-  → CommitOutputs (one request per actuator)
-  → Publish (decision trace, health, timing, throttled dashboard)
+Acquire   -> sample inputs, validate/fuse, freeze the cycle inputs
+Decide    -> faults/capabilities, scheduler, intent candidates, one owner per resource
+Constrain -> control references, limits, interlocks, mechanism-specific responses
+Commit    -> one request per actuator, owner/cycle checked, logged
 ```
 
-[04 — Deterministic Runtime, Arbitration, and Safety](04-deterministic-runtime-arbitration-and-safety.md) defines same-cycle semantics, asynchronous queue handling, freshness, arbitration and output provenance. In particular, vision accepted during acquisition is fused before targeting; all control logic in that cycle sees the resulting same pose snapshot.
+[04 — Deterministic Runtime, Arbitration, and Safety](04-deterministic-runtime-arbitration-and-safety.md) defines same-cycle semantics, asynchronous queue handling, freshness, arbitration and output provenance. In particular, vision accepted during acquisition is fused before targeting; all control logic in that cycle sees the resulting same pose.
 
 Subsystem `periodic()` input/update/apply behavior must be split into the explicit phases; `beforeScheduler`/`afterScheduler` hooks alone are not a sufficiently precise contract. Migration sequencing belongs to [`../refactor/`](../refactor/README.md), not to this specification: once the split is complete the runtime has no compatibility path.
 
@@ -357,7 +354,7 @@ Use AdvantageKit/AdvantageScope logs as the complete record and NetworkTables on
 Standard semi-permanent tabs:
 
 - **Drive:** `Field2d`, module states, robot heading/speed, selected auto/start pose, vision connection and accepted update count.
-- **Health:** loop overruns, PDH/battery, motor/sensor/camera disconnects, stale signals, Quest tracking/battery.
+- **Health:** loop overruns, PDH/battery, motor/sensor/camera disconnects, stale signals, and any tagless tracker's health if the robot has one.
 - **Tuning (not competition):** independent-mode indicator, mechanism setpoints/readiness, SysId controls, tunable gains.
 
 Game tabs are volatile and belong to the game dashboard package.

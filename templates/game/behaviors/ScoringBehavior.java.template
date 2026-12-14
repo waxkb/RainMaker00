@@ -6,23 +6,25 @@ import frc.robot.framework.intent.Resource;
 import frc.robot.framework.intent.ResourceSet;
 import frc.robot.framework.mechanism.MechanismIntent;
 import frc.robot.framework.safety.Capability;
-import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.framework.safety.SafetyState;
+import frc.robot.framework.snapshot.CycleInputs;
 import frc.robot.game.GameBehavior;
 import frc.robot.game.GameConfig;
 
 /** Example scoring policy. Replace with the season's actual target/readiness rules. */
 public final class ScoringBehavior implements GameBehavior {
   @Override
-  public void evaluate(RobotSnapshot snapshot, GameConfig config, IntentCollector intents) {
-    if (!snapshot.environment().teleop && !snapshot.environment().autonomous) {
+  public void evaluate(
+      CycleInputs inputs, SafetyState safety, GameConfig config, IntentCollector intents) {
+    if (!inputs.environment().teleop && !inputs.environment().autonomous) {
       return;
     }
-    if (snapshot.safety().capability("SHOOTING") == Capability.UNAVAILABLE) {
+    // Capabilities are logged for the dashboard; the limit table still decides the output.
+    if (safety.capability("SHOOTING") == Capability.UNAVAILABLE) {
       return;
     }
     int priority = config.priority("scoring", IntentRequest.PRIORITY_PRIMARY);
     intents.add(new IntentRequest(
-        1L,
         "game/scoring",
         ResourceSet.of(Resource.SHOOTER),
         MechanismIntent.goal("Flywheel", "SHOOT"),

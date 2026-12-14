@@ -3,13 +3,14 @@ package frc.robot.vision;
 import edu.wpi.first.math.geometry.Pose3d;
 
 /**
- * One source observation. Timestamps are seconds in the source/FPGA epoch documented by the
+ * One source observation. The timestamp is seconds in the source/FPGA epoch documented by the
  * adapter; the sink converts to the estimator clock exactly once.
+ *
+ * <p>Add {@code sequence} and {@code receivedTimestampSeconds} only for a source whose results can
+ * arrive out of order or duplicated. A camera drained in order does not need them.
  */
 public record PoseObservation(
     double timestampSeconds,
-    double receivedTimestampSeconds,
-    long sequence,
     Pose3d estimatedPose,
     double ambiguity,
     int tagCount,
@@ -18,10 +19,8 @@ public record PoseObservation(
     String sourceName) {
 
   public enum Type {
-    MEGATAG_1,
-    MEGATAG_2,
-    PHOTONVISION,
-    QUESTNAV
+    MULTI_TAG,
+    SINGLE_TAG
   }
 
   public PoseObservation {

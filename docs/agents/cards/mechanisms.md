@@ -7,13 +7,15 @@ simulation model, its readiness gates, or its commands.
 
 ## Hard rules
 
-- Package shape: `<Name>` (no vendor imports), `<Name>IO` + `@AutoLog` inputs, `IO<Robot>`,
-  `IOSim`, `IONoop`, `Config`, optional `Visualizer`. Missing an adapter is normal; fabricating
-  healthy data is not.
+- Required files: `<Name>` (no vendor imports), `<Name>IO` + `@AutoLog` inputs, `IO<Robot>`,
+  `Config`. Sim and no-op adapters are added only when that mechanism is simulated or absent; the
+  visualizer only when someone watches it. Missing an adapter is normal; fabricating healthy data is
+  not.
 - IO methods speak mechanism units (`degrees`, `meters`, `RPM`, duty). Vendor request objects and
   device classes never leave the IO adapter.
-- `updateInputs()`: refresh bounded signal groups *before* reading, fill timestamp, sequence,
-  connection, health, validity. Unavailable values are `NaN`, not `0`.
+- `updateInputs()`: refresh bounded signal groups *before* reading, fill timestamp, validity,
+  connection and health (plus `sequence` when the source can reorder). Unavailable values are `NaN`,
+  not `0`.
 - Reuse cached request objects; no periodic device configuration; no steady-state allocation.
 - Subsystem states today: wanted (`IDLE`/`RUNNING`/`HOLDING_POSITION`) vs. internal (`OFF`/`MOVING`/
   `AT_SETPOINT`/`RECOVERING`/`FAULTED`). `AT_SETPOINT` requires measured/debounced feedback; no-op IO
@@ -22,9 +24,10 @@ simulation model, its readiness gates, or its commands.
   above the mechanism. Do not embed game-piece logic, unjam attempts, or robot-type switches.
 - Position mechanisms: clamp/log every target, treat travel limits as hard, add a zeroing command
   with timeout and cleanup, never zero on enable. Select the feedback-loss response explicitly.
-- Simulation: vendor sim path matching the real controller, fixed substeps (1–4 ms) inside the robot
-  cycle, physics-truth inputs, shared global battery current, same units/validity as real IO. A
-  model gap (e.g. real three-mode flywheel vs. one sim PID) is documented and tested separately.
+- Simulation: vendor sim path for the controller family actually used, fixed substeps (1–4 ms) inside
+  the robot cycle, physics-truth inputs, battery current aggregated centrally, same units/validity as
+  real IO. A model gap (e.g. real three-mode flywheel vs. one sim PID) is documented and tested
+  separately. One plant shared across two vendor families is optional, not required.
 - Custom controller over generic base class when the mechanism is genuinely different — but keep
   the observation, intent, safety, trace and test contracts.
 
@@ -43,7 +46,7 @@ simulation model, its readiness gates, or its commands.
 
 `templates/framework/mechanism/` — `MechanismConfig` (including `ControllerType`), `MotorIO`,
 `MotorIOTalonFX` + `MotorIOSim` for Phoenix 6, `MotorIORev` + `MotorIOSimRev` for REVLib,
-`SimPhysicsModel` (shared plant), `MotorIONoop`, `SingleMotorMechanism`, `RollerMechanism`,
+`SimPhysicsModel`, `MotorIONoop`, `SingleMotorMechanism`, `RollerMechanism`,
 `FlywheelMechanism`, `PositionMechanism`, `LinearActuatorMechanism`, `SensorIO`, `DebouncedSensor`,
 `MechanismReadiness`, `MechanismRequest`, `MechanismIntent`, `MechanismCommands`.
 Concrete examples: `templates/mechanisms/intake/`, `.../launcher/`, `.../arm/`.

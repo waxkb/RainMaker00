@@ -1,12 +1,12 @@
 package frc.robot.game;
 
 import frc.robot.framework.snapshot.RobotEnvironmentInputs;
-import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.framework.snapshot.CycleInputs;
 
 /** Pure match-rule helpers. The season fills in zone and phase logic. */
 public final class GameRules {
-  public boolean scoringWindowOpen(RobotSnapshot snapshot) {
-    RobotEnvironmentInputs environment = snapshot.environment();
+  public boolean scoringWindowOpen(CycleInputs inputs) {
+    RobotEnvironmentInputs environment = inputs.environment();
     return environment.enabled && (environment.teleop || environment.autonomous);
   }
 

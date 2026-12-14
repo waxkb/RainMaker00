@@ -6,36 +6,41 @@ Do not force a unique mechanism into a generic state machine. Use a custom contr
 
 ## 1. Standard mechanism anatomy
 
-Every motor/sensor mechanism has this package shape:
+Every motor/sensor mechanism needs five files. Sim and no-op adapters are added only when that
+mechanism is simulated or absent, and the visualizer only when someone actually watches it:
 
 ```text
 mechanisms/<name>/
-  <Name>.java                 state, readiness, commands; no vendor imports
-  <Name>IO.java               output contract + @AutoLog inputs
-  <Name>IO<Robot>.java        physical CTRE/REV implementation
-  <Name>IOSim.java            physics/controller simulation
-  <Name>IONoop.java           absent-hardware implementation
-  <Name>Config.java           IDs, geometry, limits, gains, setpoints
-  <Name>Visualizer.java       optional Mechanism2d presentation only
+  <Name>.java                 state, readiness, commands; no vendor imports      (required)
+  <Name>IO.java               output contract + @AutoLog inputs                 (required)
+  <Name>IO<Robot>.java        physical CTRE/REV implementation                 (required)
+  <Name>Config.java           IDs, geometry, limits, gains, setpoints           (required)
+  <Name>IOSim.java            physics/controller simulation                    (when simulated)
+  <Name>IONoop.java           absent-hardware implementation                   (when absent)
+  <Name>Visualizer.java       optional Mechanism2d presentation only           (optional)
 ```
+
+Filling in seven files is four to eight hours per mechanism, and it is worth it by the third
+mechanism of a season and painful on the first. If a design only needs the IO split, the config and
+the limits, ship that and add the sim adapter when a sim test actually needs it.
 
 ### Runtime-participating lifecycle
 
-Use a shared lifecycle only where the contract is stable, and split the phases regardless of inheritance. The phase names and order are the canonical runtime pipeline of [04 §3](04-deterministic-runtime-arbitration-and-safety.md#3-the-per-cycle-data-contract), restricted to mechanism participation:
+Mechanisms participate in the four runtime stages of
+[04 §3](04-deterministic-runtime-arbitration-and-safety.md#3-the-per-cycle-data-contract) and nothing
+more:
 
 ```text
-AcquireInputs:   io.updateInputs(inputs) with timestamps/validity; process raw log
-EstimateState:   update measured state, readiness, jam/stall/fault evidence
-ProduceIntent:   coordinated owner submits/renews intent; no IO output
-PlanAndControl:  granted target becomes a feasible continuous reference
-ResolveConstraints: independent constraints select/modify/reject the request
-CommitOutputs:   one actuator write with cycle/owner/safety provenance
-Publish:         log measured/reference/committed state and limiting reasons
-
-onDisable:       invalidate ordinary ownership and apply configured safe response
+Acquire:   io.updateInputs(inputs) with timestamp/validity; compute measured state, readiness,
+           jam/stall evidence; contribute the frozen mechanism state; process the raw log
+Decide:    a coordinated owner submits/renews intent; a mechanism normally submits nothing
+Constrain: the granted target becomes a feasible continuous reference, then limits/safety project it
+Commit:    one actuator write with cycle/owner/safety provenance, plus its logging
 ```
 
-`updateState()` consumes the frozen snapshot; logging has no behavioral side effects. Jam detection and other timers update in the update phase and are logged as cached results.
+Lifecycle hooks (`onDisable`) sit outside the stage list: disable invalidates ordinary ownership and
+applies the configured safe response. Jam detection and other timers update in `Acquire` and are
+logged as cached results.
 
 ### Wanted versus internal states
 
@@ -56,7 +61,8 @@ Coordinated and independent tuning modes must make ownership explicit:
 
 Requirements:
 
-- Resource ownership transfers atomically; stale cleanup cannot change the new owner.
+- A higher-priority owner displaces a lower-priority one in the next cycle; stale cleanup
+  cannot change the new owner, because cleanup only stops submitting (04 §5.2).
 - Entering independent mode revokes coordinated ownership. Leaving it revokes direct-control ownership before normal requests resume.
 - Independent mode cannot bypass hard travel, collision, validity or electrical safety.
 - Direct-output requests have finite scope and validated exit responses; a persistent device-side closed loop is explicitly owned and cleaned up.
@@ -266,16 +272,22 @@ public interface SensorIO extends StateMachineSubsystemIO<SensorIOInputsAutoLogg
 
 ## 8. Standard vision integration blueprint
 
+Start with **one** camera source. Multi-source fusion, per-source trust policies, tagless tracking
+sources and quarantine logic are estimator science: add them when a measured accuracy or reliability
+problem requires it, not before ([05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-trust)).
+
 ### 8.1 Source-neutral seam
 
-The localization boundary has four parts:
+The localization boundary has four parts, and it is the same four parts for one source or five:
 
 1. `VisionIO` implementations produce `PoseObservation[]` and generic camera/device inputs.
-2. `Vision` updates and logs all sources, filters observations, computes `Matrix<N3,N1>` standard deviations, and accumulates `VisionMeasurement`s.
+2. `Vision` updates, filters observations, computes `Matrix<N3,N1>` standard deviations, and accumulates `VisionMeasurement`s.
 3. A consumer passes accepted measurements to the drivetrain.
 4. `VisionMeasurementSink.addVisionMeasurements()` converts FPGA time with `Utils.fpgaToCurrentTime()` and updates the estimator.
 
-The target supports Limelight 3G/4 MegaTag2, PhotonVision real and simulation (multi-tag then lowest-ambiguity fallback), and QuestNav continuous tagless poses. Each adapter exposes disconnect/tracking/battery alerts and enabled/disabled throttling hooks.
+One real adapter (PhotonVision is the reference; Limelight 3G/4 MegaTag2 is the same contract) plus
+its simulation adapter covers the shooting and alignment value. A second source — including a QuestNav
+tagless source — is optional and reuses this seam.
 
 ### 8.2 Injected configuration
 
@@ -287,23 +299,25 @@ public record VisionConfig(
     double fieldLengthMeters,
     double fieldWidthMeters,
     FilterConfig filter,
-    TrustConfig trust,
+    VisionTrustModel trustModel,
+    double maxObservationAgeSeconds,
     int disabledThrottleSkipFrames,
     int enabledThrottleSkipFrames) {}
 
 public record FilterConfig(
     double maxSingleTagAmbiguity,
     double maxAbsZMeters,
-    double maxTagHeadingErrorDegrees,
-    double maxGyroRateDegreesPerSec,
-    double fieldMarginMeters) {}
+    double fieldMarginMeters,
+    double futureToleranceSeconds) {}
 
-public record TrustConfig(
-    Matrix<N3, N1> questStdDevs,
-    InterpolatingMatrixTreeMap<Double, N3, N1> tagStdDevsByDistance) {}
+public interface VisionTrustModel {
+  Matrix<N3, N1> standardDeviations(PoseObservation observation);
+}
 ```
 
-`Robot-to-camera`, Quest transform, camera latency, and per-camera enablement belong in each source adapter's config. Simulation camera config must be validated; a placeholder camera name, transform, or zero value is not calibrated hardware config.
+`Robot-to-camera` transform, camera latency and per-camera enablement belong in each source adapter's
+config. Simulation camera config must be validated; a placeholder camera name, transform or zero
+value is not calibrated hardware config.
 
 ### 8.3 Source-neutral records
 
@@ -312,13 +326,11 @@ Use the two-record split:
 ```java
 public record PoseObservation(
     double timestampSeconds,        // source/FPGA epoch documented by adapter, seconds
-    double receivedTimestampSeconds,
-    long sequence,
     Pose3d estimatedPose,
     double ambiguity,
     int tagCount,
     double closestTagDistanceMeters,
-    PoseObservationType type,
+    Type type,                      // MULTI_TAG | SINGLE_TAG
     String sourceName) {}
 
 public record VisionMeasurement(
@@ -328,97 +340,79 @@ public record VisionMeasurement(
     String sourceName) {}
 ```
 
-Adding source names to measurements supports downstream diagnostics. Keep raw observations in AutoLogged inputs; accepted measurements are outputs.
+Add `receivedTimestampSeconds` and `sequence` when the source can deliver out-of-order or duplicated
+frames; a camera whose results are drained in order does not need them. Keep raw observations in
+AutoLogged inputs; accepted measurements are outputs.
 
 ### 8.4 Filtering policy
 
-Apply in a documented order and log a reason for every rejection:
+Apply in this order and log a reason for every rejection:
 
-1. Source connected and observation finite.
-2. Source-specific validity (Quest tracking; camera has tags).
-3. Single-tag ambiguity threshold.
-4. Reasonable tag-solve Z.
-5. Camera-specific gyro rate and heading consistency (implement in the Limelight adapter).
-6. Field bounds with configurable margin.
-7. Mandatory age/future-timestamp check and consumer-specific freshness policy.
-8. Compute calibrated source-specific trust.
-9. Innovation/disagreement and pose-jump checks against timestamped pose history.
-10. Fuse, quarantine, or reject; update post-fit integrity and log the outcome.
+1. Source connected and observation finite (pose and timestamp).
+2. Tags present; single-tag ambiguity below the configured threshold.
+3. Reasonable tag-solve Z.
+4. Field bounds with configurable margin.
+5. Age/future-timestamp check against the consumer's freshness limit.
+6. Compute calibrated distance-based standard deviations; reject non-finite or negative ones; fuse.
 
-Starting filter values are max ambiguity `0.3`, max |Z| `0.75 m`, gyro rate `720°/s`, and heading mismatch `120°`. These require validation on the robot.
+Starting filter values are max ambiguity `0.3` and max |Z| `0.75 m`. They require validation on the
+robot.
 
 Trust policy:
 
-- Tag cameras: distance-interpolated x/y standard deviations are only a starting hypothesis; theta may be set high because MegaTag2 heading is gyro-constrained.
-- Quest: independent x/y/theta values; a starting point is `0.02 m`, `0.02 m`, `5°`, which requires calibration.
-- Fit trust by source and tag count, with distance as the main term; add ambiguity, motion or angle
-  terms only when measured error says the coarse buckets are wrong. Validate reported uncertainty
-  against measured error.
-- Reject non-finite distances/poses and invalid standard deviations before fusion.
-- A disagreeing source is rejected/quarantined using innovation and integrity, not majority vote alone. Tracking loss invalidates immediately; reacquisition requires stable fresh frames and bounded pose jump.
-- Do not describe a delivered measurement as accepted by the estimator unless CTRE confirms that distinction.
+- One standard deviation per source per axis, interpolated by tag distance from a tape-measure sweep
+  at three ranges. That is about an hour per camera and covers most of the value.
+- Set theta high for a gyro-constrained MegaTag2 solve; the heading comes from the gyro.
+- Check that the reported covariance is the same order of magnitude as the observed error. A
+  numerically stable filter with overconfident covariance is still broken.
+- Retune a source after a mount change. Never copy standard deviations between cameras or robots.
+- Reject a measurement that is inconsistent with the current estimate, and log the innovation. Only
+  build persistent quarantine or multi-source disagreement logic once logged innovations show a
+  source that is wrong often enough to matter.
+
+Do not describe a delivered measurement as accepted by the estimator unless CTRE confirms that distinction.
 
 ### 8.5 Pose-consumer integration
 
-Pose fusion is an always-running acquisition/estimation-stage service, not a game command or an unordered subsystem `periodic()` side effect. Camera control cannot interrupt it.
+Pose fusion is an always-running `Acquire` stage service, not a game command or an unordered
+subsystem `periodic()` side effect. Camera control cannot interrupt it.
 
 - Adapters timestamp and enqueue immutable observations; asynchronous callbacks never mutate estimator/game state.
-- At the cycle boundary, drain in deterministic `(sourceTimestamp, sourceId, sequence)` order with a documented overflow/backlog policy.
-- Filter/fuse all due measurements before publishing the cycle's `RobotSnapshot`; targeting therefore uses post-fusion pose from that same cycle.
+- At the cycle boundary, drain in deterministic `(sourceTimestamp, sourceId)` order (plus `sequence`
+  when the source provides it) with a documented overflow/backlog policy.
+- Filter/fuse all due measurements before the cycle inputs are frozen; targeting therefore uses
+  post-fusion pose from that same cycle.
 - The sink consumes an immutable batch synchronously and converts FPGA→CTRE time exactly once.
 - `Vision` depends only on `VisionMeasurementSink`, never a concrete drivetrain class.
 
 A default-command consumer and retained mutable list are not part of the target architecture.
 
-### 8.6 Limelight adapter contract
+### 8.6 Camera adapter contract
 
-`VisionIOLimelightBase` should own:
+A real camera adapter owns:
 
-- Named NetworkTables source and heartbeat/camera-pose discovery.
-- External gyro angle/rate suppliers.
-- `SetRobotOrientation_NoFlush` once per loop; one framework `NetworkTableInstance.flush()` after the scheduler.
-- MegaTag2 result, raw fiducials, tag IDs, closest distance, timestamp, and observation conversion.
-- LED/pipeline/snapshot controls and generic target telemetry.
-- Configurable accept/reject filters.
+- Named NetworkTables source, connection/heartbeat discovery, and its configured transform.
+- `SetRobotOrientation_NoFlush` once per loop (when the camera consumes the gyro), with one framework
+  `NetworkTableInstance.flush()` after the scheduler.
+- Result conversion: multi-tag estimate first, single-tag fallback with ambiguity; tag IDs, closest
+  distance, timestamp, pose and observation type populated; process all unread results or document
+  latest-only drops.
+- LED/pipeline/snapshot controls, generic target telemetry, and the enabled/disabled throttle hooks.
+- Lifecycle: seed from the drivetrain while disabled, assist while enabled, back to seeding on disable.
+  Verify both transitions on hardware.
 
-`VisionIOLimelight4` adds IMU data, IMU mode, and processing throttle. Define lifecycle explicitly:
+The simulation adapter uses true drivetrain pose, `VisionSystemSim`, real camera calibration, latency,
+FPS and sight range, and the same field layout. Never feed the estimate back as the simulator's true
+pose.
 
-- Construct/disabled: external seed mode and disabled throttle.
-- Enabled: `enableIMUAssist()` and enabled throttle.
-- Disabled again: external seed mode and disabled throttle.
-
-Verify both transitions on hardware.
-
-### 8.7 PhotonVision real/sim contract
-
-PhotonVision real and simulation adapters use the same observation pipeline:
-
-- Process **all unread results**, not just the latest, if preserving every pose update matters; if intentionally using latest-only, document dropped frames.
-- Use multi-tag estimate first, single-tag fallback with ambiguity.
-- Derive closest distance consistently and validate it against real camera metadata.
-- Populate connection, raw target telemetry, tag IDs, timestamp, pose, and observation type.
-- Simulation uses true drivetrain pose, `VisionSystemSim`, camera calibration, latency/FPS/sight range, and the same field layout. Never feed estimated pose back as the simulator's true pose.
-
-### 8.8 QuestNav adapter contract
-
-- Call `commandPeriodic()` each loop.
-- Process all unread tracking-valid `PoseFrame`s.
-- Convert Quest pose to robot pose with `robotToQuest.inverse()`; seed with `new Pose3d(robotPose).transformBy(robotToQuest)`.
-- Apply measured/configured latency once and preserve timestamp domain.
-- Expose tracking, connection, battery, latency, finite-pose validity, and frame rate.
-- Treat Quest trust independently from camera trust and define behavior during tracking loss/reacquisition. A pose jump may require rejection/reseeding rather than immediate high-trust fusion.
-
-### 8.9 Vision verification matrix
-
-The assertions below are vision-specific. Disconnect/loss, stress, replay and hardware cases are the shared fault table in [06 §5](06-verification-replay-and-release.md#5-fault-injection), the replay contract in [06 §2](06-verification-replay-and-release.md#2-deterministic-decision-core), and [06 §4.4](06-verification-replay-and-release.md#44-hardware-verification).
+### 8.7 Vision verification matrix
 
 | Test | Required assertion |
 | --- | --- |
 | Pure filter unit tests | Each rejection reason, field edges/margin, non-finite values, tag count/ambiguity |
-| Trust tests | Monotonic distance behavior where intended, correct Quest/camera theta policy |
-| Timestamp tests | Old/future frames handled; exactly one FPGA→CTRE conversion at sink |
-| Multi-source sim | Two cameras + Quest produce independent measurements without list/name aliasing |
-| Calibration | Reported trust matches observed error at three ranges per tag count; innovations expose mount/calibration drift |
+| Timestamp tests | Old/future frames handled; exactly one FPGA→CTRE conversion at the sink |
+| Trust tests | Standard deviation rises with distance and matches measured error at three ranges |
+| Simulation | Camera produces measurements with the expected timestamp, validity and fusion effect |
 
 ## 9. Telemetry/dashboard blueprint
 

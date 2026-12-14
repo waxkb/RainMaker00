@@ -285,10 +285,8 @@ public class MotorIORev implements MotorIO {
         ensureIdleMode(brakeIdleOnly, IdleMode.kBrake);
         leader.set(0.0);
       }
-      case ACTIVE_HOLD, SAFE_RETREAT ->
+      case ACTIVE_HOLD ->
           closedLoop.setSetpoint(encoder.getPosition(), ControlType.kPosition);
-      case CONTROLLED_STOP -> closedLoop.setSetpoint(0.0, ControlType.kVelocity);
-      case LIMIT_ONLY -> leader.set(0.0);
       case NO_OUTPUT -> {
         // Deliberately no request: the mechanism is declared absent/nonphysical.
       }

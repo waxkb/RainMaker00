@@ -1,0 +1,26 @@
+package frc.robot.tests;
+
+import frc.robot.framework.snapshot.CycleInputs;
+import frc.robot.framework.snapshot.RobotEnvironmentInputs;
+import java.util.List;
+
+/** Builds minimal frozen cycle inputs for pure arbiter/safety/mechanism tests. */
+public final class FakeCycleInputs {
+  private FakeCycleInputs() {}
+
+  public static CycleInputs create(long cycleId) {
+    RobotEnvironmentInputs environment = new RobotEnvironmentInputs();
+    environment.enabled = true;
+    environment.teleop = true;
+    environment.timestampSeconds = 10.0;
+    return new CycleInputs(
+        cycleId,
+        10.0,
+        9.98,
+        0.02,
+        environment,
+        CycleInputs.DriveState.unknown(),
+        List.of(),
+        CycleInputs.PowerState.unknown());
+  }
+}

@@ -14,7 +14,7 @@ The canonical specifications are:
 4. [Deterministic runtime, arbitration and safety](04-deterministic-runtime-arbitration-and-safety.md).
 5. [Performance, controls, estimation and autonomy](05-performance-controls-and-autonomy.md).
 6. [Verification, replay and release engineering](06-verification-replay-and-release.md).
-7. [Pragmatic autonomy, independent liveness and match operations](07-pragmatic-autonomy-and-match-operations.md).
+7. [Independent liveness, optional perception and match operations](07-pragmatic-autonomy-and-match-operations.md).
 
 **Tier boundary:** the target architecture is self-contained. Source-specific extraction notes and refactor plans live in [`../refactor/`](../refactor/README.md); they are not dependencies of the reusable layers.
 
@@ -80,7 +80,7 @@ A component belongs in the lowest tier that can own it without game or mechanica
 | PID/feedforward/current limits | Per-mechanism config, validated on each robot | Game commands/OI |
 | Wheel radius, module offsets, encoder offsets, gyro ID | Generated drivetrain definition | Path auto commands or global shot constants |
 | BLine robot geometry and default kinematic constraints | Per-drivetrain `deploy/autos/config.json`; controller gains in `BLinePathFollowerConfig` | A second unrelated constants block |
-| Camera/Quest transforms, latency, trust, pipelines | Per-robot `VisionConfig` | `Vision` static fields |
+| Camera (and optional tagless tracker) transforms, latency, trust, pipelines | Per-robot `VisionConfig` / source adapter | `Vision` static fields |
 | Field tag layout and dimensions | Season `FieldConfig` | `Robot`, mechanism IO, drivetrain |
 | Mechanism travel limits and safe positions | Mechanism config | Game coordinator |
 | Game landmarks, zones, piece rules, match timeline | Season game config/state machines | Framework, drive, vision, generic mechanisms |

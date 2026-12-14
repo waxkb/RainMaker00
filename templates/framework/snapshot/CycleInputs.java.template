@@ -4,14 +4,20 @@ import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import frc.robot.framework.observation.Validity;
-import frc.robot.framework.safety.SafetyState;
 import java.util.List;
 
 /**
- * One immutable, timestamped view of the robot. Every decision in a cycle sees the same instance.
- * Build it with the runtime's SnapshotBuilder; do not mutate it afterwards.
+ * The frozen inputs of one control cycle: cycle identity, environment, drive state, mechanism states
+ * and power. Every decision in a cycle sees the same instance, and nothing mutates it after
+ * {@code Acquire}.
+ *
+ * <p>This record is deliberately narrow. It does not carry the safety verdict computed from it, and
+ * it does not carry vision statistics or piece estimates — the service that produces those logs them,
+ * and consumers read the capability or limit-table entry the safety plane publishes. Fill it with the
+ * runtime's {@code CycleInputsBuilder}; the holders are reused between cycles so the control path does
+ * not allocate a new object graph every 20 ms.
  */
-public record RobotSnapshot(
+public record CycleInputs(
     long cycleId,
     double decisionTimestampSeconds,
     double previousCycleTimestampSeconds,
@@ -19,13 +25,10 @@ public record RobotSnapshot(
     RobotEnvironmentInputs environment,
     DriveState drive,
     List<MechanismState> mechanisms,
-    List<VisionIntegrity> vision,
-    SafetyState safety,
     PowerState power) {
 
-  public RobotSnapshot {
+  public CycleInputs {
     mechanisms = mechanisms == null ? List.of() : List.copyOf(mechanisms);
-    vision = vision == null ? List.of() : List.copyOf(vision);
   }
 
   public MechanismState mechanism(String name) {
@@ -86,9 +89,6 @@ public record RobotSnapshot(
           "NO_DATA");
     }
   }
-
-  public record VisionIntegrity(
-      String source, boolean connected, int accepted, int rejected, String lastRejectionReason) {}
 
   public record PowerState(
       double batteryVoltage, double totalCurrentAmps, boolean shedding, String shedReason) {

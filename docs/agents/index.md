@@ -8,14 +8,14 @@ in `docs/architecture/`, and the card only tells you which section to read.
 
 | Task | Card | Start with |
 | --- | --- | --- |
-| Cycle order, snapshot, freshness, observation queues | `runtime-arbitration` | `04#3-the-per-cycle-data-contract` |
-| `IntentRequest`, ownership, displacement, fallback | `runtime-arbitration` | `04#5-intent-arbitration` |
+| Cycle order, frozen inputs, freshness, observation queues | `runtime-arbitration` | `04#3-the-per-cycle-data-contract` |
+| `IntentRequest`, ownership, conflict, fallback | `runtime-arbitration` | `04#5-intent-arbitration` |
 | Interlocks, limits, `SafeResponse`, disable behavior | `safety-faults-liveness` | `04#62-mechanism-specific-safe-responses` |
 | Fault policy, capability degradation, brownout behavior | `safety-faults-liveness` | `04#7-fault-and-capability-management` |
 | Watchdogs, liveness, preflight `GREEN/YELLOW/RED` | `safety-faults-liveness` | `07#2-independent-liveness-and-match-day-preflight` |
 | New motor/sensor mechanism, IO adapter, sim, readiness | `mechanisms` | `02#1-standard-mechanism-anatomy` |
 | Vendor adapter (Phoenix/REV) | `mechanisms` | `01#33-phoenix-6-adapter-pattern`, `01#34-revlib-adapter-pattern` |
-| Camera source, filtering, trust, pose fusion | `vision-estimation` | `02#84-filtering-policy`, `05#6-localization-and-estimator-integrity` |
+| Camera source, filtering, distance trust, pose fusion | `vision-estimation` | `02#84-filtering-policy`, `05#6-localization-and-estimator-integrity` |
 | Swerve config, odometry, drive commands/assists | `drive-paths-autos` | `01#4-swerve-odometry-and-pose-fusion-pipeline` |
 | BLine paths, auto selection, path deploy assets | `drive-paths-autos` | `01#5-bline-integration-pipeline` |
 | Game rules, targeting, zones | `game-oi-behaviors` | `03#4-pure-game-model-and-targeting` |
@@ -46,8 +46,8 @@ If your change spans two rows, read both cards; they are each under ~1.5k tokens
 | Keyword | Where it lives |
 | --- | --- |
 | `Validity`, `STALE`, `UNKNOWN`, `NaN`, freshness | `04#41-observation-envelope`, `04#42-time-domains` |
-| stale write, displaced owner, `DEFAULT` | `04#52-ownership-and-releases`, `03#33-scoped-commands` |
-| tie-break, insertion order, hash iteration | `04#53-deterministic-resolution-algorithm` |
+| stale write, displaced owner, cleanup that writes state | `04#52-ownership-and-releases`, `03#33-scoped-commands` |
+| two commands want one resource, `CONFLICT` | `04#53-conflicts-displacement-and-fallback` |
 | `uniformity`, `COAST`, `BRAKE`, `ACTIVE_HOLD` | `04#62-mechanism-specific-safe-responses` |
 | brownout, current limit, shed order | `04#73-power-as-a-shared-constraint` |
 | jam, stall, retry cap | `02#2-rollerindexer-template` (mechanism), `03#3-intent-ownership-replaces-wanted-state-writes` (policy) |
@@ -58,6 +58,7 @@ If your change spans two rows, read both cards; they are each under ~1.5k tokens
 | tuning gate | `01#74-deterministic-replay-rules`, `01#7-logging-telemetry-and-replay-specification` |
 | dependency direction, tier | `00#1-architectural-objective`, `00#2-tier-definitions` |
 | a rule that may have gone stale, an unmeasured budget | `00#5-expiry-and-retirement-rule` |
+| a design you think is missing (scheduler, world model, 9 phases) | `docs/refactor/06-deferred-designs.md` — why it was removed |
 
 ## The spec files
 
@@ -70,15 +71,15 @@ If your change spans two rows, read both cards; they are each under ~1.5k tokens
 | 04 | `docs/architecture/04-deterministic-runtime-arbitration-and-safety.md` | yes | §3 when touching the cycle |
 | 05 | `docs/architecture/05-performance-controls-and-autonomy.md` | yes | §2 for budgets, §6 for estimation |
 | 06 | `docs/architecture/06-verification-replay-and-release.md` | yes | §4 for tests, §7 for release |
-| 07 | `docs/architecture/07-pragmatic-autonomy-and-match-operations.md` | yes | §2 preflight, §3 scheduling |
+| 07 | `docs/architecture/07-pragmatic-autonomy-and-match-operations.md` | yes | §2 preflight, §3 optional perception |
 | — | `docs/refactor/*` | avoid unless asked | historical, not normative |
 
 Line counts, not token guesses: `wc -l docs/architecture/*.md`. Read the section, not the file.
 
 ## Resolving a citation
 
-`04#53-deterministic-resolution-algorithm` means: file `04-*.md`, heading whose slug is
-`53-deterministic-resolution-algorithm`.
+`04#53-conflicts-displacement-and-fallback` means: file `04-*.md`, heading whose slug is
+`53-conflicts-displacement-and-fallback`.
 
 ```bash
 f=$(ls docs/architecture/04-*.md)

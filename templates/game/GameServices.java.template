@@ -3,12 +3,13 @@ package frc.robot.game;
 import frc.robot.drive.DriveCommands;
 import frc.robot.drive.DriveSignals;
 import frc.robot.framework.intent.IntentSubmitter;
-import frc.robot.framework.snapshot.RobotSnapshot;
-import java.util.function.Supplier;
 
-/** Explicit game dependencies. No service locator and no RobotContainer reference. */
+/**
+ * Explicit game dependencies. No service locator and no RobotContainer reference.
+ *
+ * <p>The frozen cycle inputs are passed into {@code decide}/{@code constrain} rather than exposed as
+ * a supplier here, because a supplier of "the latest inputs" is how a behavior ends up reading two
+ * different robot states in one cycle.
+ */
 public record GameServices(
-    Supplier<RobotSnapshot> snapshot,
-    IntentSubmitter intents,
-    DriveSignals drive,
-    DriveCommands driveCommands) {}
+    IntentSubmitter intents, DriveSignals drive, DriveCommands driveCommands) {}

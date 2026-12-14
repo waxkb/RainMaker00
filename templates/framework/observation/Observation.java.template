@@ -1,8 +1,13 @@
 package frc.robot.framework.observation;
 
 /**
- * The common envelope for every control-relevant observation. The value is annotated by when it
- * was sampled, when it arrived, and whether it is usable.
+ * The common envelope for every control-relevant observation. The value is annotated by when it was
+ * sampled and whether it is usable.
+ *
+ * <p>{@code sequence} and {@code receivedTimestampSeconds} are optional: they exist for a source
+ * that can deliver out-of-order or duplicated frames, or where transport latency is a control term.
+ * Delete them (and the two accessors) when your source is drained in order — the envelope that
+ * matters is the value, its timestamp, its validity and its source.
  */
 public record Observation<T>(
     T value,

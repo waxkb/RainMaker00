@@ -1,12 +1,13 @@
 package frc.robot.framework.intent;
 
 /**
- * A candidate for one control cycle. Candidates are collected before any grant is decided, then
- * resolved in a deterministic priority/incumbency/requestId order. A command owns a resource only
- * while it is the winning candidate; when it ends, it simply stops submitting.
+ * A candidate for one control cycle, identified by its owner string.
+ *
+ * <p>Ownership is decided by priority: the highest declared priority wins a resource, and two
+ * candidates at the same priority are a configuration error that grants neither. A command owns a
+ * resource only while it is the winning candidate; when it ends it simply stops submitting.
  */
 public record IntentRequest(
-    long requestId,
     String ownerId,
     ResourceSet resources,
     IntentPayload payload,
@@ -18,7 +19,6 @@ public record IntentRequest(
   public static final int PRIORITY_PRIMARY = 300;
   public static final int PRIORITY_RECOVERY = 400;
   public static final int PRIORITY_MANUAL_OVERRIDE = 500;
-  public static final int PRIORITY_SAFETY = 1000;
 
   public IntentRequest {
     if (ownerId == null || ownerId.isBlank()) {

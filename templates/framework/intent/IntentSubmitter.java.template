@@ -18,7 +18,7 @@ public final class IntentSubmitter {
 
   public void submit(IntentRequest request) {
     if (collector == null) {
-      throw new IllegalStateException("intent submitted outside ProduceIntent");
+      throw new IllegalStateException("intent submitted outside Decide");
     }
     collector.add(request);
   }

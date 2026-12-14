@@ -63,7 +63,7 @@ public record GameServices(
     CapabilityReader capabilities) {}
 ```
 
-These are conceptual roles, not mandatory class names. Game logic consumes the current `RobotSnapshot`, `SafetyState`, and `RobotEnvironmentInputs`; it does not poll hardware or read a different time/pose halfway through evaluation.
+These are conceptual roles, not mandatory class names. Game logic consumes the current frozen cycle inputs, `SafetyState`, and `RobotEnvironmentInputs`; it does not poll hardware or read a different time/pose halfway through evaluation.
 
 ```java
 @AutoLog
@@ -184,7 +184,7 @@ Commands orchestrate intent; they never create a second output path. WPILib comp
 
 Every composed action documents:
 
-- Resources requested and whether acquisition is atomic.
+- Resources requested, and what happens if one of them is denied (a candidate is all-or-nothing).
 - Requirements and the fact that subsystem requirements alone do not arbitrate fine-grained intent.
 - Normal measured-state finish condition.
 - Soft/hard timeout and whether timeout means `RETRY`, `SKIP`, `SWITCH_ROUTE`, or `ABORT_TO_SAFE`.

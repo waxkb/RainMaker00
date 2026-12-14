@@ -47,6 +47,16 @@ check "drive must not import PathPlanner" 'com\.pathplanner' 'drive'
 check "autos must not import PathPlanner" 'com\.pathplanner' 'autos'
 check "game must not import BLine" 'frc\.robot\.lib\.BLine' 'game'
 
+# "Cleanup never writes state": a finallyDo/onEnd handler may stop submitting an intent, but it may not
+# install a wanted state, default goal or mechanism output. This is the rule that replaces most of an
+# arbiter, so it is worth a mechanical check rather than a code-review habit.
+check "cleanup must not write state" \
+  '(finallyDo|onEnd|andThen|handleInterrupt)\(.*(set(State|Goal|Wanted|Position)|applySafeResponse|setVoltage|setVelocity|setPosition)' \
+  'game'
+check "mechanism cleanup must not write state" \
+  '(finallyDo|onEnd|andThen|handleInterrupt)\(.*(set(State|Goal|Wanted|Position)|applySafeResponse|setVoltage|setVelocity|setPosition)' \
+  'framework/mechanism'
+
 # Vendor libraries stop at the IO adapters: only MotorIO* may import CTRE or REV.
 check_files "mechanism kit logic must not import vendor CTRE/REV" \
   'import com\.(ctre|revrobotics)\.' \

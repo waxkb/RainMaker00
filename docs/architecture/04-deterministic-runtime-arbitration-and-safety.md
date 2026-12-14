@@ -60,66 +60,59 @@ blocking calls, and put survival behavior in device limits and mechanism-specifi
 The explicit runtime owns ordering. Mechanism `periodic()` methods must not independently choose a different order through `CommandScheduler` registration.
 
 ```text
-0. BeginCycle
+1. Acquire
    cycleId++, capture replay clock/cycle start, clear only cycle-scoped caches
-
-1. AcquireInputs
    sample environment + OI; refresh bounded CAN signal groups; drain vision/device queues
-   freeze RawObservationBatch; log raw observations and acquisition metadata
+   validate timestamps/freshness and fuse due observations in deterministic order
+   update pose/mechanism/piece estimates; freeze the cycle inputs; log raw acquisition metadata
 
-2. EstimateState
-   validate timestamps/freshness; fuse due observations in deterministic order
-   update pose/mechanism/piece estimates; publish immutable RobotSnapshot
+2. Decide
+   evaluate faults, capabilities, power and estimator integrity from the frozen inputs
+   run scheduler/commands and autonomous behavior evaluation; commands submit candidates only
+   resolve one owner per resource; do not write outputs
 
-3. AssessSafety
-   evaluate independent interlocks, faults, capabilities, power and collision state
-   produce SafetyState and allowed operating envelope; do not write outputs
-
-4. ProduceIntent
-   run scheduler/commands and autonomous behavior evaluation
-   commands submit intent candidates only; no actuator writes
-
-5. Arbitrate
-   resolve resource ownership atomically by priority
-   produce one immutable GrantedIntentFrame plus a complete conflict/transfer trace
-
-6. PlanAndControl
-   evaluate trajectories, drive control, targeting and readiness from the same snapshot
+3. Constrain
+   evaluate trajectories, drive control, targeting and readiness from the same frozen inputs
    convert granted intents into proposed actuator requests
+   apply acceleration/current/traction/voltage limits, interlocks, coupled-motion constraints,
+   safety projection and mechanism-specific fault responses
 
-7. ResolveConstraints
-   apply acceleration/current/traction/voltage limits and coupled-motion constraints
-   apply safety projection and mechanism-specific fault responses
-
-8. CommitOutputs
+4. Commit
    validate finite values, units, granted owner and current cycle ID
    issue one request per actuator; retain intended/proposed/committed values for logging
-
-9. Publish
-   log decision trace, estimator integrity, safety transitions, output acknowledgements,
-   stage durations and queue depths; publish a throttled live dashboard; flush NT if needed
+   log the decision trace, safety transitions, stage durations and queue depths; publish a
+   throttled live dashboard
 ```
+
+Four stages are the whole pipeline. Each boundary exists because it catches a bug class: inputs
+frozen once (a supplier cannot re-read a device mid-cycle), one owner per resource (a command cannot
+race another), constraints after intent (priority cannot buy off safety), one commit point (the only
+place an actuator is written). Splitting a stage internally is allowed where a service needs it; no
+service may add a second pipeline, a parallel ordering or a private output path.
+
+There is deliberately no per-service phase interface with one hook per numbered stage. A service
+implements the four stages it actually participates in and nothing else.
 
 ### Scheduler integration
 
-`CommandScheduler.run()` belongs in `ProduceIntent`, not around an uncontrolled collection of subsystem output writes.
+`CommandScheduler.run()` belongs inside `Decide`, not around an uncontrolled collection of subsystem output writes.
 
 - Subsystem input refresh and state estimation occur before the scheduler.
 - Subsystem `periodic()` is presentation, compatibility glue, or empty. It must not produce a second hidden control pipeline.
-- Default commands participate in intent production like every other command; they do not bypass arbitration.
-- Path-following commands submit a path/trajectory intent. The path controller evaluates after arbitration using the cycle snapshot.
+- Default commands participate in intent production like every other command; they do not bypass resource ownership.
+- Path-following commands submit a path/trajectory intent. The path controller evaluates in `Constrain` from the same frozen inputs.
 
 ### Atomicity and same-cycle semantics
 
-- All commands see the same `RobotSnapshot` and `SafetyState`.
+- All commands see the same frozen cycle inputs and the same safety state.
 - All candidates for cycle `N` are collected before ownership for cycle `N` is decided.
 - Granted intents and controller outputs from cycle `N` are first consumed by control in cycle `N`; sensor effects caused by those outputs can only appear in later snapshots.
 - A vision frame drained in cycle `N` may affect pose and targeting in cycle `N`, but never retroactively modify an earlier decision.
-- A request issued by an event marker in the same cycle as driver scoring follows the same priority/ownership rules as any other conflict. Scheduler order is not a priority system.
+- A request issued by an event marker in the same cycle as driver scoring follows the same priority rules as any other conflict. Scheduler order is not a priority system.
 - Output acknowledgements and device health observed in cycle `N+1` are associated with the request's cycle ID where hardware timing permits.
 - A logical output batch is not falsely described as physically atomic. Device writes have bounded status handling; a failed write marks the batch incomplete, records which actuators were attempted, and drives the coupled-group fault response. An unacknowledged request is not treated as applied.
 
-## 4. Snapshot, time, and freshness
+## 4. Inputs, time, and freshness
 
 ### 4.1 Observation envelope
 
@@ -128,9 +121,7 @@ Every control-relevant value needs metadata, either individually or through a va
 ```java
 public record Observation<T>(
     T value,
-    long sequence,
     double sourceTimestampSeconds,
-    double receivedTimestampSeconds,
     Validity validity,
     String source) {}
 
@@ -139,13 +130,15 @@ public enum Validity {
 }
 ```
 
-The exact API is flexible; the information is not. For a group of simultaneously refreshed motor signals, one sample timestamp/validity envelope may cover the group. `connected == true` alone does not mean current data is usable.
+Add `sequence` and `receivedTimestampSeconds` only for a source that can deliver out-of-order frames
+or where transport latency is a control term. The exact API is flexible; the information is not. For
+a group of simultaneously refreshed motor signals, one sample timestamp/validity envelope may cover
+the group. `connected == true` alone does not mean current data is usable.
 
 Required derived values for each consumer:
 
 ```text
 age = decisionTimestamp - sourceTimestamp
-transportLatency = receivedTimestamp - sourceTimestamp
 fresh = validity == VALID && age >= -futureTolerance && age <= consumerMaxAge
 ```
 
@@ -157,27 +150,43 @@ A sensor can be fresh enough for logging but too old for shooting or closed-loop
 - Preserve source timestamp epoch and units at each IO boundary.
 - Convert camera/FPGA time to CTRE time exactly once at the estimator sink.
 - Record measured latency compensation separately from timestamp conversion; they solve different problems.
-- Reject or quarantine impossible future timestamps and stale frames. Log the reason.
+- Reject impossible future timestamps and stale frames, and log the reason.
 - Never silently substitute `Timer.getFPGATimestamp()` in replay or a wall clock in simulation.
 
-### 4.3 Robot snapshot
+### 4.3 Frozen cycle inputs
 
-The snapshot contains at least:
+The per-cycle input record is a **narrow, immutable cycle input set**, not a god object every service
+receives:
 
 - Cycle ID, decision timestamp, previous cycle timestamp and nominal period.
-- Logged DS/mode/alliance/game message/match time and sampled controller controls.
-- Drive pose, chassis speeds, module state, heading/rate, estimator covariance/integrity and source health.
-- Mechanism position/velocity/current/temperature, feedback validity and active device limits.
-- Piece/presence estimates with confidence and sensor provenance.
-- Power state, brownout/current measurements and device connection health.
-- Accepted/rejected vision observations and estimator events for this cycle.
+- The logged environment inputs (DS/mode/alliance/game message/match time) and sampled controller state.
+- Drive state (pose, chassis speeds, heading/rate, pose validity and estimator integrity) as one
+  typed view, updated once per cycle.
+- Mechanism states (position/velocity/current/temperature, feedback validity, limiting reason) keyed
+  by mechanism name.
+- Power state and connection health.
 
-It is immutable. Derived services may cache values keyed by `cycleId`, but a cache must include all inputs needed to reproduce the result.
+These holders are written once during `Acquire` and never mutated afterwards. They are reused across
+cycles; do **not** allocate a new object graph per cycle ([05 §2](05-performance-controls-and-autonomy.md#2-performance-contract)).
+
+Three things deliberately do **not** live in the cycle inputs:
+
+- **The safety result.** Safety is produced after the inputs are frozen, so a record cannot contain
+  the verdict computed from itself. `SafetyState` is passed explicitly to the stages that need it.
+- **Vision statistics and piece estimates.** The service that produces them logs them; consumers ask
+  it or read the capability/limit entry that the safety plane publishes.
+- **Anything a consumer does not need.** A service takes the narrow view it uses (drive signals,
+  mechanism state, environment) instead of receiving the whole record.
+
+A derived value may be cached keyed by `cycleId`, but the cache must include every input needed to
+reproduce it.
 
 ### 4.4 Acquisition bounds
 
 - CAN refreshes have explicit timeouts; no unbounded `waitForAll` or network call in the loop.
-- Drain asynchronous observations in `(sourceTimestamp, sourceId, sequence)` order. Preserve every control-relevant frame unless a documented coalescing rule applies.
+- Drain asynchronous observations in `(sourceTimestamp, sourceId)` order, extended by `sequence`
+  when the source can deliver duplicates or reordering. Preserve every control-relevant frame unless
+  a documented coalescing rule applies.
 - If a queue overflows, increment/log a fault and define the estimator consequence. Never silently drop the oldest frame.
 - Backlog processing has a deterministic work bound. Deferring optional debug frames is allowed; deferring safety inputs is not.
 
@@ -185,60 +194,81 @@ It is immutable. Derived services may cache values keyed by `cycleId`, but a cac
 
 ### 5.1 Requests and resources
 
-A wanted-state enum is not an ownership model. All normal behavior submits an intent candidate:
+A wanted-state enum is not an ownership model, and a second scheduler inside `CommandScheduler` is
+not an ownership model either. Use three layers, in this order, and stop as soon as a conflict is
+impossible:
+
+1. **WPILib requirements.** A command that requires a subsystem interrupts the command using it and
+owns that subsystem until it ends. This is all-or-nothing acquisition for free and stays the default.
+2. **Declared resources.** Authority that one subsystem does not isolate — translation versus
+   rotation, a feeder shared by two mechanisms — is a `Resource` the command declares.
+3. **Published priority.** Only where two commands can legitimately want the same resource in the
+   same mode does a priority number exist, and it comes from the season table in §5.4.
+
+All normal behavior submits an intent candidate:
 
 ```java
 public record IntentRequest(
-    long requestId,
     String ownerId,
     ResourceSet resources,
     IntentPayload payload,
     int priority) {}
 ```
 
-Resources represent controllable authority, not hardware objects: for example `DRIVE_TRANSLATION`, `DRIVE_ROTATION`, `INTAKE`, `FEED`, `SHOOTER`, or `CLIMB`. A season defines the minimum useful set. Composite behaviors request all required resources atomically; partial acquisition is failure, not a partially running behavior.
+Resources represent controllable authority, not hardware objects: for example `DRIVE_TRANSLATION`,
+`DRIVE_ROTATION`, `INTAKE`, `FEED`, `SHOOTER`, or `CLIMB`. A season defines the minimum useful set. A
+candidate that names several resources is granted all of them or none of them; partial acquisition is
+failure, not a partially running behavior.
 
-The payload expresses intent (`score this solution`, `follow this trajectory`, `hold intake deployed`), not a vendor output. Mechanism control remains below arbitration.
+The payload expresses intent (`score this solution`, `follow this trajectory`, `hold intake
+deployed`), not a vendor output. Mechanism control remains below arbitration.
 
-`requestId` is assigned by the arbiter registry, never by the candidate: monotonically increasing at candidate registration, unique per owner, and stable across cycles and robot restarts. Candidates registered within one cycle receive distinct IDs in a deterministic registration order. An ID is never derived from candidate-list position, map iteration order, or callback accident — the tie-break in §5.3 depends on this stability.
+There is no arbiter registry, no registration-time identifier and no incumbency rule. A candidate is
+identified by its `ownerId`, which is also what the trace and the commit check use.
 
 ### 5.2 Ownership and releases
 
 - A command owns a resource only while it is the winning candidate for that resource in the current cycle. Ownership is recomputed every cycle; there is no standing grant that survives without a candidate.
 - An ended, interrupted, or disabled command simply stops submitting. The resource is re-arbitrated in the next cycle — no release call is required, and no stale cleanup can overwrite the new grant.
-- The commit path verifies the granted owner identity and cycle ID. A displaced or stale command cannot install `DEFAULT`, write outputs, or overwrite the current owner's request.
-- Ownership transfers atomically across a composite resource set, and every transfer is logged with the displaced owner and the reason.
-- When no candidate owns a resource, the fallback policy produces a defined idle/request-safe intent. Fallback is itself a candidate subject to arbitration, not an unowned write.
+- **Cleanup never writes state.** `finallyDo`, `onEnd`, an interrupted auto phase or an event-marker
+  follow-up may release a resource only by ceasing to submit. It may not set a wanted state, write a
+  mechanism, or install a default position. This rule replaces most of an arbiter.
+- The commit path verifies the granted owner identity and cycle ID. A displaced or stale command cannot write outputs or overwrite the current owner's request.
+- When no candidate owns a resource, the fallback policy produces a defined idle/request-safe intent. Fallback is itself a candidate at the lowest priority, not an unowned write.
 - Disable clears all ordinary ownership in one transaction. Device safety responses still execute.
 
-### 5.3 Deterministic resolution algorithm
+### 5.3 Conflicts, displacement and fallback
 
-For each cycle:
+For each resource in each cycle:
 
-1. Reject malformed or disabled candidates and log why.
-2. Evaluate candidates in one global deterministic order: **published mode-specific priority**, then incumbency (the previous cycle's owner of a contested resource), then stable registered request ID. IDs cannot be assigned from candidate list insertion order; never depend on hash-map iteration or callback accident.
-3. For each candidate, evaluate its complete resource set against the current provisional grants. A candidate takes a resource only from a strictly lower-priority incumbent; an equal-priority candidate cannot displace an incumbent. A denied displacement is logged with a reason.
-4. Grant the complete resource set or deny the entire request. A higher-priority composite request must be able to displace all required lower-priority owners in one transaction; if the complete transfer is not possible, change nothing.
-5. Evaluate fallback only for unowned resources.
-6. Freeze and log the complete grant/deny/transfer trace before planning starts.
+1. Reject malformed candidates and log why.
+2. The highest declared priority wins.
+3. Two candidates at the same priority for the same resource are a configuration error: neither is
+   granted, the resource falls back, and the conflict is logged with both owner IDs. Fix it by
+   declaring a real priority — never by depending on scheduler, submission or registration order.
+4. A candidate that names several resources is granted all of them or none of them.
+5. Fallback is granted only to resources nothing else claimed.
 
-Equal-priority conflicts are normally incumbent-wins. If there is no incumbent, a stable request ID breaks the tie and raises a configuration warning; game-critical actions should instead have an explicitly designed priority.
+A higher-priority candidate therefore displaces a lower-priority owner in one rule, and a manual
+protective override can cancel a bounded recovery. There is no separate displacement protocol,
+transfer transaction or second scheduling pass to debug.
 
 ### 5.4 Priority is policy, not an enum substitute
 
-The initial normal-mode policy is:
+The normal-mode policy is short, published, and lives in configuration
+([00 §3](00-codebase-tier-map.md#3-configuration-ownership-matrix)):
 
 | Tier | Examples | Rule |
 | --- | --- | --- |
-| Independent safety | collision, invalid feedback, hard limit, electrical protection | Not an intent; always constrains the winner |
 | Manual protective override | operator e-stop-style mechanism stop, explicit eject/manual recovery | Highest ordinary intent; deliberately bounded and logged |
-| Bounded automatic recovery | jam clear, tracking recovery, failed auto phase recovery | May displace normal actions only in enabled modes and within attempt/time budgets |
+| Bounded automatic recovery | jam clear, failed auto phase recovery | May displace normal actions only in enabled modes and within attempt/time budgets |
 | Primary mode action | held driver score/intake or active autonomous phase | Mode policy decides whether driver input or auto is primary |
-| Driver assistance | heading, alignment, speed shaping | Owns only resources explicitly granted; driver translation may remain separate |
-| Background automation | spin-up preparation, stow, target acquisition | Never silently overtakes a primary action |
+| Driver assistance and background preparation | heading, alignment, speed shaping, spin-up, stow | Owns only resources explicitly granted; never overtakes a primary action |
 | Fallback | no owner | Safe game-level idle subject to independent safety |
 
-Recovery does **not** universally outrank the driver. A manual protective override must be able to cancel it. In autonomous, an active recovery can outrank the interrupted phase only if the published mode policy assigns recovery the higher priority.
+Independent safety is **not** a row in this table: it is not an intent, and it always constrains the
+winner (§6). Recovery does **not** universally outrank the driver; a manual protective override must
+be able to cancel it.
 
 ## 6. Safety and physical constraint resolution
 
@@ -257,19 +287,28 @@ Safety may **modify, defer, or reject** a proposed request. Every modification r
 
 ### 6.2 Mechanism-specific safe responses
 
-`stop()` is not a universal safety specification. Each mechanism defines and validates responses such as:
+`stop()` is not a universal safety specification. Each mechanism declares one of four responses:
 
 | Response | Meaning | Required caution |
 | --- | --- | --- |
 | `COAST_NO_TORQUE` | Zero commanded output with coast neutral behavior | Can fall or backdrive; not generically safe |
 | `BRAKE_NO_TORQUE` | Zero commanded output with neutral brake; dynamic braking may oppose motion | Verify controller and mechanical behavior |
 | `ACTIVE_HOLD` | Closed-loop hold at a validated safe reference | Illegal if required feedback is stale/invalid; consider gravity and current |
-| `CONTROLLED_STOP` | Feasible deceleration to rest, then configured hold/brake/coast | Needs valid feedback and enough time/space |
-| `SAFE_RETREAT` | Constrained trajectory to a known safe region | Needs valid pose and collision-free path; otherwise do not move |
-| `LIMIT_ONLY` | Reduced speed/current/operating region | Capability may continue in degraded mode |
 | `NO_OUTPUT` | No request to a declared absent/nonphysical mechanism | Never use merely to silence a physical actuator; must not imply readiness |
 
-For a gravity-loaded arm, active hold or controlled retreat may be safer than zero duty cycle. When its encoder is stale, active feedback hold is not automatically safe: stop trajectory generation, use the validated feedback-loss response, and prevent new motion until recovery conditions hold.
+Four responses are the whole vocabulary, and a reviewer can check every mechanism against them.
+Two things are deliberately *not* response variants:
+
+- **A decelerating stop or a retreat to a safe region.** Both need valid feedback *and* a
+  collision-free path this robot does not have, so they are not selectable responses. A mechanism
+  that must stop under load uses `ACTIVE_HOLD` while feedback is valid and its feedback-loss response
+  when it is not.
+- **A reduced operating region.** Reduced speed, current or travel is a configured limit-table entry
+  (§7.2) — a number per condition — not a neutral-mode choice.
+
+For a gravity-loaded arm, active hold is usually safer than zero duty cycle. When its encoder is
+stale, active feedback hold is not automatically safe: stop trajectory generation, use the validated
+feedback-loss response, and prevent new motion until recovery conditions hold.
 
 Disabled behavior is also mechanism-specific and rule-compliant. Independent/test mode cannot bypass hard limits or collision safety. Any deliberately relaxed test interlock requires an explicit test configuration, visible alert, restricted output, and is excluded from competition builds.
 
@@ -306,20 +345,24 @@ Fault transitions use the replay clock and snapshot values. Reset requires the c
 condition plus any required explicit operator/test acknowledgement. Code restart or disable does not
 silently clear a latched physical fault.
 
-### 7.2 Capability-based degraded operation
+### 7.2 Degraded operation is a limit table
 
-Decisions consume capabilities such as `LOCALIZATION_CONFIDENCE`, `ARM_FEEDBACK`, `PIECE_PRESENCE`, `SHOOTING`, `VISION_HEADING`, and `DRIVE_TRACTION`. Each has `AVAILABLE`, `DEGRADED`, or `UNAVAILABLE` plus reasons and validity. A single disconnected device need not disable the whole robot.
+Decisions do not need a capability taxonomy with a fixed name list; they need to know what is still
+legal. Keep one table, in validated configuration, mapping a condition to the reduced operation it
+permits:
 
 | Condition | Required policy shape |
 | --- | --- |
-| One vision source disagrees | Reject by innovation/integrity, not majority vote; keep fusing the rest while uncertainty permits; disable precision assists if integrity is insufficient |
+| One vision source disagrees | Reject its observations by the §6 checks; keep fusing the rest while pose integrity permits; disable precision assists if integrity is insufficient |
 | Arm encoder stale while moving | Invalidate feedback, stop new references, apply the feedback-loss response, block scoring/motion until revalidated |
 | Piece sensor missing | No presence/empty inference; auto-feed may be prohibited; an explicitly timed operator mode may remain if mechanically safe |
-| Camera/Quest tracking lost | Mark the source invalid in the next cycle, do not fuse stale poses, reacquire through jump/stability checks |
+| Camera or tagless tracker lost | Mark the source invalid in the next cycle, do not fuse stale poses, require fresh stable frames before trusting it again |
 | Brownout/high current | Shed configured optional loads in their fixed order; per-motor limits remain the primary defense; raise a driver-visible fault |
 | Main-loop overrun | Preserve acquisition, arbitration, safety and output; shed optional NT/debug work; raise an overrun fault |
 
-These are required semantics; exact thresholds and whether a manual degraded mode is legal are season/mechanism configuration with tests.
+A named capability (`SHOOTING`, `LOCALIZATION_CONFIDENCE`) may still be computed for the dashboard and
+for game policy, but what safety enforces is the limit-table entry. Exact thresholds and whether a
+manual degraded mode is legal are season/mechanism configuration with tests.
 
 ### 7.3 Power as a shared constraint
 
@@ -330,7 +373,7 @@ when brownouts stop happening.
    stall and thermal limit. This layer prevents most brownouts on its own and costs nothing.
 2. **Fixed-priority shedding.** A configured ordered list of optional loads (second flywheel, intake,
    vision frame rate, LEDs) that drops when measured battery voltage stays below a threshold for a
-   configured window. Evaluated once per cycle in `AssessSafety`, deterministic, logged with reason.
+   configured window. Evaluated once per cycle in `Decide`, deterministic, logged with reason.
 3. **Reserves by construction, not by solving.** Cap optional loads' current limits when building the
    robot so steering and controlled-stop authority always remain available.
 
@@ -347,7 +390,7 @@ recorded competition failure that those layers did not prevent, and then as a bo
 - **Auto/teleop entry:** start a fresh arbitration pass, clear stale controller integrators/path overrides, seed only through a coordinated estimator reset transaction, and require explicit new intents.
 - **Command interruption:** stop submitting its intent, cancel owned recovery/planning state, and never directly assign another behavior's wanted state.
 - **Code restart:** reconstruct from configuration and observed hardware state; persistent faults stored externally require an explicit policy and cannot replace live validation.
-- **Estimator reset/reseed:** atomic, logged, timestamped, and coordinated across drive/Quest/consumers. Individual vision sources cannot reset global pose independently.
+- **Estimator reset/reseed:** atomic, logged, timestamped, and coordinated across every consumer of pose. An individual vision source cannot reset global pose on its own.
 - **Exceptions:** a behavior failure cannot skip safety/output commit. Catch at a defined runtime boundary, drop the failed owner's intent, enter its fault response, log the failure, and keep remaining capabilities alive where safe.
 
 ### 8.1 Independent liveness
@@ -382,14 +425,14 @@ once, in [07 §2.2](07-pragmatic-autonomy-and-match-operations.md#22-preflight-i
 Log at least:
 
 ```text
-Runtime/<cycleId>/timestamps, stage durations, queue depths, overruns
+Runtime/<cycleId>/timestamps, Acquire/Decide/Constrain/Commit durations, queue depths, overruns
 Liveness/heartbeatAge, restart events
 Preflight/overallStatus and per-check status/reason/capability
 Snapshot/<source>/timestamp, age, validity, freshness failures
-Intent/candidates, grants, denials, ownership transfers and reasons
+Intent/candidates, grants, denials, conflicts and reasons
 Safety/<fault>/state, capability, interlock, original/final request, limiting constraint
 Control/<mechanism>/reference, proposed request, final request, acknowledgement
-Estimator/<source>/innovation, acceptance/quarantine/reset events, covariance/integrity
+Estimator/<source>/innovation, acceptance/reset events, covariance/integrity
 Power/voltage, total current, shed events and reason
 ```
 
@@ -397,9 +440,11 @@ A runtime implementation is complete only when tests demonstrate:
 
 - A command cannot read two different poses or mechanism positions in one cycle.
 - No command or asynchronous callback can bypass arbitration/safety and write IO.
-- Two requests arriving in one cycle produce the documented winner independent of scheduler insertion order.
-- Stale writes, command interruption, ownership transfer and disable cannot overwrite the current owner.
-- Composite resource acquisition is atomic, and every safety modification or fallback has a logged reason.
+- An ended, displaced or stale command cannot overwrite the current owner's request, and cleanup
+  never installs a state.
+- Two candidates at the same priority deny each other with a logged conflict instead of depending on
+  scheduler or submission order.
+- Every safety modification or fallback has a logged reason.
 - Stale/disconnected/invalid feedback selects the tested mechanism-specific response, and configured
   interlock pairs hold even for invalid game requests.
 - Replaying the same observations/config produces the same grants, faults and control requests.

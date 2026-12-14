@@ -1,10 +1,11 @@
 package frc.robot.game;
 
+import frc.robot.framework.intent.IntentCollector;
 import frc.robot.framework.runtime.ControlParticipant;
 import frc.robot.framework.runtime.CycleContext;
-import frc.robot.framework.runtime.SnapshotBuilder;
-import frc.robot.framework.intent.IntentCollector;
-import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.framework.runtime.ProposedOutputs;
+import frc.robot.framework.safety.SafetyState;
+import frc.robot.framework.snapshot.CycleInputs;
 import java.util.List;
 import org.littletonrobotics.junction.Logger;
 
@@ -26,25 +27,17 @@ public final class GameCoordinator implements ControlParticipant {
   }
 
   @Override
-  public void estimate(CycleContext context, SnapshotBuilder builder) {
-    RobotSnapshot current = services.snapshot().get();
-    if (current != null) {
-      model.update(current);
-    }
-  }
-
-  @Override
-  public void produceIntent(
-      CycleContext context, RobotSnapshot snapshot, IntentCollector intents) {
-    model.update(snapshot);
+  public void decide(
+      CycleContext context, CycleInputs inputs, SafetyState safety, IntentCollector intents) {
+    model.update(inputs);
     for (GameBehavior behavior : behaviors) {
-      behavior.evaluate(snapshot, config, intents);
+      behavior.evaluate(inputs, safety, config, intents);
     }
   }
 
   @Override
-  public void publish(CycleContext context, RobotSnapshot snapshot) {
+  public void commit(CycleContext context, CycleInputs inputs, ProposedOutputs outputs) {
     Logger.recordOutput("Game/Phase", model.phase().name());
-    Logger.recordOutput("Game/ScoringAllowed", model.scoringAllowed(snapshot));
+    Logger.recordOutput("Game/ScoringAllowed", model.scoringAllowed(inputs));
   }
 }

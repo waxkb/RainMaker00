@@ -59,8 +59,11 @@ IO adapters → vendor libraries                        (only layer that may)
 
 - Subsystem `periodic()` is not a control path. The deterministic runtime commits outputs; a
   command submits an `IntentRequest` every cycle and, when it ends, simply stops submitting.
-- Nothing outside `CommitOutputs` writes an actuator — not a command, callback, vision thread, or
+- Nothing outside `Commit` writes an actuator — not a command, callback, vision thread, or
   dashboard.
+- **Cleanup never writes state.** `finallyDo`, `onEnd`, an interrupted auto phase or an emergency
+  handler may only stop submitting an intent; it may not set a wanted state, install a default
+  position, or write a mechanism. This rule is what makes the ownership model safe.
 - Every input carries a timestamp and a `Validity`. Missing data is `UNKNOWN`/`NaN`, never a
   plausible `0`, `EMPTY`, `FULL`, or last-known-good without an explicit freshness policy.
 - Freshness limits belong to the **consumer**, not one global timeout.
@@ -79,12 +82,12 @@ IO adapters → vendor libraries                        (only layer that may)
 
 | Task | Card | Minimum spec sections |
 | --- | --- | --- |
-| Cycle order, snapshots, freshness, ownership, arbitration | `runtime-arbitration` | 04 §2–5, §9 |
+| Cycle order, frozen inputs, freshness, ownership, arbitration | `runtime-arbitration` | 04 §2–5, §9 |
 | Safety projection, faults, capabilities, power, liveness, preflight | `safety-faults-liveness` | 04 §6–8, 07 §2 |
 | Mechanism (motor, sensor, IO, sim, readiness, command) | `mechanisms` | 02 §1–7, 01 §3 |
 | Vision sources, filtering, trust, pose fusion | `vision-estimation` | 02 §8, 05 §6 |
 | Drive, odometry, path following, autos | `drive-paths-autos` | 01 §4–5, 05 §4 |
-| Game model, OI, behaviors, coordinator, auto routines | `game-oi-behaviors` | 03, 07 §3 |
+| Game model, OI, behaviors, coordinator, auto routines | `game-oi-behaviors` | 03, 05 §8 |
 | Config records, identity, tuning gate, release bundle | `config-release` | 01 §2/§7, 06 §7 |
 | Tests, replay, release gates | `verification-replay` | 06 §1–6 |
 
@@ -96,7 +99,7 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 
 1. Read the governing card's *Hard rules* and *Checklist* only.
 2. Reproduce with a test at the same layer: pure test for a policy/arbitration/safety decision,
-   sim test for control or mechanism behavior, stored replay scenario for a decision divergence.
+   sim test for control or mechanism behavior, a replay of the log that showed the divergence.
 3. Fix the input, the policy, or the configuration — **never** relax validity, freshness, limits,
    arbitration or safety to make a test or a robot pass. If the fix genuinely requires changing an
    invariant, stop and ask; that is an architecture change.

@@ -1,23 +1,24 @@
 package frc.robot.tests;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import frc.robot.framework.intent.GrantedIntentFrame;
-import frc.robot.framework.intent.IntentPayload;
 import frc.robot.framework.intent.IntentRequest;
 import frc.robot.framework.intent.Resource;
 import frc.robot.framework.intent.ResourceSet;
 import frc.robot.framework.mechanism.MechanismIntent;
 import frc.robot.framework.runtime.CycleContext;
+import frc.robot.framework.runtime.CycleInputsBuilder;
 import frc.robot.framework.runtime.ProposedOutputs;
-import frc.robot.framework.runtime.SnapshotBuilder;
-import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.framework.safety.SafetyState;
+import frc.robot.framework.snapshot.CycleInputs;
 import frc.robot.mechanisms.intake.Intake;
 import frc.robot.mechanisms.intake.IntakeConfigs;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** A pure phase-order test: no HAL, no vendor library, no wall clock. */
+/** A pure stage-order test: no HAL, no vendor library, no wall clock. */
 class MechanismSimTest {
   @Test
   void grantedGoalIsCommittedOnce() {
@@ -26,25 +27,24 @@ class MechanismSimTest {
     Intake intake = new Intake(IntakeConfigs.trainingBot(), io);
     CycleContext context = new CycleContext(1L, clock.nowSeconds(), 0.02, clock);
 
-    intake.acquire(context);
-    intake.estimate(context, new SnapshotBuilder(context, FakeSnapshot.create(1L).environment()));
+    CycleInputsBuilder builder =
+        new CycleInputsBuilder(context, FakeCycleInputs.create(1L).environment());
+    intake.acquire(context, builder);
+    CycleInputs inputs = builder.build();
 
     IntentRequest request = new IntentRequest(
-        1L,
         "test",
         ResourceSet.of(Resource.INTAKE),
         MechanismIntent.goal("Intake", "INTAKE"),
         IntentRequest.PRIORITY_PRIMARY);
     GrantedIntentFrame grants = new GrantedIntentFrame(
-        1L,
-        java.util.Map.of(Resource.INTAKE, new GrantedIntentFrame.Grant("test", request)),
-        java.util.List.of());
+        1L, Map.of(Resource.INTAKE, new GrantedIntentFrame.Grant("test", request)));
 
     ProposedOutputs outputs = new ProposedOutputs();
-    intake.propose(context, FakeSnapshot.create(1L), grants, outputs);
-    intake.commit(context, FakeSnapshot.create(1L), outputs);
+    intake.constrain(context, inputs, SafetyState.unknown(), grants, outputs);
+    intake.commit(context, inputs, outputs);
 
     assertEquals(8.0, io.lastVoltage, 1e-9);
-    assertTrue(outputs.mechanism("Intake") != null);
+    assertNotNull(outputs.mechanism("Intake"));
   }
 }

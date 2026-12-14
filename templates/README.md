@@ -26,25 +26,27 @@ config and sim are shared without importing game code.
 
 ## The most important rules
 
-- `periodic()` on a `SubsystemBase` does not write outputs. The deterministic runtime commits.
+- `periodic()` on a `SubsystemBase` does not write outputs. The four-stage runtime commits.
 - Commands submit an `IntentRequest` every cycle they run; when one ends it simply stops submitting.
+- Cleanup never writes state: no `finallyDo`-installed default position, ever.
 - Every motor/sensor input has a timestamp and a `Validity`.
 - Disable applies the configured safe response, not a universal zero duty cycle.
 - Named goals are physical presets. Game rules map game intent to them.
-- Simulation is fixed-step and shares one battery model; no `Notifier` wall-clock physics.
+- Simulation is fixed-step with one battery model; no `Notifier` wall-clock physics.
 - Tuning is disabled in competition and logged as a replay input when enabled.
 
 ## Build recipes
 
 - **Drive only:** `framework/{time,observation,snapshot,runtime,intent,safety,lifecycle}` + `config/` + `drive/`. Add `vendordeps/BLine-Lib.json` and `autos/` for path following. Do not construct a game object.
-- **One roller:** add `framework/mechanism` + `mechanisms/intake`.
+- **One roller:** add `framework/mechanism` + `mechanisms/intake`. Sim and no-op adapters are optional;
+  add them when a sim test or an absent mechanism needs one.
 - **One position mechanism:** add `framework/mechanism` + `mechanisms/arm`; set
   `feedbackSource(HOMING_REQUIRED)` until the homing/absolute-encoder choice is proven.
 - **REV hardware instead of Phoenix:** keep the same mechanism kit; set
   `.controller(MechanismConfig.ControllerType.SPARK_MAX)` (or `SPARK_FLEX`), add
   `vendordeps/REVLib.json`, and use `MotorIORev` with `MotorIOSimRev` in simulation. The mechanism,
   commands, safety and sim assertions are unchanged.
-- **Full robot:** add `vision/` and `game/`; keep `RobotContainer` composition-only.
+- **Full robot:** add `vision/` (one camera first) and `game/`; keep `RobotContainer` composition-only.
 
 ## Migration
 

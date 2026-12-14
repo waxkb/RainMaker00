@@ -60,7 +60,6 @@ public class MotorIOTalonFX implements MotorIO {
   private final MotionMagicVoltage motionMagicRequest = new MotionMagicVoltage(0.0);
   private final PositionVoltage positionRequest = new PositionVoltage(0.0);
   private final VelocityVoltage velocityRequest = new VelocityVoltage(0.0);
-  private final NeutralOut neutralRequest = new NeutralOut();
   private final CoastOut coastRequest = new CoastOut();
   private final StaticBrake brakeRequest = new StaticBrake();
 
@@ -248,10 +247,8 @@ public class MotorIOTalonFX implements MotorIO {
     switch (response) {
       case COAST_NO_TORQUE -> leader.setControl(coastRequest);
       case BRAKE_NO_TORQUE -> leader.setControl(brakeRequest);
-      case ACTIVE_HOLD, SAFE_RETREAT -> leader.setControl(
+      case ACTIVE_HOLD -> leader.setControl(
           positionRequest.withPosition(leader.getPosition().getValueAsDouble()));
-      case CONTROLLED_STOP -> leader.setControl(velocityRequest.withVelocity(0.0));
-      case LIMIT_ONLY -> leader.setControl(neutralRequest);
       case NO_OUTPUT -> {
         // Deliberately no request: the mechanism is declared absent/nonphysical.
       }

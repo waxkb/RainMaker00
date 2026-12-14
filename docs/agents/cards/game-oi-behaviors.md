@@ -1,16 +1,15 @@
 # Card — Game model, OI, behaviors, coordinator, auto routines, temporal skills
 
 **Load when:** the season game layer is involved — rules, targeting/zones, button bindings,
-coordinator/behaviors, recovery policy, auto routine composition, or skill scheduling.
-**Governing spec:** [`03`](../../architecture/03-game-specific-guidelines.md), `05 §7–8`,
-[`07 §3`](../../architecture/07-pragmatic-autonomy-and-match-operations.md).
+coordinator/behaviors, recovery policy, or auto routine composition.
+**Governing spec:** [`03`](../../architecture/03-game-specific-guidelines.md), `05 §7–8`.
 
 ## Hard rules
 
 - The game is a **replaceable client**: no motor objects, CAN IDs, `SwerveRequest`, camera objects,
   controllers, or filesystem paths in game code. It reads mechanism/drive state through vendor-neutral
   interfaces only.
-- `GameCoordinator` derives state/targets from the snapshot and converts behaviors into resource-scoped
+- `GameCoordinator` derives state/targets from the frozen cycle inputs and converts behaviors into resource-scoped
   candidates. It does not own ownership-resolution mechanics and does not write wanted-state as an unscoped
   persistent side effect.
 - Behaviors are small pure components (`IntakeBehavior`, `ScoringBehavior`, `TargetSelection`,
@@ -20,7 +19,8 @@ coordinator/behaviors, recovery policy, auto routine composition, or skill sched
 - Commands adapt WPILib lifecycle to intent submission: submit on initialize/execute, stop submitting
   on end/interruption; displaced commands never keep writing.
 - Priority is published policy per mode (manual protective override > bounded recovery > primary
-  action > assist > background > fallback). Recovery does not universally outrank the driver.
+  action > assist/background > fallback). Recovery does not universally outrank the driver, and an
+  equal-priority conflict grants nobody.
 - OI: define behavior before buttons; one visible mapping table; simultaneous operator requests have
   a documented and tested priority/tie rule. Default commands participate in intent production like
   everything else.
@@ -28,8 +28,9 @@ coordinator/behaviors, recovery policy, auto routine composition, or skill sched
   and a fallback when out of domain. No magic numbers in call sites.
 - Auto routines: bounded phases with explicit success/failure, measured-state transitions, recovery
   budgets. No `Timer`/`DriverStation`/NT reads inside state transitions — use logged environment input.
-- Temporal scheduling (07 §3) schedules **existing skills**; it is not another controller and must not
-  replace mechanism feedback control or completion checks.
+- Dead time between skills is removed by lead-time constants inside command composition
+  (`deadlineFor`, `alongWith`) — not by a scheduler. A predicted lead time schedules a request; it
+  never becomes permission to fire, feed or declare acquisition.
 
 ## Spec sections, in reading order
 
@@ -41,18 +42,18 @@ coordinator/behaviors, recovery policy, auto routine composition, or skill sched
 4. `03#6-operator-interface`, `#63-wiring-and-lifecycle`, `#64-oi-verification`.
 5. `03#7-autonomous-behavior-graphs`; `05#7-targeting-and-shottask-solutions`,
    `05#8-autonomous-behavior-architecture`.
-6. `07#3-temporal-whole-robot-scheduling` only if scheduling is actually being changed.
+6. `07#2-independent-liveness-and-match-day-preflight` when the game layer must react to preflight or
+   a degraded capability.
 
 ## Template entry points
 
 `templates/game/` — `GameModel`, `GameRules`, `GameField`, `GameConfig`, `GameServices`,
 `GameCoordinator`, `GameBehavior`, `GameCommands`, `GameOI`; `templates/game/behaviors/`;
-`templates/game/autos/`; `templates/game/skills/SkillContract.java.template`;
-`templates/framework/intent/IntentCollector.java.template`.
+`templates/game/autos/`; `templates/framework/intent/IntentCollector.java.template`.
 
 ## Checklist
 
-- [ ] New game logic is pure and unit-testable; inputs are the snapshot + game config.
+- [ ] New game logic is pure and unit-testable; inputs are the frozen cycle inputs + game config.
 - [ ] Each new behavior declares its resources and priority in the visible policy table.
 - [ ] No `DriverStation`/`Timer`/`SmartDashboard`/NT read added to decision code.
 - [ ] New button/trigger has: conflict review, interruption behavior, and an operator-visible state.

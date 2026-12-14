@@ -1,23 +1,20 @@
 package frc.robot.framework.intent;
 
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** The frozen result of one arbitration cycle. Control code consumes this, never raw requests. */
-public record GrantedIntentFrame(
-    long cycleId, Map<Resource, Grant> grants, List<String> trace) {
+/** The frozen result of one arbitration pass. Control code consumes this, never raw requests. */
+public record GrantedIntentFrame(long cycleId, Map<Resource, Grant> grants) {
 
   public record Grant(String ownerId, IntentRequest request) {}
 
   public GrantedIntentFrame {
     grants = grants == null ? Map.of() : Map.copyOf(grants);
-    trace = trace == null ? List.of() : List.copyOf(trace);
   }
 
   public static GrantedIntentFrame empty(long cycleId) {
-    return new GrantedIntentFrame(cycleId, Map.of(), List.of());
+    return new GrantedIntentFrame(cycleId, Map.of());
   }
 
   public Optional<Grant> grant(Resource resource) {

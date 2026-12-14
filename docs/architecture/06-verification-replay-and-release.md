@@ -43,9 +43,7 @@ Record enough to reproduce a decision, and no more:
 - Build SHA/dirty state and dependency versions.
 - The immutable configuration the run used (robot identity, game config, calibration, assets).
 - Raw AutoLogged IO, environment, OI and chooser/tuning inputs.
-- Observation source and receipt timestamps, sequence numbers, and queue drop/coalescing events.
-- Cycle ID and replay timestamp.
-- Intent candidates, grants/denials, ownership transfers and stale writes.
+- Intent candidates, grants/denials and conflicts.
 - Fault/capability/interlock transitions and safety transformations.
 - Proposed and committed actuator requests with owner and cycle ID.
 
@@ -53,57 +51,33 @@ That list is the working set for bisecting a divergence. Configuration is record
 changed decision from a changed input; a log from an old configuration is simply not replayable under
 the new one, and there is no requirement to write migration maps for it.
 
-### 2.3 Equivalence rules
+### 2.3 When a replay diverges
 
-Compare structured decisions cycle by cycle:
-
-- Discrete state, grant, fault, safety and command transitions must match exactly.
-- Floating-point control/target outputs use tight documented tolerances only where platform or library
-  differences require them; a broad tolerance that hides a changed decision is not a tolerance.
-- Report the first divergent cycle with the input/state diffs that led to it. That diff is the product.
-- Replay twice on the same build to distinguish nondeterminism from a changed decision.
+Replay twice on the same build to separate nondeterminism from a changed decision. If the decision
+really differs, read the logged decision trace side by side and start at the first cycle that differs:
+candidate, grant, fault or request. That is the whole procedure. A dedicated comparator, a minimized
+reproduction, a golden trace per scenario and a cycle-by-cycle diff tool are **not** required; build
+one only if a divergence you actually hit takes more than an afternoon to localize by reading the log.
 
 Regenerate a saved trace only after you have reviewed the divergence and decided it is intended.
 
-## 3. Match logs and stored regressions
+## 3. Match logs
 
-### 3.1 What to keep
+Keep the logs that earned their place — every failure that cost a match, a practice run or an hour of
+debugging, plus the fault cases a mechanism's safe response depends on. Store each with its log file,
+one line of description and the correct outcome.
 
-Keep logs that earned their place. A scenario belongs in the set because it happened, not because a
-checklist imagined it:
+There is no corpus requirement, no scenario per alliance × auto × zone × vision combination, no nightly
+suite and no analyzer to maintain. If a combination has never run on this robot, its log does not exist
+and neither does the scenario. Before a competition, replay the two or three that matter; after an
+event, keep the ones that taught you something and delete the rest.
 
-- every failure that cost a match, a practice run, or an hour of debugging — minimized when that is quick;
-- every auto that has actually run in competition, once per starting position you use;
-- the fault cases you have hit, plus the ones a mechanism's safe response depends on.
-
-Store each with its log file, one line of description and the correct outcome. That is enough for the
-next person to run it and see the same thing.
-
-There is no requirement to cover every alliance × auto × zone × vision combination. If a combination
-has never run on this robot, its log does not exist and neither does the scenario.
-
-### 3.2 Execution cadence
-
-- **Every change:** the tests that touch what you changed, plus the fast decision traces.
-- **Before a competition:** replay the stored scenarios and run the hardware bring-up ladder (§4.4).
-- **After an event:** open the logs that matter, promote the failures worth keeping, delete scenarios
-  that no longer describe the robot.
-
-No nightly suite and no full-corpus run per pull request. A gate that costs ten minutes per push gets
-bypassed, and a bypassed gate teaches the team to bypass gates.
-
-### 3.3 Triage
-
-The three questions you ask when you open a log are always the same, so they should not need a bespoke
+The three questions you ask when you open a log are always the same, and they do not need a bespoke
 script per incident:
 
 - Did anything commit an obviously wrong output — multiple owners, a stale write, a non-finite value?
 - Which fault, safety or arbitration decision fired first, and from which inputs?
 - Did the loop miss its deadline in that cycle?
-
-A small analyzer that prints those three answers pays for itself. A triage pipeline that recomputes a
-scorecard, minimizes reproducing scenarios and cross-links video does not: it is a project with a
-maintainer, and the maintainer is you.
 
 ## 4. Test architecture
 
@@ -112,7 +86,7 @@ maintainer, and the maintainer is you.
 Test the transitions you can actually reach, driven by fake snapshots:
 
 - every fault → capability → safe-response row, and every clear/reset condition;
-- arbitration: two candidates in one cycle, displacement, stale release, composite grant;
+- arbitration: priority displacement, equal-priority conflict denial, stale release, fallback;
 - disable / enable / auto↔teleop boundaries, including a queued intent that must not survive them;
 - readiness is never true on invalid or stale feedback.
 
@@ -253,8 +227,8 @@ afternoon, and none of it needs a record anyone audits.
 
 - [ ] Build passes, the boundary script passes, no vendor import outside an IO adapter.
 - [ ] Decision code does not read `DriverStation`, wall clock, or dashboard state.
-- [ ] Unit/scenario/simulation tests pass; every stored replay scenario reproduces, or its divergence
-      is explained.
+- [ ] Unit/scenario/simulation tests pass; a replay of any log you are keeping reproduces it, or the
+      divergence is explained.
 - [ ] Every selected auto and every OI conflict/interrupt/disable path has run on hardware.
 - [ ] Each mechanism's stale-feedback and disable response has been seen on hardware at low energy.
 - [ ] No placeholder calibration, no unknown-robot fallback, no test-only interlock relaxation in the

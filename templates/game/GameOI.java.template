@@ -16,21 +16,18 @@ public final class GameOI {
     operator = new CommandXboxController(operatorPort);
 
     driver.rightTrigger().whileTrue(commands.holdIntent(new IntentRequest(
-        10L,
         "oi/intake",
         ResourceSet.of(Resource.INTAKE),
         MechanismIntent.goal("Intake", "INTAKE"),
         config.priority("intake", IntentRequest.PRIORITY_PRIMARY))));
 
     driver.leftBumper().whileTrue(commands.holdIntent(new IntentRequest(
-        11L,
         "oi/shoot",
         ResourceSet.of(Resource.SHOOTER),
         MechanismIntent.goal("Flywheel", "SHOOT"),
         config.priority("scoring", IntentRequest.PRIORITY_PRIMARY))));
 
     operator.start().onTrue(commands.holdIntent(new IntentRequest(
-        12L,
         "oi/eject",
         ResourceSet.of(Resource.INTAKE),
         MechanismIntent.goal("Intake", "EJECT"),

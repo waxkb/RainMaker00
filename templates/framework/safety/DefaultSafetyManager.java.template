@@ -3,7 +3,7 @@ package frc.robot.framework.safety;
 import frc.robot.framework.mechanism.MechanismRequest;
 import frc.robot.framework.observation.Validity;
 import frc.robot.framework.runtime.ProposedOutputs;
-import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.framework.snapshot.CycleInputs;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -16,7 +16,10 @@ import java.util.Map;
  *   <li>disabled mode replaces normal requests with configured disabled responses.
  * </ul>
  *
- * <p>Add configured interlock pairs and the brownout shed order here as the robot acquires them.
+ * <p>This is the whole safety plane for a first robot. Add configured interlock pairs, the
+ * limit table (condition → reduced speed/current/region) and the brownout shed order here as the
+ * robot acquires them. Capabilities are logged for the dashboard; what constrains the output is this
+ * class.
  */
 public final class DefaultSafetyManager implements SafetyManager {
   private final Map<String, SafeResponse> feedbackLossResponses;
@@ -30,25 +33,29 @@ public final class DefaultSafetyManager implements SafetyManager {
   }
 
   @Override
-  public SafetyState assess(RobotSnapshot snapshot) {
+  public SafetyState assess(CycleInputs inputs) {
+    // Capabilities are published for the dashboard and for game policy. What constrains the output
+    // is resolve() below, driven by the inputs and the configured limit table.
     Map<String, Capability> capabilities = new LinkedHashMap<>();
-    capabilities.put("DRIVE", snapshot.drive().poseValid() ? Capability.AVAILABLE : Capability.DEGRADED);
-    capabilities.put("LOCALIZATION", snapshot.drive().poseValid() ? Capability.AVAILABLE : Capability.UNAVAILABLE);
-    for (RobotSnapshot.MechanismState mechanism : snapshot.mechanisms()) {
+    capabilities.put("DRIVE", inputs.drive().poseValid() ? Capability.AVAILABLE : Capability.DEGRADED);
+    capabilities.put(
+        "LOCALIZATION",
+        inputs.drive().poseValid() ? Capability.AVAILABLE : Capability.UNAVAILABLE);
+    for (CycleInputs.MechanismState mechanism : inputs.mechanisms()) {
       capabilities.put(
           "MECHANISM_" + mechanism.name(),
           mechanism.validity() == Validity.VALID ? Capability.AVAILABLE : Capability.UNAVAILABLE);
     }
-    capabilities.putAll(snapshot.safety().capabilities());
+    // Feed a FaultManager's capabilityImpacts() and activeFaults() in here once faults exist.
 
-    boolean ready = snapshot.environment().enabled;
+    boolean ready = inputs.environment().enabled;
     String status = ready ? "ENABLED" : "DISABLED";
-    return new SafetyState(ready, status, capabilities, snapshot.safety().activeFaults());
+    return new SafetyState(ready, status, capabilities, java.util.List.of());
   }
 
   @Override
   public ProposedOutputs resolve(
-      RobotSnapshot snapshot, SafetyState safety, ProposedOutputs proposed) {
+      CycleInputs inputs, SafetyState safety, ProposedOutputs proposed) {
     ProposedOutputs resolved = new ProposedOutputs();
     resolved.setDriveSpeeds(proposed.driveSpeeds());
 
@@ -68,12 +75,12 @@ public final class DefaultSafetyManager implements SafetyManager {
               request.ownerId(),
               request.cycleId());
 
-      if (!snapshot.environment().enabled) {
+      if (!inputs.environment().enabled) {
         resolved.putMechanism(safe);
         continue;
       }
 
-      RobotSnapshot.MechanismState state = snapshot.mechanism(name);
+      CycleInputs.MechanismState state = inputs.mechanism(name);
       boolean feedbackValid = state.validity() == Validity.VALID;
       boolean needsFeedback =
           request.mode() == MechanismRequest.Mode.POSITION

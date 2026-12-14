@@ -7,23 +7,23 @@
 
 ## Hard rules
 
-- Safety is a separate plane. It consumes the snapshot and proposed requests; it never imports
+- Safety is a separate plane. It consumes the frozen cycle inputs and proposed requests; it never imports
   `GameCoordinator`, OI, autos, or the arbiter. It runs **after** arbitration and immediately before
   commit, and may modify, defer, or reject.
 - Every safety modification logs: original request, final request, limiting constraint/fault ID.
   A silent clamp is a bug.
-- `stop()` is not a safety specification. Choose and validate per mechanism: `COAST_NO_TORQUE`,
-  `BRAKE_NO_TORQUE`, `ACTIVE_HOLD`, `CONTROLLED_STOP`, `SAFE_RETREAT`, `LIMIT_ONLY`, `NO_OUTPUT`.
-  A gravity-loaded arm is not automatically safe at zero duty; `ACTIVE_HOLD` is illegal on stale or
-  invalid feedback.
+- `stop()` is not a safety specification. Four responses exist: `COAST_NO_TORQUE`,
+  `BRAKE_NO_TORQUE`, `ACTIVE_HOLD`, `NO_OUTPUT`. A gravity-loaded arm is not automatically safe at
+  zero duty; `ACTIVE_HOLD` is illegal on stale or invalid feedback. There is no decelerating-stop or
+  retreat variant — those need pose validity and a collision-free path you do not have.
 - Evaluation order is fixed: request validity → hardware-independent hard constraints → feedback
   validity → configured interlock pairs → dynamic/electrical envelope → fault degradation.
 - Faults are a short table in code, not a framework: ID, scope, affected capabilities, detection +
   debounce + clear, severity (`INFO`/`DEGRADE`/`DISABLE_CAPABILITY`/`SAFE_MECHANISM`/`SAFE_ROBOT`),
   latch/reset authority, allowed intents, response. Retry limits live in the behavior that retries.
-- Degradation is per capability (`LOCALIZATION_CONFIDENCE`, `ARM_FEEDBACK`, `PIECE_PRESENCE`,
-  `SHOOTING`, `VISION_HEADING`, `DRIVE_TRACTION`), not one global `ok` boolean. One dead device does
-  not disable the robot.
+- Degradation is a configured **limit table**: condition → reduced speed/current/region. Not one
+  global `ok` boolean, and not a fixed capability-name taxonomy. A named capability may be logged for
+  the dashboard; what safety enforces is the table entry. One dead device does not disable the robot.
 - Power: per-motor limits first, then a configured fixed-order shed list on measured voltage sag.
   There is no continuous allocator in the loop. Do not add one without a recorded failure that
   per-motor limits plus shedding did not prevent.
@@ -38,7 +38,7 @@
 1. `04#6-safety-and-physical-constraint-resolution`, `#61-independent-safety-authority`,
    `#62-mechanism-specific-safe-responses`, `#63-layered-enforcement`.
 2. `04#7-fault-and-capability-management`, `#71-fault-specification`,
-   `#72-capability-based-degraded-operation`, `#73-power-as-a-shared-constraint`.
+   `#72-degraded-operation-is-a-limit-table`, `#73-power-as-a-shared-constraint`.
 3. `04#8-lifecycle-and-failure-containment`, `#81-independent-liveness`,
    `#82-preflight-and-output-arming`.
 4. `07#21-separate-monitoring-from-the-failure-it-detects`,
@@ -61,7 +61,7 @@ for the projection order.
 - [ ] Disable and fault behavior seen once on hardware at low energy (or explicitly flagged as unvalidated).
 - [ ] Nothing in the "relax a limit" direction was added to pass a test or a driver request; test-only
       relaxation is a separate test configuration with a visible alert and no competition build.
-- [ ] New capability added to the capability set, with degraded and unavailable semantics.
+- [ ] New degradation mode added as a limit-table entry (condition, allowed region), not a new state.
 - [ ] Logs: `Safety/<fault>/…`, `Liveness/…`, `Preflight/…` names preserved.
 - [ ] Docs updated where the response table changed — the table *is* the contract.
 

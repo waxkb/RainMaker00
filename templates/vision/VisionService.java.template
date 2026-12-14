@@ -6,10 +6,8 @@ import edu.wpi.first.math.numbers.N1;
 import edu.wpi.first.math.numbers.N3;
 import frc.robot.framework.runtime.ControlParticipant;
 import frc.robot.framework.runtime.CycleContext;
-import frc.robot.framework.runtime.SnapshotBuilder;
-import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.framework.runtime.CycleInputsBuilder;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,8 +15,11 @@ import java.util.Map;
 import org.littletonrobotics.junction.Logger;
 
 /**
- * Multi-source localization service. It runs in acquisition/estimation, not as a default command,
- * and hands the estimator an immutable batch once per cycle.
+ * Localization service. It runs in {@code Acquire}, not as a default command, and hands the
+ * estimator one immutable batch per cycle so that targeting in the same cycle sees the fused pose.
+ *
+ * <p>Start with one camera. A second source is optional and reuses this same class: it is a list of
+ * {@link VisionIO}s, and nothing here assumes how many.
  */
 public final class VisionService implements ControlParticipant {
   private final VisionConfig config;
@@ -41,22 +42,16 @@ public final class VisionService implements ControlParticipant {
   }
 
   @Override
-  public void acquire(CycleContext context) {
-    for (Map.Entry<String, VisionIO> entry : ios.entrySet()) {
-      VisionIOInputsAutoLogged sourceInputs = inputs.get(entry.getKey());
-      entry.getValue().updateInputs(sourceInputs);
-      Logger.processInputs("Vision/" + entry.getKey(), sourceInputs);
-    }
-  }
-
-  @Override
-  public void estimate(CycleContext context, SnapshotBuilder builder) {
+  public void acquire(CycleContext context, CycleInputsBuilder builder) {
     accepted.clear();
     double now = context.timestampSeconds();
 
-    for (Map.Entry<String, VisionIOInputsAutoLogged> entry : inputs.entrySet()) {
-      String sourceName = entry.getKey();
-      VisionIOInputsAutoLogged sourceInputs = entry.getValue();
+    for (Map.Entry<String, VisionIO> source : ios.entrySet()) {
+      String sourceName = source.getKey();
+      VisionIOInputsAutoLogged sourceInputs = inputs.get(sourceName);
+      source.getValue().updateInputs(sourceInputs);
+      Logger.processInputs("Vision/" + sourceName, sourceInputs);
+
       int acceptedCount = 0;
       int rejectedCount = 0;
       String lastReason = "";
@@ -65,14 +60,14 @@ public final class VisionService implements ControlParticipant {
           sourceInputs.poseObservations == null
               ? new PoseObservation[0]
               : sourceInputs.poseObservations.clone();
-      Arrays.sort(
+      // Deterministic drain order: (sourceTimestamp, sourceId).
+      java.util.Arrays.sort(
           observations,
           Comparator.comparingDouble(PoseObservation::timestampSeconds)
-              .thenComparing(PoseObservation::sourceName)
-              .thenComparingLong(PoseObservation::sequence));
+              .thenComparing(PoseObservation::sourceName));
+
       for (PoseObservation observation : observations) {
-        VisionFilter.Result result =
-            filter.evaluate(observation, sourceInputs.connected, sourceInputs.tracking);
+        VisionFilter.Result result = filter.evaluate(observation, sourceInputs.connected);
         if (!result.accepted()) {
           rejectedCount++;
           lastReason = result.reason();
@@ -93,13 +88,16 @@ public final class VisionService implements ControlParticipant {
           continue;
         }
 
-        accepted.add(new VisionMeasurement(
-            observation.timestampSeconds(), observation.estimatedPose().toPose2d(), stdDevs, sourceName));
+        accepted.add(
+            new VisionMeasurement(
+                observation.timestampSeconds(),
+                observation.estimatedPose().toPose2d(),
+                stdDevs,
+                sourceName));
         acceptedCount++;
       }
 
-      builder.addVision(
-          new RobotSnapshot.VisionIntegrity(sourceName, sourceInputs.connected, acceptedCount, rejectedCount, lastReason));
+      Logger.recordOutput("Vision/" + sourceName + "/Connected", sourceInputs.connected);
       Logger.recordOutput("Vision/" + sourceName + "/Accepted", acceptedCount);
       Logger.recordOutput("Vision/" + sourceName + "/Rejected", rejectedCount);
       Logger.recordOutput("Vision/" + sourceName + "/LastRejectionReason", lastReason);
@@ -107,13 +105,6 @@ public final class VisionService implements ControlParticipant {
 
     sink.addVisionMeasurements(List.copyOf(accepted));
     Logger.recordOutput("Vision/AcceptedMeasurements", accepted.size());
-  }
-
-  @Override
-  public void publish(CycleContext context, RobotSnapshot snapshot) {
-    for (VisionMeasurement measurement : accepted) {
-      Logger.recordOutput("Vision/LastAcceptedPose", measurement.estimatedPose());
-    }
   }
 
   @Override

@@ -1,96 +1,85 @@
 package frc.robot.framework.intent;
 
-import frc.robot.framework.snapshot.RobotSnapshot;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.littletonrobotics.junction.Logger;
 
 /**
- * Deterministic reference arbiter.
+ * Priority arbiter: the whole conflict model, in about seventy lines.
  *
- * <p>Resolution order is priority (highest first), then incumbency (the previous cycle's owner),
- * then registered request ID. Composite requests are granted atomically. Ownership exists only
- * while a candidate is present: an ended command simply stops submitting, and the commit path
- * checks the granted owner and cycle ID, so a stale or displaced command cannot overwrite the
- * current owner.
+ * <p>Ownership is decided per resource. The highest declared priority wins. Two candidates at the
+ * same priority for the same resource are a configuration error: neither is granted, the resource
+ * falls back, and the conflict is logged with both owner IDs. A candidate that names several
+ * resources is granted all of them or none.
+ *
+ * <p>There is no registry, no registration-time identifier and no incumbency rule. What prevents a
+ * displaced command from overwriting the new owner is (a) commit checks the granted owner and cycle
+ * ID and (b) cleanup never writes state — see the spec's §5.2.
  */
 public final class IntentArbiter {
-  private Map<Resource, String> previousOwners = Map.of();
+  private final List<String> trace = new ArrayList<>();
 
-  public GrantedIntentFrame resolve(RobotSnapshot snapshot, List<IntentRequest> candidates) {
-    List<String> trace = new ArrayList<>();
+  public GrantedIntentFrame resolve(long cycleId, List<IntentRequest> candidates) {
+    trace.clear();
 
-    List<IntentRequest> ordered = new ArrayList<>(candidates);
-    ordered.sort(
-        Comparator.comparingInt(IntentRequest::priority)
-            .reversed()
-            .thenComparing(request -> isIncumbent(request) ? 0 : 1)
-            .thenComparingLong(IntentRequest::requestId));
+    // Highest declared priority per resource.
+    Map<Resource, Integer> best = new LinkedHashMap<>();
+    for (IntentRequest request : candidates) {
+      for (Resource resource : request.resources().resources()) {
+        best.merge(resource, request.priority(), Math::max);
+      }
+    }
 
-    Map<Resource, String> owners = new LinkedHashMap<>();
+    // Provisional winner per resource; equal priority at the top is a conflict.
+    Map<Resource, String> winners = new LinkedHashMap<>();
+    Set<Resource> conflicts = new LinkedHashSet<>();
+    for (IntentRequest request : candidates) {
+      for (Resource resource : request.resources().resources()) {
+        Integer top = best.get(resource);
+        if (top == null || request.priority() != top) {
+          continue;
+        }
+        String previous = winners.putIfAbsent(resource, request.ownerId());
+        if (previous != null && !previous.equals(request.ownerId())) {
+          conflicts.add(resource);
+        }
+      }
+    }
+    for (Resource resource : conflicts) {
+      trace.add("CONFLICT " + resource.name() + " at priority " + best.get(resource));
+      winners.remove(resource);
+    }
+
+    // Grant a candidate only when it wins every resource it names.
     Map<Resource, GrantedIntentFrame.Grant> grants = new LinkedHashMap<>();
-    for (IntentRequest request : ordered) {
-      if (!canGrant(request, owners)) {
+    for (IntentRequest request : candidates) {
+      boolean winsAll = true;
+      for (Resource resource : request.resources().resources()) {
+        if (!request.ownerId().equals(winners.get(resource))) {
+          winsAll = false;
+          break;
+        }
+      }
+      if (!winsAll) {
         trace.add("DENY " + request.ownerId() + " priority=" + request.priority());
         continue;
       }
-      grant(request, owners, grants, trace);
-    }
-
-    Map<Resource, String> newOwners = new LinkedHashMap<>();
-    for (Map.Entry<Resource, GrantedIntentFrame.Grant> entry : grants.entrySet()) {
-      newOwners.put(entry.getKey(), entry.getValue().ownerId());
-      String previous = previousOwners.get(entry.getKey());
-      if (previous != null && !previous.equals(entry.getValue().ownerId())) {
-        trace.add(
-            "TRANSFER " + previous + " -> " + entry.getValue().ownerId() + " "
-                + entry.getKey().name());
+      for (Resource resource : request.resources().resources()) {
+        grants.put(resource, new GrantedIntentFrame.Grant(request.ownerId(), request));
       }
+      trace.add("GRANT " + request.ownerId() + " priority=" + request.priority());
     }
-    previousOwners = newOwners;
 
-    GrantedIntentFrame frame = new GrantedIntentFrame(snapshot.cycleId(), grants, trace);
-    Logger.recordOutput("Intent/ArbitrationTrace", trace.toArray(String[]::new));
+    if (!trace.isEmpty()) {
+      Logger.recordOutput("Intent/ArbitrationTrace", trace.toArray(String[]::new));
+    }
     Logger.recordOutput("Intent/CandidateCount", candidates.size());
-    return frame;
-  }
-
-  private boolean isIncumbent(IntentRequest request) {
-    for (Resource resource : request.resources().resources()) {
-      if (request.ownerId().equals(previousOwners.get(resource))) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Candidates are processed highest priority first, so any existing owner of a contested resource
-   * has priority at least as high as this request. Only the owner itself may keep the resource;
-   * every other candidate is denied for its complete resource set.
-   */
-  private boolean canGrant(IntentRequest request, Map<Resource, String> owners) {
-    for (Resource resource : request.resources().resources()) {
-      String owner = owners.get(resource);
-      if (owner != null && !owner.equals(request.ownerId())) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  private void grant(
-      IntentRequest request,
-      Map<Resource, String> owners,
-      Map<Resource, GrantedIntentFrame.Grant> grants,
-      List<String> trace) {
-    for (Resource resource : request.resources().resources()) {
-      owners.put(resource, request.ownerId());
-      grants.put(resource, new GrantedIntentFrame.Grant(request.ownerId(), request));
-    }
-    trace.add("GRANT " + request.ownerId() + " priority=" + request.priority());
+    Logger.recordOutput("Intent/GrantedResources", grants.size());
+    Logger.recordOutput("Intent/Conflicts", conflicts.size());
+    return new GrantedIntentFrame(cycleId, grants);
   }
 }

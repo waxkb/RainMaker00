@@ -1,7 +1,8 @@
 package frc.robot.game.behaviors;
 
 import frc.robot.framework.intent.IntentCollector;
-import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.framework.safety.SafetyState;
+import frc.robot.framework.snapshot.CycleInputs;
 import frc.robot.game.GameBehavior;
 import frc.robot.game.GameConfig;
 
@@ -11,7 +12,8 @@ import frc.robot.game.GameConfig;
  */
 public final class RecoveryBehavior implements GameBehavior {
   @Override
-  public void evaluate(RobotSnapshot snapshot, GameConfig config, IntentCollector intents) {
+  public void evaluate(
+      CycleInputs inputs, SafetyState safety, GameConfig config, IntentCollector intents) {
     // Add bounded recovery candidates here. Never write a mechanism directly.
   }
 }

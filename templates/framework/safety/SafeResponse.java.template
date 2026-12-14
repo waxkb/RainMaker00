@@ -3,13 +3,15 @@ package frc.robot.framework.safety;
 /**
  * An explicit mechanism response. {@code stop()} is not a safety specification: a gravity-loaded
  * arm may need active hold, while a roller may need coast.
+ *
+ * <p>Four responses are the whole vocabulary. A decelerating stop or a retreat to a safe region is
+ * not a response variant — both need pose validity and a collision-free path this robot does not
+ * have. A reduced operating region is a limit-table entry (speed/current/travel per condition), not a
+ * neutral-mode choice.
  */
 public enum SafeResponse {
   COAST_NO_TORQUE,
   BRAKE_NO_TORQUE,
   ACTIVE_HOLD,
-  CONTROLLED_STOP,
-  SAFE_RETREAT,
-  LIMIT_ONLY,
   NO_OUTPUT
 }

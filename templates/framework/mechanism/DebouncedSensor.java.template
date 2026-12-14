@@ -4,7 +4,7 @@ import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.robot.framework.observation.Validity;
 import frc.robot.framework.runtime.ControlParticipant;
 import frc.robot.framework.runtime.CycleContext;
-import frc.robot.framework.runtime.SnapshotBuilder;
+import frc.robot.framework.runtime.CycleInputsBuilder;
 import frc.robot.framework.time.ReplayDebouncer;
 import org.littletonrobotics.junction.Logger;
 
@@ -32,16 +32,13 @@ public final class DebouncedSensor extends SubsystemBase implements ControlParti
   }
 
   @Override
-  public void acquire(CycleContext context) {
+  public void acquire(CycleContext context, CycleInputsBuilder builder) {
     io.updateInputs(inputs);
     Logger.processInputs("Mechanisms/" + name, inputs);
     if (debouncer == null) {
       debouncer = new ReplayDebouncer(debounceSeconds, context.time());
     }
-  }
 
-  @Override
-  public void estimate(CycleContext context, SnapshotBuilder builder) {
     Validity validity = Validity.parse(inputs.validity);
     boolean fresh = validity.usable()
         && Double.isFinite(inputs.sampleTimestampSeconds)

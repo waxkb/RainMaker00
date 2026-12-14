@@ -8,14 +8,12 @@ public interface VisionIO {
   @AutoLog
   class VisionIOInputs {
     public boolean connected = false;
-    public boolean tracking = false;
     public PoseObservation[] poseObservations = new PoseObservation[0];
     public int[] tagIds = new int[0];
     public boolean hasTarget = false;
     public double txDegrees = 0.0;
     public double tyDegrees = 0.0;
     public int pipeline = 0;
-    public double batteryPercent = -1.0;
     public double deviceLatencyMs = 0.0;
     public double sampleTimestampSeconds = Double.NaN;
     public long sequence = 0L;
@@ -27,6 +25,7 @@ public interface VisionIO {
 
   default void setPipeline(int pipeline) {}
 
+  // Lifecycle for a camera that consumes the gyro: seed while disabled, assist while enabled.
   default void enableIMUSeeding() {}
 
   default void enableIMUAssist() {}

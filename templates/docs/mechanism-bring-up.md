@@ -17,10 +17,11 @@
    - `ABSOLUTE` only with a verified absolute sensor;
    - `TRUSTED_START` only if the team has checked the boot position;
    - `HOMING_REQUIRED` otherwise.
-9. Set safe responses for disabled, feedback loss and faults:
-   - gravity arm: `ACTIVE_HOLD` when feedback is valid;
+9. Set safe responses for disabled, feedback loss and faults. There are four:
+   `COAST_NO_TORQUE`, `BRAKE_NO_TORQUE`, `ACTIVE_HOLD`, `NO_OUTPUT`.
+   - gravity arm: `ACTIVE_HOLD` when feedback is valid, and a non-hold response when it is not;
    - roller/flywheel: `COAST_NO_TORQUE` or `BRAKE_NO_TORQUE`;
-   - never assume zero duty is safe.
+   - never assume zero duty is safe, and there is no decelerating-stop option to reach for.
 10. Tune in `/Tuning/<Name>/Gains/` with tuning enabled, then copy the values back into config.
 11. Confirm `<Name>/Readiness/Valid` is true only with fresh, connected feedback.
 12. Run the sim test and a low-energy real test before enabling competition commands.
@@ -41,7 +42,7 @@ the kit, a timeout, and a logged success/failure outcome.
   follower, at the change — not every cycle. Verify the configured mode against the hardware.
 - **REV reports no supply current.** `supplyCurrentAmps` stays `NaN`; use output current, or a
   breaker/PDU measurement, for supply-side limits.
-- **Sim advances the device, not a raw rotor.** `MotorIOSimRev` steps the shared physics model and then
+- **Sim advances the device, not a raw rotor.** `MotorIOSimRev` steps the physics model and then
   calls `SparkSim.iterate(...)` with the mechanism-unit velocity. Followers are iterated so their
   telemetry reflects the same motion without double-counting current.
 

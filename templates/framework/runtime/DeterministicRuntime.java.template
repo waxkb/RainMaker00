@@ -7,21 +7,26 @@ import frc.robot.framework.intent.IntentCollector;
 import frc.robot.framework.intent.IntentSubmitter;
 import frc.robot.framework.safety.SafetyManager;
 import frc.robot.framework.safety.SafetyState;
+import frc.robot.framework.snapshot.CycleInputs;
 import frc.robot.framework.snapshot.RobotEnvironmentIO;
 import frc.robot.framework.snapshot.RobotEnvironmentInputsAutoLogged;
-import frc.robot.framework.snapshot.RobotSnapshot;
 import frc.robot.framework.time.TimeSource;
 import java.util.List;
 import org.littletonrobotics.junction.Logger;
 
 /**
- * The explicit nine-phase cycle. The scheduler runs inside ProduceIntent; participants do not
- * write outputs in {@code periodic()}.
+ * The four-stage cycle. The scheduler runs inside {@code Decide}; participants do not write outputs
+ * in {@code periodic()}.
  *
  * <pre>
- * Acquire -> Estimate -> AssessSafety -> ProduceIntent -> Arbitrate -> Propose
- *          -> ResolveConstraints -> Commit -> Publish
+ * Acquire  -> sample, validate/fuse, freeze cycle inputs
+ * Decide   -> safety assessment, scheduler, candidates, one owner per resource
+ * Constrain -> granted intent becomes a reference, then limits/interlocks/responses
+ * Commit   -> one request per actuator, owner/cycle checked, logged
  * </pre>
+ *
+ * <p>The safety verdict is not part of the frozen inputs: it is computed from them at the start of
+ * {@code Decide} and passed explicitly to the stages that need it.
  */
 public final class DeterministicRuntime {
   private final TimeSource time;
@@ -37,7 +42,8 @@ public final class DeterministicRuntime {
   private long cycleId;
   private double previousTimestamp = Double.NaN;
   private GrantedIntentFrame grants = GrantedIntentFrame.empty(0L);
-  private RobotSnapshot snapshot;
+  private SafetyState safety = SafetyState.unknown();
+  private CycleInputs inputs;
 
   public DeterministicRuntime(
       TimeSource time,
@@ -60,75 +66,64 @@ public final class DeterministicRuntime {
     double now = time.nowSeconds();
     CycleContext context = new CycleContext(++cycleId, now, nominalPeriodSeconds, time);
     timer.clear();
-    timer.start("Acquire", now);
 
+    // ---- Acquire -------------------------------------------------------
+    timer.start("Acquire", now);
     environmentIO.updateInputs(environment);
     Logger.processInputs("Robot/Environment", environment);
-    for (ControlParticipant participant : participants) {
-      participant.acquire(context);
-    }
-    timer.stop("Acquire", time.nowSeconds());
-    timer.start("Estimate", time.nowSeconds());
 
-    SnapshotBuilder builder = new SnapshotBuilder(context, environment);
+    CycleInputsBuilder builder = new CycleInputsBuilder(context, environment);
     builder.previousCycleTimestamp(previousTimestamp);
     for (ControlParticipant participant : participants) {
-      participant.estimate(context, builder);
+      participant.acquire(context, builder);
     }
+    inputs = builder.build();
+    timer.stop("Acquire", time.nowSeconds());
 
-    RobotSnapshot preSafety = builder.build();
-    SafetyState safety = safetyManager.assess(preSafety);
-    builder.safety(safety);
-    RobotSnapshot current = builder.build();
-    timer.stop("Estimate", time.nowSeconds());
-    timer.start("ProduceIntent", time.nowSeconds());
+    // ---- Decide --------------------------------------------------------
+    timer.start("Decide", time.nowSeconds());
+    safety = safetyManager.assess(inputs);
 
     IntentCollector intents = new IntentCollector();
     submitter.beginCycle(intents);
     CommandScheduler.getInstance().run();
     for (ControlParticipant participant : participants) {
-      participant.produceIntent(context, current, intents);
+      participant.decide(context, inputs, safety, intents);
     }
     submitter.endCycle();
-    timer.stop("ProduceIntent", time.nowSeconds());
-    timer.start("Arbitrate", time.nowSeconds());
 
-    grants = arbiter.resolve(current, intents.requests());
-    timer.stop("Arbitrate", time.nowSeconds());
-    timer.start("Propose", time.nowSeconds());
+    grants = arbiter.resolve(cycleId, intents.requests());
+    timer.stop("Decide", time.nowSeconds());
 
+    // ---- Constrain -----------------------------------------------------
+    timer.start("Constrain", time.nowSeconds());
     ProposedOutputs proposed = new ProposedOutputs();
     for (ControlParticipant participant : participants) {
-      participant.propose(context, current, grants, proposed);
+      participant.constrain(context, inputs, safety, grants, proposed);
     }
-    timer.stop("Propose", time.nowSeconds());
-    timer.start("ResolveConstraints", time.nowSeconds());
+    ProposedOutputs legal = safetyManager.resolve(inputs, safety, proposed);
+    timer.stop("Constrain", time.nowSeconds());
 
-    ProposedOutputs legal = safetyManager.resolve(current, safety, proposed);
-    timer.stop("ResolveConstraints", time.nowSeconds());
+    // ---- Commit --------------------------------------------------------
     timer.start("Commit", time.nowSeconds());
-
     for (ControlParticipant participant : participants) {
-      participant.commit(context, current, legal);
-    }
-    timer.stop("Commit", time.nowSeconds());
-    timer.start("Publish", time.nowSeconds());
-
-    for (ControlParticipant participant : participants) {
-      participant.publish(context, current);
+      participant.commit(context, inputs, legal);
     }
     Logger.recordOutput("Runtime/CycleId", cycleId);
     Logger.recordOutput("Runtime/DecisionTimestampSeconds", now);
     Logger.recordOutput("Runtime/NominalPeriodSeconds", nominalPeriodSeconds);
-    timer.stop("Publish", time.nowSeconds());
+    timer.stop("Commit", time.nowSeconds());
     timer.log("Runtime/StageDurations");
 
-    snapshot = current;
     previousTimestamp = now;
   }
 
-  public RobotSnapshot snapshot() {
-    return snapshot;
+  public CycleInputs inputs() {
+    return inputs;
+  }
+
+  public SafetyState safety() {
+    return safety;
   }
 
   public GrantedIntentFrame grants() {

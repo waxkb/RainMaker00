@@ -24,37 +24,46 @@ class VisionFilterTest {
         8.0,
         new VisionConfig.FilterConfig(0.3, 0.75, 0.1, 0.05),
         trust,
+        0.2,
         0,
-        0,
-        0.2);
+        0);
   }
 
   private static PoseObservation observation(int tags, double ambiguity, Pose3d pose) {
     return new PoseObservation(
-        10.0, 10.01, 1L, pose, ambiguity, tags, 1.0, PoseObservation.Type.MEGATAG_2, "camera");
+        10.0,
+        pose,
+        ambiguity,
+        tags,
+        1.0,
+        tags == 1 ? PoseObservation.Type.SINGLE_TAG : PoseObservation.Type.MULTI_TAG,
+        "camera");
   }
 
   @Test
   void rejectsAmbiguousSingleTag() {
-    VisionFilter.Result result = new VisionFilter(config())
-        .evaluate(observation(1, 0.8, new Pose3d()), true, true);
+    VisionFilter.Result result =
+        new VisionFilter(config()).evaluate(observation(1, 0.8, new Pose3d()), true);
     assertFalse(result.accepted());
     assertEquals("SINGLE_TAG_AMBIGUITY", result.reason());
   }
 
   @Test
-  void rejectsDisconnectedAndOutOfBounds() {
+  void rejectsDisconnectedNoTagsAndOutOfBounds() {
     VisionFilter filter = new VisionFilter(config());
-    assertEquals("DISCONNECTED", filter.evaluate(observation(2, 0.1, new Pose3d()), false, true).reason());
+    assertEquals("DISCONNECTED", filter.evaluate(observation(2, 0.1, new Pose3d()), false).reason());
+    assertEquals("NO_TAGS", filter.evaluate(observation(0, 0.1, new Pose3d()), true).reason());
     assertEquals(
         "OUT_OF_BOUNDS",
-        filter.evaluate(observation(2, 0.1, new Pose3d(100.0, 0.0, 0.0, new Rotation3d())), true, true).reason());
+        filter
+            .evaluate(observation(2, 0.1, new Pose3d(100.0, 0.0, 0.0, new Rotation3d())), true)
+            .reason());
   }
 
   @Test
   void acceptsReasonableMultiTagObservation() {
-    VisionFilter.Result result = new VisionFilter(config())
-        .evaluate(observation(2, 0.1, new Pose3d(8.0, 4.0, 0.5, new Rotation3d())), true, true);
+    VisionFilter.Result result =
+        new VisionFilter(config()).evaluate(observation(2, 0.1, new Pose3d(8.0, 4.0, 0.5, new Rotation3d())), true);
     assertTrue(result.accepted(), result.reason());
   }
 }

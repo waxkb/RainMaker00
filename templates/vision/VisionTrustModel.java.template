@@ -4,7 +4,11 @@ import edu.wpi.first.math.Matrix;
 import edu.wpi.first.math.numbers.N1;
 import edu.wpi.first.math.numbers.N3;
 
-/** Source-specific trust. Smaller standard deviation means more trust. */
+/**
+ * Distance-calibrated trust. One standard deviation per axis, interpolated by tag distance from a
+ * tape-measure sweep at three ranges; theta is high for a gyro-constrained solve. Smaller standard
+ * deviation means more trust.
+ */
 public interface VisionTrustModel {
   Matrix<N3, N1> standardDeviations(PoseObservation observation);
 }

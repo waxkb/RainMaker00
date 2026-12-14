@@ -33,10 +33,15 @@ sixteen numbers, and an unmeasured gate is worse than no gate ([00 §5](00-codeb
 | --- | --- | --- |
 | Main-loop CPU duration | p50 ≤ 4 ms; p95 ≤ 8 ms; p99 ≤ 12 ms | BeginCycle through Publish |
 | Main-loop overruns | < 0.1% of enabled cycles; no unexplained repeated bursts | Nominal 20 ms deadline |
-| Steady-state control-path allocation | No avoidable allocation; ≤ 1 KiB/cycle p99 after warmup | BeginCycle through CommitOutputs |
+| Steady-state control-path allocation | No avoidable allocation; ≤ 1 KiB/cycle p99 after warmup | Acquire through Commit |
 
 These are starting values, not measurements. Replace them with what this robot shows, and treat a
 loosening as a decision you can explain to a teammate in one sentence — not a record anyone audits.
+
+The allocation gate covers **new object graphs**: the frozen cycle inputs are built into holders that
+are reused every cycle ([04 §4.3](04-deterministic-runtime-arbitration-and-safety.md#43-frozen-cycle-inputs)),
+so "immutable per-cycle inputs" and "no per-cycle allocation" are not in conflict. Boxing, lambda
+capture and temporary collections in the control path are what the gate is looking for.
 
 Everything measured but not gated — jitter, joystick-to-output latency, CAN utilization, log growth,
 heap drift, queue depth — is worth looking at **when you suspect it**, which is what
@@ -150,11 +155,11 @@ Mechanisms that can physically interfere need a shared safety fact, not a shared
 - Derive the interlock from the same validated geometry configuration safety already uses, so there
   is one source of truth for "may these two positions coexist".
 - Forbid invalid **pairs and transitions** with an explicit table (`arm lower while elevator above X`),
-  evaluated in `AssessSafety` after arbitration. A rejected intent logs the pair and the reason.
+  evaluated in `Constrain` after arbitration. A rejected intent logs the pair and the reason.
 - Clamp every target to travel limits inside the mechanism ([02 §4](02-subsystem-and-vision-blueprints.md#4-position-controlled-pivot-template)).
   That cheap half covers the common failure: a target outside the legal band.
 - Sequence long motions in the behavior that owns both ([§8.2](#82-time-and-recovery-budgets),
-  [07 §3](07-pragmatic-autonomy-and-match-operations.md#3-temporal-whole-robot-scheduling)),
+  [§8.4](#84-lead-time-over-existing-skills)),
   so interference is avoided by ordering rather than resolved inside a 20 ms loop.
 
 A costmap or searched corridor planner, swept-volume acceptance evidence, and "no feasible
@@ -175,7 +180,7 @@ timestamped observation
 → validity/freshness and physical plausibility
 → source-specific trust model
 → innovation/disagreement testing against pose history
-→ fusion, quarantine, or rejection
+→ fusion or rejection
 → post-fit integrity and uncertainty monitoring
 ```
 
@@ -183,23 +188,27 @@ The filter logs acceptance/rejection reason, innovation, covariance/trust used, 
 
 ### 6.2 Calibrated trust
 
-- Start with one standard deviation per source per tag count, from a distance sweep at three ranges
-  against a tape measure. That is about an hour per camera and covers most of the value.
-- Use tag count, distance and ambiguity as the coarse buckets. Add incidence angle, motion, or per-tag
-  terms only when measured error says the coarse buckets are wrong.
+- Start with one standard deviation per source, from a distance sweep at three ranges against a tape
+  measure. That is about an hour per camera and covers most of the value.
+- Distance is the main term. Add tag count, ambiguity, incidence angle or motion terms only when
+  measured error says the distance curve is wrong.
 - Check that reported covariance is the same order of magnitude as observed error. A numerically stable
   filter with overconfident covariance is still broken.
 - Retune a source after a mount change. Never copy std deviations between cameras or robots.
 - Full regime datasets (stationary / straight / turning / slipping / varying distance) are a research
   task, not a release gate. Run them when a specific accuracy question needs them.
 
-### 6.3 Disagreement, loss, and recovery
+### 6.3 Loss, rejection, and recovery
 
-- Use innovation and source integrity, not source count or majority vote alone. Two correlated cameras can be wrong together.
-- Quarantine a persistently inconsistent source without destroying other localization capability.
-- On tracking loss, invalidate immediately. Reacquisition requires fresh stable frames, plausible motion and a bounded pose jump; the first reacquired frame is not automatically high trust.
+- Reject a measurement that fails validity, freshness or plausibility, and log the reason. Source count
+  or majority vote is not evidence: two correlated cameras can be wrong together, so a disagreeing
+  source is rejected on its own merits.
+- On tracking loss, invalidate immediately. Reacquisition requires fresh stable frames and a bounded
+  pose jump; the first reacquired frame is not automatically high trust.
 - If global pose integrity falls below a capability threshold, disable precision shooting/auto guarantees and enter the documented degraded mode while basic safe driving remains available when legal.
 - Pose resets/reseeds are atomic logged transactions across all consumers. Preserve uncertainty and prevent an old queued frame from undoing a new seed.
+- Persistent per-source quarantine is optional. Build it when logged innovations show a source that is
+  wrong often enough to matter, not because a source could in principle disagree.
 
 ### 6.4 Ground truth and error reporting
 
@@ -267,17 +276,25 @@ Adapt only when expected value exceeds execution risk:
 - Compare adaptive versus fixed versions on completion time and success across a few recorded runs
   before competition selection.
 
-### 8.4 Temporal scheduling of existing skills
+### 8.4 Lead time over existing skills
 
 Before adding route adaptation, remove measured dead time between existing drive and mechanism actions:
-deploy the intake before arrival, spin up before the shot, rather than waiting for one to finish. That
-is a handful of lead-time constants over skills you already have.
+start the intake before arrival and spin up before the shot, rather than waiting for one to finish.
+That is a handful of lead-time constants inside the command composition that already exists
+(`deadlineFor`, `alongWith`, `andThen`) — deploy the intake earlier in the sequence instead of
+building a scheduler.
 
-Temporal scheduling runs in `ProduceIntent` and submits ordinary candidates. It does not bypass
-arbitration, turn predicted readiness into physical readiness, or prove that overlapping motions are
-collision-free. The minimum contract, fallback semantics and required tests are in
-[07 §3](07-pragmatic-autonomy-and-match-operations.md#3-temporal-whole-robot-scheduling). Do not build
-a scheduler search, a plan-versioning system, or a general skill framework to get two templates.
+Two rules keep it honest:
+
+- A predicted lead time schedules a request; it never converts into permission to fire, feed or
+  declare acquisition. Physical transitions still require measured readiness.
+- A background preparation request is an ordinary candidate: it cannot seize the driver's translation
+  or ignore a protective override, and it is cancelled when its phase ends.
+
+A whole-robot temporal scheduler that chooses start times across skills is a later, separately
+justified step with a deterministic order and a sequential fallback. A scheduler search, a
+plan-versioning system or a general skill framework is not part of this architecture until measured
+idle time survives the composition fix above.
 
 ## 9. Required performance scorecard
 

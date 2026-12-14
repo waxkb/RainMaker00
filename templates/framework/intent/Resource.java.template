@@ -1,8 +1,9 @@
 package frc.robot.framework.intent;
 
 /**
- * A controllable authority, not a hardware object. Seasons add resources as needed; composite
- * behaviors request all of their resources atomically.
+ * A controllable authority, not a hardware object. Seasons add a small set as needed. A candidate
+ * that names several resources is granted all of them or none, so a composite behavior never runs
+ * half-owned.
  */
 public record Resource(String name) {
   public static final Resource DRIVE_TRANSLATION = new Resource("DRIVE_TRANSLATION");

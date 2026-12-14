@@ -3,16 +3,19 @@ package frc.robot.vision;
 import edu.wpi.first.apriltag.AprilTagFieldLayout;
 import java.util.Objects;
 
-/** Annual field/filter/trust configuration. Source transforms live in each IO adapter. */
+/**
+ * Field, filter and trust configuration. Camera transform, latency and enablement belong to the
+ * source adapter's own config, because those are physical properties of one mount on one robot.
+ */
 public record VisionConfig(
     AprilTagFieldLayout tagLayout,
     double fieldLengthMeters,
     double fieldWidthMeters,
     FilterConfig filter,
     VisionTrustModel trustModel,
+    double maxObservationAgeSeconds,
     int disabledThrottleSkipFrames,
-    int enabledThrottleSkipFrames,
-    double maxObservationAgeSeconds) {
+    int enabledThrottleSkipFrames) {
 
   public VisionConfig {
     Objects.requireNonNull(tagLayout, "tagLayout");

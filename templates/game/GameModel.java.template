@@ -1,8 +1,8 @@
 package frc.robot.game;
 
-import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.framework.snapshot.CycleInputs;
 
-/** Pure derived game state. It reads the snapshot and never polls hardware. */
+/** Pure derived game state. It reads the frozen cycle inputs and never polls hardware. */
 public final class GameModel {
   public enum MatchPhase {
     DISABLED,
@@ -13,12 +13,12 @@ public final class GameModel {
 
   private MatchPhase phase = MatchPhase.DISABLED;
 
-  public void update(RobotSnapshot snapshot) {
-    if (!snapshot.environment().enabled) {
+  public void update(CycleInputs inputs) {
+    if (!inputs.environment().enabled) {
       phase = MatchPhase.DISABLED;
-    } else if (snapshot.environment().autonomous) {
+    } else if (inputs.environment().autonomous) {
       phase = MatchPhase.AUTO;
-    } else if (snapshot.environment().teleop) {
+    } else if (inputs.environment().teleop) {
       phase = MatchPhase.TELEOP;
     } else {
       phase = MatchPhase.TEST;
@@ -29,7 +29,7 @@ public final class GameModel {
     return phase;
   }
 
-  public boolean scoringAllowed(RobotSnapshot snapshot) {
+  public boolean scoringAllowed(CycleInputs inputs) {
     return phase == MatchPhase.AUTO || phase == MatchPhase.TELEOP;
   }
 }

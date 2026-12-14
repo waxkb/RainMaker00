@@ -91,7 +91,6 @@ public final class MechanismCommands {
     private final IntentSubmitter intents;
     private final Supplier<IntentPayload> payload;
     private final int priority;
-    private final long requestId;
 
     private IntentCommand(
         SingleMotorMechanism<?> mechanism,
@@ -103,19 +102,19 @@ public final class MechanismCommands {
       this.intents = intents;
       this.payload = payload;
       this.priority = priority;
-      this.requestId = (mechanism.ownerId() + "/" + requestKey).hashCode();
+      // The owner string is the only identity: the arbiter needs nothing else, and the commit path
+      // uses the same value to reject a stale or displaced write.
+      setName(mechanism.ownerId() + "/" + requestKey);
       addRequirements(mechanism);
     }
 
     @Override
     public void execute() {
-      IntentRequest request = new IntentRequest(
-          requestId,
+      intents.submit(new IntentRequest(
           mechanism.ownerId(),
           ResourceSet.of(mechanism.config().resource),
           payload.get(),
-          priority);
-      intents.submit(request);
+          priority));
     }
 
     @Override

@@ -12,9 +12,10 @@ import frc.robot.framework.intent.IntentSubmitter;
 import frc.robot.framework.observation.Validity;
 import frc.robot.framework.runtime.ControlParticipant;
 import frc.robot.framework.runtime.CycleContext;
+import frc.robot.framework.runtime.CycleInputsBuilder;
 import frc.robot.framework.runtime.ProposedOutputs;
-import frc.robot.framework.runtime.SnapshotBuilder;
-import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.framework.safety.SafetyState;
+import frc.robot.framework.snapshot.CycleInputs;
 import java.util.EnumMap;
 import java.util.Optional;
 import org.littletonrobotics.junction.Logger;
@@ -23,8 +24,8 @@ import org.littletonrobotics.junction.Logger;
  * Base class for a mechanism driven by one motor plus followers.
  *
  * <p>It deliberately does not write outputs in {@code periodic()}. The runtime calls
- * {@link #acquire}, {@link #estimate}, {@link #propose} and {@link #commit} in order. Commands only
- * submit {@link MechanismIntent}s through {@link IntentSubmitter}.
+ * {@link #acquire}, {@link #constrain} and {@link #commit} in order; estimation is part of
+ * {@code acquire}. Commands only submit {@link MechanismIntent}s through {@link IntentSubmitter}.
  */
 public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechanism.Goal>
     extends SubsystemBase implements ControlParticipant {
@@ -98,7 +99,7 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
   }
 
   @Override
-  public void acquire(CycleContext context) {
+  public void acquire(CycleContext context, CycleInputsBuilder builder) {
     io.updateInputs(inputs);
     Logger.processInputs("Mechanisms/" + config.name, inputs);
 
@@ -114,10 +115,8 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
         values -> io.setGains(new MechanismConfig.Gains(
             values[0], values[1], values[2], values[3], values[4], values[5], values[6])),
         kP, kI, kD, kS, kV, kA, kG);
-  }
 
-  @Override
-  public void estimate(CycleContext context, SnapshotBuilder builder) {
+    // Estimation is part of Acquire: measured state, readiness, and the frozen mechanism state.
     validFeedback = Validity.parse(inputs.validity).usable()
         && Double.isFinite(inputs.position)
         && Double.isFinite(inputs.velocity);
@@ -153,7 +152,7 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
         Double.NaN,
         limitingReason(atSetpoint));
 
-    builder.addMechanism(new RobotSnapshot.MechanismState(
+    builder.addMechanism(new CycleInputs.MechanismState(
         config.name,
         Validity.parse(inputs.validity),
         inputs.sampleTimestampSeconds,
@@ -168,9 +167,10 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
   }
 
   @Override
-  public void propose(
+  public void constrain(
       CycleContext context,
-      RobotSnapshot snapshot,
+      CycleInputs inputs,
+      SafetyState safety,
       GrantedIntentFrame grants,
       ProposedOutputs outputs) {
     activeOwner = grants.owner(config.resource).orElse(null);
@@ -218,7 +218,7 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
   }
 
   @Override
-  public void commit(CycleContext context, RobotSnapshot snapshot, ProposedOutputs outputs) {
+  public void commit(CycleContext context, CycleInputs inputs, ProposedOutputs outputs) {
     MechanismRequest request = outputs.mechanism(config.name);
     if (request == null) {
       return;
@@ -240,10 +240,8 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
     Logger.recordOutput("Control/" + config.name + "/ProposedMode", request.mode().name());
     Logger.recordOutput("Control/" + config.name + "/ProposedValue", request.value());
     Logger.recordOutput("Control/" + config.name + "/SafeResponse", request.safeResponse().name());
-  }
 
-  @Override
-  public void publish(CycleContext context, RobotSnapshot snapshot) {
+    // Publish is not a fifth stage: the committed state and its limiting reason are logged here.
     Logger.recordOutput("Mechanisms/" + config.name + "/Goal", grantedGoal == null ? "NONE" : grantedGoal.name());
     Logger.recordOutput(
         "Mechanisms/" + config.name + "/GoalValue",

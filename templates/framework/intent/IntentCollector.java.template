@@ -3,7 +3,7 @@ package frc.robot.framework.intent;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Collects intent candidates during ProduceIntent. */
+/** Collects intent candidates during Decide. */
 public final class IntentCollector {
   private final List<IntentRequest> requests = new ArrayList<>();
 

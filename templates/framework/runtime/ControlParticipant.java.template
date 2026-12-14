@@ -2,31 +2,34 @@ package frc.robot.framework.runtime;
 
 import frc.robot.framework.intent.GrantedIntentFrame;
 import frc.robot.framework.intent.IntentCollector;
-import frc.robot.framework.snapshot.RobotSnapshot;
+import frc.robot.framework.safety.SafetyState;
+import frc.robot.framework.snapshot.CycleInputs;
 
 /**
- * Phase hooks for a runtime service or mechanism. Implementations must not write hardware outside
- * {@link #commit}. {@code periodic()} on a WPILib Subsystem is deliberately not part of this
- * contract.
+ * Hooks for a runtime service or mechanism. There is one hook per stage of the four-stage cycle, and
+ * an implementation overrides only the stages it participates in.
+ *
+ * <p>Only {@link #commit} may write hardware. {@code periodic()} on a WPILib Subsystem is
+ * deliberately not part of this contract.
  */
 public interface ControlParticipant {
-  default void acquire(CycleContext context) {}
+  /** Acquire: refresh inputs, validate/fuse, contribute this participant's frozen state. */
+  default void acquire(CycleContext context, CycleInputsBuilder inputs) {}
 
-  default void estimate(CycleContext context, SnapshotBuilder builder) {}
+  /** Decide: submit intent candidates. Never writes an actuator. */
+  default void decide(
+      CycleContext context, CycleInputs inputs, SafetyState safety, IntentCollector intents) {}
 
-  default void produceIntent(
-      CycleContext context, RobotSnapshot snapshot, IntentCollector intents) {}
-
-  default void propose(
+  /** Constrain: convert a granted intent into a proposed request. Never writes an actuator. */
+  default void constrain(
       CycleContext context,
-      RobotSnapshot snapshot,
+      CycleInputs inputs,
+      SafetyState safety,
       GrantedIntentFrame grants,
       ProposedOutputs outputs) {}
 
-  default void commit(
-      CycleContext context, RobotSnapshot snapshot, ProposedOutputs outputs) {}
-
-  default void publish(CycleContext context, RobotSnapshot snapshot) {}
+  /** Commit: the one place an actuator write may happen, with owner/cycle provenance. */
+  default void commit(CycleContext context, CycleInputs inputs, ProposedOutputs outputs) {}
 
   default void onDisable(CycleContext context) {}
 

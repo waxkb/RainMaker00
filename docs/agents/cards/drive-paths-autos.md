@@ -10,7 +10,7 @@ auto phase sequencing is involved.
 - Drive layer exposes a game-facing contract: state, poses (estimated **and** timestamped), speeds,
   constraint-aware requests. It does not know field landmarks, game targets, or scoring sequences.
 - Path following submits a path/trajectory **intent**; the controller evaluates after arbitration
-  from the cycle snapshot. Path commands never write module outputs directly.
+  from the same frozen cycle inputs. Path commands never write module outputs directly.
 - BLine only: drive/autos may not import PathPlanner (`templates/verify/check_boundaries.sh`
   enforces this). BLine geometry/constraints come from the per-drivetrain `deploy/autos/config.json`;
   follower gains from `BLinePathFollowerConfig`. No second unrelated constants block.

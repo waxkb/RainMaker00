@@ -36,3 +36,4 @@ Decisions the architecture specifications delegate to this directory:
 | [Game source notes](source-analysis.md#game-source-notes) | Migration guidance for game behavior and hidden writers |
 | [Component spec sheets](04-component-spec-sheets.md) | File-by-file current responsibilities, extraction decisions, and acceptance gates |
 | [Refactoring roadmap](05-refactoring-roadmap.md) | Coupling findings, target package layout, test additions, and migration gates |
+| [Deferred and removed designs](06-deferred-designs.md) | Archive of the ceremony the target spec removed, with the evidence that would justify restoring it |

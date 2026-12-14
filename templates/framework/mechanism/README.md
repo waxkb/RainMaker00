@@ -8,14 +8,16 @@ It provides:
   controller family (`ControllerType`).
 - `MotorIO`: one leader plus followers, with validity/timestamp/sequence.
 - `MotorIOTalonFX` + `MotorIOSim` for Phoenix 6; `MotorIORev` + `MotorIOSimRev` for REVLib
-  (`SparkMax`/`SparkFlex`); `MotorIONoop` for absent hardware. Both sim adapters share one
-  `SimPhysicsModel` plant so they cannot drift into different physics.
+  (`SparkMax`/`SparkFlex`); `MotorIONoop` for absent hardware. A mechanism simulates the controller
+  family it actually uses; `SimPhysicsModel` is the plant, and supporting both families on one plant is
+  optional — two adapters that simulate one mechanism differently is the failure to avoid.
 - `SingleMotorMechanism` and the roller/flywheel/position/linear shells.
 - `MechanismCommands`: command → intent adapters.
 - `SensorIO` and `DebouncedSensor`.
 
-The kit does not own arbitration. `SingleMotorMechanism.propose()` reads a granted
-`MechanismIntent` and produces a `MechanismRequest`; `commit()` is the only place it touches IO.
+The kit does not own arbitration. `SingleMotorMechanism.acquire()` refreshes inputs and publishes the
+frozen mechanism state; `constrain()` reads a granted `MechanismIntent` and produces a
+`MechanismRequest`; `commit()` is the only place it touches IO.
 
 ## Picking an adapter
 
