@@ -34,7 +34,7 @@ A watchdog in the same main loop is diagnostics, not protection against that loo
 exception handler cannot guarantee anything after the JVM exits. Name the failure domain and the layer
 that actually handles it:
 
-| Failure | Handled by | Validate on hardware |
+| Failure | Handled by | Verified once |
 | --- | --- | --- |
 | Main loop stops committing requests | Device timeout behavior + the mechanism's configured response | No stale request continues indefinitely; a gravity-loaded mechanism follows its configured response, not an assumed coast |
 | Process crash or hang | Device behavior, roboRIO/DS lifecycle, restart policy | Outputs reach the real hardware state; restart does not drop or zero a mechanism; no stale intent restored |
@@ -42,6 +42,10 @@ that actually handles it:
 | Camera/coprocessor dies | Source health + capability manager | Source invalidated promptly; base drive continues without a robot-code reboot |
 | Logging storage fills | Logging supervisor, preflight policy | Loud and bounded; queues never block control |
 | Dashboard disconnects | Robot lifecycle | No dashboard callback is needed to reach a safe state |
+
+One representative device per controller family is enough evidence for a row. The
+mechanism × failure-mode matrix is not required
+([06 §1.1](06-verification-replay-and-release.md#11-what-is-deliberately-not-required)).
 
 Requirements:
 
@@ -102,8 +106,8 @@ Preflight/overallStatus and Preflight/<check>/{status, reason, capability}
 
 Evidence that the section works:
 
-- Each mechanism's stale-request and disable behavior observed once on hardware at low energy. No
-  inferred "safe" checkbox.
+- Stale-request and disable behavior observed once at low energy on a representative device. No inferred
+  "safe" checkbox.
 - A `RED` blocks only the intended authority and never disables safe responses or health reporting.
 - A `YELLOW` names what is lost, in words a driver can act on.
 - A restart cannot resurrect old ownership, an active path override, or a one-shot diagnostic motion.

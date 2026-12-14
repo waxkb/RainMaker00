@@ -27,14 +27,16 @@ preparing a release.
 
 ## Spec sections, in reading order
 
-1. `06#21-boundary`, `#22-replay-envelope`, `#23-when-a-replay-diverges`.
-2. `06#3-match-logs` — what to keep, and the three triage questions.
-3. `06#41-unit-scenario-and-property-tests`, `#42-controller-and-estimator-tests`,
+1. `06#1-objective`, `#11-what-is-deliberately-not-required` — what evidence is deliberately *not*
+   required, and the observation that makes it required.
+2. `06#21-boundary`, `#22-replay-envelope`, `#23-when-a-replay-diverges`.
+3. `06#3-match-logs` — what to keep, and the three triage questions.
+4. `06#41-unit-scenario-and-property-tests`, `#42-controller-and-estimator-tests`,
    `#43-simulation-assertions`, `#44-hardware-verification`.
-4. `06#5-fault-injection`, `06#61-runtime-instrumentation`, `#62-distributions-and-comparisons`,
+5. `06#5-fault-injection`, `06#61-runtime-instrumentation`, `#62-distributions-and-comparisons`,
    `#63-does-it-actually-work`.
-5. `05#2-performance-contract`, `05#9-required-performance-scorecard`.
-6. `06#72-required-gates`, `#73-measured-numbers-are-reported-not-gated`, `#8-definition-of-done`,
+6. `05#2-performance-contract`, `05#9-required-performance-scorecard`.
+7. `06#72-required-gates`, `#73-measured-numbers-are-reported-not-gated`, `#8-definition-of-done`,
    `04#9-required-decision-trace-and-acceptance-gates`.
 
 ## Template entry points

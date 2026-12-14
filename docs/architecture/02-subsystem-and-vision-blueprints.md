@@ -254,7 +254,7 @@ public interface SensorIO extends StateMachineSubsystemIO<SensorIOInputsAutoLogg
 
 - IO performs hardware threshold/hysteresis only if using a hardware feature such as CANrange; otherwise subsystem performs it.
 - Debounce once in the mechanism using a replay-aware clock.
-- Expose `rawActivated`, `debouncedActivated`, `connected`, timestamp/age, and `dataValid` separately. Every consumer declares its freshness limit.
+- Expose `rawActivated`, `debouncedActivated`, `connected`, timestamp/age, and `dataValid` separately. A consumer that gates automatic action declares its freshness limit; one behind a debounce, or feeding presentation only, uses the sensor-class default ([04 §4.1](04-deterministic-runtime-arbitration-and-safety.md#41-observation-envelope)).
 - Represent disconnected/no-op as `UNKNOWN`/not present. `FULL`, `EMPTY`, or unsafe-to-fire is an explicit downstream capability/game policy, never disguised as a valid sensor measurement.
 - Latching behavior is game policy above the sensor, not part of a generic distance sensor.
 

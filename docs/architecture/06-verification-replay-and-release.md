@@ -22,6 +22,25 @@ sixteen-row fault-injection matrix and a waiver process wrapped around all of it
 they cost a season of infrastructure and would not have been re-run. What is left is what gets used
 ([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
 
+### 1.1 What is deliberately not required
+
+Four more requirements are removed from the mandatory set because their cost scales with mechanisms ×
+modes × hardware bring-up sessions while their yield only appears in a failure nobody can rehearse.
+The cheap half of each stays. The expensive half is not forbidden — it is gated on an observation, so a
+team that actually hits the failure has a written reason to build it, and a team that does not has a
+written reason not to.
+
+| Not required until the trigger | Cheap half that stays |
+| --- | --- |
+| Per-wheel force allocation against a friction envelope, with a heading-preserving scaling policy ([05 §4.2](05-performance-controls-and-autonomy.md#42-constraint-aware-motion-generation)) — trigger: a logged run at the grip limit where configured translation/rotation limits lost path or heading | Configured per-wheel and chassis velocity, acceleration and current limits, applied before commit, with the binding limit logged |
+| Liveness evidence as mechanisms × failure modes × low-energy sessions ([07 §2.3](07-pragmatic-autonomy-and-match-operations.md#23-livenesspreflight-evidence)) — trigger: a mechanism whose stale-request or restart behavior is still unclear after its configured response has been seen once | Device timeout/neutral mode configured and checked for the controller family, `Liveness/*` and `deviceTimeoutState` logged, and one low-energy observation of the configured response |
+| OI and auto evidence as a press × mode × sensor × field cross-product ([03 §6.4](03-game-specific-guidelines.md#64-oi-verification)) — trigger: a binding or auto path that changed a committed output without appearing in the sampled set | The bindings and pairs that contend for one resource, the interruption/disable/boundary paths, and one hardware pass over the selected autos |
+| A defended freshness budget for every motor and sensor signal ([04 §4.1](04-deterministic-runtime-arbitration-and-safety.md#41-observation-envelope)) — trigger: a consumer whose `consumerMaxAge` guess let a stale value decide an action | Timestamp + validity on every control-relevant input, three freshness classes with a configured default, and an explicit number wherever the value gates motion or release |
+
+The pattern is identical in all four: keep the part that cannot rot (a config line, a log name, a
+table entry, a class default) and defer the part that is a maintained artifact defending a hypothetical
+failure. §4.4's low-energy ladder is *not* on this list — it is the cheapest evidence in the corpus.
+
 ## 2. Deterministic decision core
 
 ### 2.1 Boundary
@@ -132,7 +151,9 @@ Use progressive energy and explicit instrumentation:
 6. Full-energy mechanisms, driver assists and paths.
 7. Full autos, full matches and endurance/fault recovery runs.
 
-Record actual robot/config/calibration hashes and reject missing or placeholder transforms/gains. Each physical robot requires its own acceptance record.
+Compare actual robot/config/calibration hashes and reject missing or placeholder transforms/gains. Each
+physical robot gets its own pass through this ladder; whether that leaves a written record is the team's
+call.
 
 ## 5. Fault injection
 
@@ -229,8 +250,10 @@ afternoon, and none of it needs a record anyone audits.
 - [ ] Decision code does not read `DriverStation`, wall clock, or dashboard state.
 - [ ] Unit/scenario/simulation tests pass; a replay of any log you are keeping reproduces it, or the
       divergence is explained.
-- [ ] Every selected auto and every OI conflict/interrupt/disable path has run on hardware.
-- [ ] Each mechanism's stale-feedback and disable response has been seen on hardware at low energy.
+- [ ] The selected autos, and the OI conflict/interrupt/disable paths sampled by
+      [03 §6.4](03-game-specific-guidelines.md#64-oi-verification), have run on hardware.
+- [ ] Each mechanism's configured disable response has been seen at low energy, and the failure cases in
+      [§1.1](#11-what-is-deliberately-not-required) have one observed representative per controller family.
 - [ ] No placeholder calibration, no unknown-robot fallback, no test-only interlock relaxation in the
       competition build.
 - [ ] Preflight is `GREEN`, or `YELLOW` with the lost capability named and accepted by the drive team.

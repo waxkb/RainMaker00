@@ -142,7 +142,20 @@ age = decisionTimestamp - sourceTimestamp
 fresh = validity == VALID && age >= -futureTolerance && age <= consumerMaxAge
 ```
 
-A sensor can be fresh enough for logging but too old for shooting or closed-loop motion. Freshness limits therefore belong to the **consumer contract**, not one global timeout.
+A sensor can be fresh enough for logging but too old for shooting or closed-loop motion, so freshness
+belongs to the **consumer**, not to one global timeout. Three classes are enough, and a consumer picks
+one instead of inventing and defending a number per signal:
+
+| Consumer class | Freshness |
+| --- | --- |
+| Closed-loop control, release, or any motion the value permits | An explicit `consumerMaxAge` in the mechanism/control config, sized to what it gates |
+| Edge event behind a debounce, or a presence/piece check | The configured sensor-class default; the debounce interval is the number worth defending |
+| Logging, dashboard, presentation | Age reported, and never used to permit or refuse an action |
+
+The envelope itself is not optional — a control-relevant value without a timestamp and a validity is
+`UNKNOWN` and unusable ([§1](#non-negotiable-invariants)). What is not required is a defended deadline
+per signal, which is a number a reviewer can only believe
+([06 §1.1](06-verification-replay-and-release.md#11-what-is-deliberately-not-required)).
 
 ### 4.2 Time domains
 
@@ -397,9 +410,9 @@ recorded competition failure that those layers did not prevent, and then as a bo
 
 The runtime records a heartbeat after successful acquisition and output commit, but a monitor in the
 same process is diagnostic, not containment. Containment is device-side: supported controller
-watchdog/timeout behavior, neutral mode, and hardware limits, validated once per mechanism on
-hardware. A stale device-side closed-loop request is not assumed safe merely because the Java loop
-stopped.
+watchdog/timeout behavior, neutral mode, and hardware limits, verified once the firmware semantics are
+known for that controller family. A stale device-side closed-loop request is not assumed safe merely
+because the Java loop stopped.
 
 Two rules are worth enforcing:
 

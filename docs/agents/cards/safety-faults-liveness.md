@@ -28,8 +28,8 @@
   There is no continuous allocator in the loop. Do not add one without a recorded failure that
   per-motor limits plus shedding did not prevent.
 - An in-process watchdog is diagnostics, not containment. Containment is device-side: controller
-  timeout/neutral behavior and hardware limits, verified once per mechanism. A background thread must
-  never refresh a watchdog while control is stuck.
+  timeout/neutral behavior and hardware limits, checked once for the controller family. A background
+  thread must never refresh a watchdog while control is stuck.
 - Construction validates configuration; it never moves or zeroes a mechanism. Preflight never writes
   actuators and never suppresses a safe response. Only hard safety facts produce `RED`.
 
@@ -58,7 +58,8 @@ for the projection order.
 - [ ] New actuation path names its hard constraints, its feedback-validity requirement, and its
       configured response for stale/invalid/disconnected feedback.
 - [ ] New interlock has an ID, a debounce, a clear condition, a latch decision, and a test.
-- [ ] Disable and fault behavior seen once on hardware at low energy (or explicitly flagged as unvalidated).
+- [ ] Disable behavior seen once on hardware at low energy (or explicitly flagged as unvalidated);
+      failure-mode evidence is sampled per `06#11-what-is-deliberately-not-required`.
 - [ ] Nothing in the "relax a limit" direction was added to pass a test or a driver request; test-only
       relaxation is a separate test configuration with a visible alert and no competition build.
 - [ ] New degradation mode added as a limit-table entry (condition, allowed region), not a new state.

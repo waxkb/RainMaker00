@@ -104,7 +104,12 @@ The drive controller and trajectory generator account jointly for:
 - Robot footprint, game-field constraints and collision regions.
 - Configured per-motor limits and the brownout shed order ([04 §7.3](04-deterministic-runtime-arbitration-and-safety.md#73-power-as-a-shared-constraint)).
 
-A per-wheel force request is limited by motor capability and an available friction envelope; independently saturating chassis translation and rotation is not enough. When demand is infeasible, scale through a documented policy that preserves the most important control objective (for example path normal correction or heading) and logs the limiting wheel/constraint.
+Saturate the whole chassis request against the configured velocity, acceleration and current limits
+before commit and log which limit bound it. A per-wheel force request limited jointly by motor
+capability and an available friction envelope, with a documented scaling policy that preserves the
+most important control objective when demand is infeasible, is **not required** until a logged run at
+the grip limit shows the configured limit set losing path or heading
+([06 §1.1](06-verification-replay-and-release.md#11-what-is-deliberately-not-required)).
 
 Wheel-slip detection compares expected and measured module/chassis behavior with validity gating. Response is bounded torque/acceleration reduction and recovery, not an uncontrolled pose reset. Slip covariance or estimator trust may be degraded while slip is detected.
 

@@ -50,7 +50,7 @@ resets, out-of-order or stale frames, or a localization capability is involved.
 - [ ] Frame timestamps converted once, at the sink; transport latency vs. compensation kept separate.
 - [ ] Rejection reason logged for every dropped frame, including queue overflow consequence.
 - [ ] Std devs reflect distance and match measured error at the ranges you shoot from.
-- [ ] Any consumer states its own freshness limit and its behavior at that limit.
+- [ ] Any consumer that gates automatic action states its freshness class and its behavior at that limit.
 - [ ] Reset path is coordinated and cannot be triggered by one source.
 - [ ] Simulation uses the same filter/trust code as real, with injected ground truth.
 

@@ -58,6 +58,7 @@ If your change spans two rows, read both cards; they are each under ~1.5k tokens
 | tuning gate | `01#74-deterministic-replay-rules`, `01#7-logging-telemetry-and-replay-specification` |
 | dependency direction, tier | `00#1-architectural-objective`, `00#2-tier-definitions` |
 | a rule that may have gone stale, an unmeasured budget | `00#5-expiry-and-retirement-rule` |
+| an evidence requirement that looks too expensive to run | `06#11-what-is-deliberately-not-required` |
 | a design you think is missing (scheduler, world model, 9 phases) | `docs/refactor/06-deferred-designs.md` — why it was removed |
 
 ## The spec files

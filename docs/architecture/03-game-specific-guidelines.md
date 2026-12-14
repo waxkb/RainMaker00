@@ -235,7 +235,18 @@ Every composed action documents:
 
 ### 6.4 OI verification
 
-Test every press, hold, release, toggle and simultaneous-button combination in simulation and on hardware. For each, test interruption, disable, stale sensor, missing alliance, recovery displacement and auto↔teleop transition. Verify the actual winner and committed output, not only the command's running flag.
+Verify the paths that can change a committed output, not a cross-product of every button state:
+
+- Each binding's own semantics — momentary, toggle, held, manual override — including what the
+  resource falls back to on release.
+- Each pair of bindings that contends for the same resource, because that is where a tie or a
+  displacement is actually decided.
+- Interruption, disable, stale sensor, missing alliance and auto↔teleop boundaries, driven from the
+  snapshot rather than from a scripted button sequence.
+
+Do it in simulation and once on hardware, and check the actual winner and the committed output, not
+only the command's running flag. The press × mode × sensor cross-product is not required
+([06 §1.1](06-verification-replay-and-release.md#11-what-is-deliberately-not-required)).
 
 ## 7. Autonomous behavior graphs
 
@@ -273,7 +284,9 @@ Every phase declares the fields listed in [the autonomy specification](05-perfor
 - [ ] Bound every recovery and the complete routine; retain a known feasible fallback.
 - [ ] On end/interruption, clear rotation overrides and stop/retain mechanisms according to safety policy.
 - [ ] Log selected auto/config hash, phase transitions, time budget, path errors and recovery outcomes.
-- [ ] Pass both alliances, all zones, invalid selection/start, early disable, and the fault table in [06 §5](06-verification-replay-and-release.md#5-fault-injection).
+- [ ] Invalid selection/start and early disable have been run. The selected autos have run on hardware
+      for both alliances once, and for the [06 §5](06-verification-replay-and-release.md#5-fault-injection)
+      fault rows they depend on.
 - [ ] Run it at full speed enough times that you have seen it fail, or would be surprised if it did ([06 §6.3](06-verification-replay-and-release.md#63-does-it-actually-work)).
 
 ## 8. Volatile-layer definition of done
