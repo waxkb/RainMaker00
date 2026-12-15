@@ -2,11 +2,10 @@
 
 ## 1. Objective
 
-The competitive architecture is not the number of reusable classes; it is a measured system that
-converts intent into fast, accurate, reliable physical action under latency, limited power, imperfect
-sensing and faults. Use vendor estimators, static optimized paths or simple controllers when
-measurements show they are best: every advanced component must beat a simpler baseline on
-robot-relevant metrics.
+A competitive architecture is a measured system that converts intent into fast, accurate, reliable
+physical action under latency, limited power, imperfect sensing and faults. Use vendor estimators,
+static optimized paths or simple controllers where measurements show they win: every advanced component
+must beat a simpler baseline on robot-relevant metrics.
 
 ## 2. Performance contract
 
@@ -28,9 +27,8 @@ tolerance, stable time, predicted time-to-ready, confidence and limiting reason.
 
 ### The runtime numbers worth writing down
 
-For a 20 ms loop on a real roboRIO, two numbers are worth looking at; the rest of the old budget table
-is gone because nobody re-measures sixteen numbers, and an unmeasured gate is worse than no gate
-([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
+For a 20 ms loop on a real roboRIO two numbers are worth tracking; an unmeasured gate is worse than no
+gate ([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
 
 | Metric | Starting value | Measurement boundary |
 | --- | --- | --- |
@@ -41,14 +39,14 @@ These are starting values, not measurements: replace them with what this robot s
 loosening as a decision you can explain to a teammate in one sentence. Both are reported, not gated
 ([06 §7.3](06-verification-replay-and-release.md#73-measured-numbers-are-reported-not-gated)).
 
-Everything else — jitter, allocation rate and GC pauses, joystick-to-output latency, CAN utilization,
-log growth, heap drift, queue depth — is worth looking at **when you suspect it**, which is what
-[06 §6](06-verification-replay-and-release.md#6-performance-verification) is for. Cached vendor
-request objects and reused AutoLogged inputs are normal practice
-([01 §3.1](01-core-framework-spec.md#31-three-layers)); there is no per-cycle allocation rule to design
-around, and a few small objects per cycle are not a defect. Mechanism accuracy, spin-up, path error and
-auto time are set per physical design in `ControlPerformanceConfig`; no universal number may hide an
-unmeasured mechanism. §9 lists what to measure.
+Everything else — jitter, GC pauses, joystick-to-output latency, CAN utilization, log growth, heap drift,
+queue depth — is worth looking at **when you suspect it**, which is what
+[06 §6](06-verification-replay-and-release.md#6-performance-verification) is for. Cached vendor requests
+and reused AutoLogged inputs are normal practice
+([01 §3.1](01-core-framework-spec.md#31-three-layers)); there is no per-cycle allocation rule, and a few
+small objects per cycle are not a defect. Mechanism accuracy, spin-up, path error and auto time live per
+physical design in `ControlPerformanceConfig`; no universal number may hide an unmeasured mechanism. §9
+lists what to measure.
 
 ## 3. Latency is part of the controls model
 
@@ -111,9 +109,8 @@ collision regions; and configured per-motor limits with the brownout shed order
 
 Saturate the whole chassis request against the configured velocity, acceleration and current limits
 before commit and log which limit bound it. A per-wheel force request limited jointly by motor
-capability and a friction envelope, with a documented scaling policy that preserves the most important
-control objective, is **not required** until a logged run at the grip limit shows the configured limit
-set losing path or heading
+capability and a friction envelope is **not required** until a logged run at the grip limit shows the
+configured limits losing path or heading
 ([06 §1.1](06-verification-replay-and-release.md#11-what-is-deliberately-not-required)).
 
 Wheel-slip detection compares expected and measured module/chassis behavior with validity gating.
@@ -136,9 +133,9 @@ covariance or estimator trust may degrade while slip is detected.
 
 Static, optimized, well-characterized paths are the default; add local replanning only if measured
 state changes or game objects make it beneficial. Any replanner has a deterministic iteration/time
-budget and a last-known feasible trajectory policy, starts from the current measured/reference state
-with continuity limits, has a hard completion deadline with no allocation or unbounded search in the
-control loop, and logs a clear reason with regression scenarios proving improvement over the static
+budget, a last-known feasible trajectory policy, a continuity-limited start from the current
+measured/reference state, a hard completion deadline with no allocation or unbounded search in the
+control loop, and a logged reason plus regression scenarios proving improvement over the static
 fallback.
 
 ## 5. Mechanism and coupled-motion control
@@ -184,7 +181,7 @@ Mechanisms that can physically interfere need a shared safety fact, not a shared
 
 A costmap or searched corridor planner, swept-volume acceptance evidence and "no feasible transition"
 rejection logic are **not required**: build them only after a measured near-miss the interlock table
-could not express, keeping the table as the fallback path either way.
+could not express.
 
 Unique mechanisms should have custom controllers: reuse logging, observation, intent, safety and test
 contracts, not inheritance that forces every mechanism into roller/pivot/flywheel behavior.
@@ -322,10 +319,9 @@ scheduler.
 - A background preparation request is an ordinary candidate: it cannot seize the driver's translation or
   ignore a protective override, and it is cancelled when its phase ends.
 
-A whole-robot temporal scheduler that chooses start times across skills is a later, separately
-justified step with deterministic order and a sequential fallback; a scheduler search, plan-versioning
-system or general skill framework is not part of this architecture until measured idle time survives
-the composition fix above.
+A whole-robot temporal scheduler across skills is a later, separately justified step with deterministic
+order and a sequential fallback; a scheduler search, plan-versioning system or general skill framework is
+not part of this architecture.
 
 ## 9. Required performance scorecard
 
@@ -345,7 +341,6 @@ Measure these when tuning, characterizing or investigating — not on every rele
 
 ### Competitive comparison
 
-When considering replacing something that works, keep a baseline and state in one or two lines what
-changed: success rate, p50/p95 completion time, and whether timing, safety interventions or faults
-regressed. Promote the simpler system unless the complex one wins on something you can point at; no
-formal statistical protocol is required.
+When considering replacing something that works, keep a baseline and state in two lines what changed:
+success rate, p50/p95 completion time, and whether timing, safety interventions or faults regressed.
+Promote the simpler system unless the complex one wins on something you can point at.

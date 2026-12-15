@@ -2,9 +2,8 @@
 
 ## 1. Purpose
 
-This is the normative runtime contract. Dependency injection and AdvantageKit IO are necessary but not
-sufficient: every actuator command must be explainable from one timestamped input snapshot, one
-deterministic arbitration trace, and one independent safety decision.
+The normative runtime contract: every actuator command must be explainable from one timestamped input
+snapshot, one deterministic arbitration trace and one independent safety decision.
 
 ```text
 INTENT PLANE                         SAFETY PLANE
@@ -22,8 +21,8 @@ snapshots → estimation ↑                                      │
 
 - **Intent** chooses what the robot wants; winning arbitration does not make it safe.
 - **State** says what is known, when, and how far it can be trusted.
-- **Safety** decides what output is legal — not a game state, a high-priority request, or an
-  interruptible command.
+- **Safety** decides what output is legal — not a game state, priority request or interruptible
+  command.
 
 ### Non-negotiable invariants
 
@@ -84,11 +83,10 @@ through `CommandScheduler` registration.
    throttled live dashboard
 ```
 
-Four stages are the whole pipeline, each boundary catching a bug class: inputs frozen once (no mid-cycle
-device re-read), one owner per resource (no command raced by another), constraints after intent (priority
-cannot buy off safety), one commit point (the only actuator write). A service may split a stage
-internally but not add a second pipeline, parallel ordering or private output path; there is no
-per-service phase interface with one hook per stage.
+Four stages are the whole pipeline: inputs frozen once (no mid-cycle re-read), one owner per resource,
+constraints after intent (priority cannot buy off safety), one commit point (the only actuator write). A
+service may split a stage internally but not add a second pipeline, parallel ordering or private output
+path; there is no per-service phase interface with one hook per stage.
 
 ### Scheduler integration
 
@@ -96,7 +94,7 @@ per-service phase interface with one hook per stage.
 output writes.
 
 - Subsystem input refresh and state estimation precede the scheduler.
-- `periodic()` is presentation, compatibility glue, or empty — never a second hidden control pipeline.
+- `periodic()` is presentation, compatibility glue or empty — never a second hidden control pipeline.
 - Default commands produce intent like any other command; they do not bypass resource ownership.
 - Path-following commands submit a path/trajectory intent; the path controller evaluates in `Constrain`
   from the same frozen inputs.
@@ -134,10 +132,10 @@ public enum Validity {
 }
 ```
 
-Add `sequence` and `receivedTimestampSeconds` only for a source that can deliver out-of-order frames
-or where transport latency is a control term. The API is flexible; the information is not. One
-envelope may cover a group of simultaneously refreshed motor signals. `connected == true` alone does
-not mean current data is usable.
+Add `sequence` and `receivedTimestampSeconds` only for a source that can deliver out-of-order frames or
+where transport latency is a control term. The API is flexible; the information is not. One envelope
+may cover a group of simultaneously refreshed motor signals. `connected == true` alone does not mean
+current data is usable.
 
 Required derived values per consumer:
 
@@ -147,7 +145,7 @@ fresh = validity == VALID && age >= -futureTolerance && age <= consumerMaxAge
 ```
 
 A sensor can be fresh enough for logging but too old for shooting or closed-loop motion, so freshness
-belongs to the **consumer**, not to one global timeout. Three classes are enough; a consumer picks one
+belongs to the **consumer**, not one global timeout. Three classes are enough; a consumer picks one
 instead of defending a number per signal:
 
 | Consumer class | Freshness |
@@ -156,8 +154,8 @@ instead of defending a number per signal:
 | Edge event behind a debounce, or a presence/piece check | The configured sensor-class default; the debounce interval is the number worth defending |
 | Logging, dashboard, presentation | Age reported, never used to permit or refuse an action |
 
-The envelope is not optional: a control-relevant value without timestamp and validity is `UNKNOWN`
-and unusable (see invariants). What is not required is a defended deadline per signal
+The envelope is not optional: a control-relevant value without timestamp and validity is `UNKNOWN` and
+unusable (invariant 5). What is not required is a defended deadline per signal
 ([06 §1.1](06-verification-replay-and-release.md#11-what-is-deliberately-not-required)).
 
 ### 4.2 Time domains
@@ -168,7 +166,7 @@ and unusable (see invariants). What is not required is a defended deadline per s
   exactly once, at the estimator sink.
 - Record measured latency compensation separately from timestamp conversion; they solve different
   problems.
-- Reject impossible future timestamps and stale frames, and log the reason.
+- Reject impossible future timestamps and stale frames, logging the reason.
 
 ### 4.3 Frozen cycle inputs
 
@@ -182,15 +180,15 @@ receives:
 - Mechanism states (position/velocity/current/temperature, feedback validity, limiting reason) keyed by
   mechanism name; power state and connection health.
 
-The record is filled during `Acquire` and immutable for the rest of the cycle; reusing one holder
-across cycles is convenient, not required — what matters is that nothing mutates a frozen input
-mid-cycle. Three things are not in them:
+The record is filled during `Acquire` and immutable for the rest of the cycle; reusing one holder across
+cycles is convenient, not required — nothing may mutate a frozen input mid-cycle. Three things are not
+in them:
 
 - **The safety result.** Safety is computed after the inputs are frozen, so the record cannot contain
   the verdict on itself; `SafetyState` is passed explicitly to the stages that need it.
 - **Vision statistics and piece estimates.** The producing service logs them; consumers ask it or read
   the capability/limit entry the safety plane publishes.
-- **Anything a consumer does not need.** Services take the narrow view they use, not the whole record.
+- **Anything a consumer does not need.** Services take the narrow view they use.
 
 A derived value may be cached keyed by `cycleId`, but the cache must contain every input needed to
 reproduce it.
@@ -245,7 +243,7 @@ commit check also use.
   cycle. No release call is required.
 - **Cleanup never writes state.** `finallyDo`, `onEnd`, an interrupted auto phase or an event-marker
   follow-up releases a resource only by ceasing to submit — never by setting a wanted state, writing a
-  mechanism, or installing a default position. This rule replaces most of an arbiter.
+  mechanism or installing a default position. This rule replaces most of an arbiter.
 - The commit path verifies granted owner identity and cycle ID: a displaced or stale command cannot
   write outputs or overwrite the current owner.
 - With no candidate, fallback policy produces a defined idle/safe intent — itself a candidate at the
@@ -258,19 +256,15 @@ Per resource, per cycle:
 
 1. Reject malformed candidates and log why.
 2. The highest declared priority wins.
-3. Two candidates at equal priority for one resource are a configuration error: neither is granted,
-   the resource falls back, and the conflict is logged with both owner IDs. Fix it with a real
-   priority — never by depending on scheduler, submission or registration order.
+3. Two candidates at equal priority for one resource are a configuration error: neither is granted, the
+   resource falls back, and the conflict is logged with both owner IDs. Fix it with a real priority —
+   never by depending on scheduler, submission or registration order.
 4. A multi-resource candidate is granted all or none.
 5. Fallback is granted only to resources nothing else claimed.
 
-A higher-priority candidate therefore displaces a lower-priority owner in one rule, and a manual
-protective override can cancel a bounded recovery — no separate displacement protocol, transfer
-transaction or second scheduling pass.
-
 ### 5.4 Priority is policy, not an enum substitute
 
-Normal-mode policy is short, published, and in configuration
+Normal-mode policy is short, published and in configuration
 ([00 §3](00-codebase-tier-map.md#3-configuration-ownership-matrix)):
 
 | Tier | Examples | Rule |
@@ -299,7 +293,7 @@ command or arbiter. It evaluates in order:
 6. Fault-specific degradation and lifecycle restrictions.
 
 Safety may **modify, defer, or reject** a request, recording the original request, final request,
-limiting constraint and fault/interlock ID. A silent clamp is not sufficient diagnostics.
+limiting constraint and fault/interlock ID; a silent clamp is not sufficient diagnostics.
 
 ### 6.2 Mechanism-specific safe responses
 
@@ -312,8 +306,7 @@ limiting constraint and fault/interlock ID. A silent clamp is not sufficient dia
 | `ACTIVE_HOLD` | Closed-loop hold at a validated safe reference | Illegal if required feedback is stale/invalid; consider gravity and current |
 | `NO_OUTPUT` | No request to a declared absent/nonphysical mechanism | Never use merely to silence a physical actuator; must not imply readiness |
 
-Four responses are the whole vocabulary, and a reviewer can check every mechanism against them. Two
-things are not response variants:
+Four responses are the whole vocabulary. Two things are not response variants:
 
 - **A decelerating stop or a retreat to a safe region** needs valid feedback *and* a collision-free
   path this robot does not have. A mechanism that must stop under load uses `ACTIVE_HOLD` while
@@ -322,12 +315,12 @@ things are not response variants:
   (§7.2), not a neutral-mode choice.
 
 For a gravity-loaded arm, active hold is usually safer than zero duty cycle; with a stale encoder it is
-not automatically safe: stop trajectory generation, use the validated feedback-loss response, and
-block new motion until recovery conditions hold.
+not automatically safe: stop trajectory generation, use the validated feedback-loss response, and block
+new motion until recovery conditions hold.
 
 Disabled behavior is mechanism-specific and rule-compliant. Independent/test mode cannot bypass hard
 limits or collision safety. A deliberately relaxed test interlock requires an explicit test
-configuration, visible alert, restricted output, and exclusion from competition builds.
+configuration, visible alert, restricted output and exclusion from competition builds.
 
 ### 6.3 Layered enforcement
 
@@ -355,10 +348,10 @@ Telemetry and driver message
 ```
 
 Retry limits and total time budgets belong to the behavior that retries
-([05 §8.2](05-performance-controls-and-autonomy.md#82-time-and-recovery-budgets)), not to the fault
-record. Fault transitions use the replay clock and snapshot values. Reset requires the configured
-clear condition plus any required explicit operator/test acknowledgement; a code restart or disable
-does not silently clear a latched physical fault.
+([05 §8.2](05-performance-controls-and-autonomy.md#82-time-and-recovery-budgets)), not the fault record.
+Fault transitions use the replay clock and snapshot values. Reset requires the configured clear
+condition plus any required explicit operator/test acknowledgement; a code restart or disable does not
+silently clear a latched physical fault.
 
 ### 7.2 Degraded operation is a limit table
 
@@ -391,10 +384,10 @@ stop happening:
 3. **Reserves by construction.** Cap optional loads' current limits when building the robot so steering
    and controlled-stop authority always remain available.
 
-Not required: a continuous priority-based current/torque allocator inside the control loop. It needs a
-current draw that is wrong as soon as a gear ratio changes, oscillates when two mechanisms contest a
-moving budget, and returns a fraction of what per-motor limits plus a shed list give. Revisit only with
-a recorded competition failure those layers did not prevent, then as a bounded experiment.
+Not required: a continuous priority-based current/torque allocator in the control loop — its draw
+estimate goes wrong the moment a gear ratio changes, it oscillates when two mechanisms contest a moving
+budget, and it returns a fraction of what per-motor limits plus a shed list give. Revisit only after a
+recorded competition failure those layers did not prevent.
 
 ## 8. Lifecycle and failure containment
 
@@ -455,17 +448,17 @@ Estimator/<source>/{accepted, rejected, reset events, standard deviation}
 Power/{voltage, totalCurrent, shed events and reason}
 ```
 
-Values that do not change need not be rewritten every cycle; events are logged when they occur.
-Two things are never sampled away: every safety modification records its original request, final
-request and limiting constraint, and every denial or fallback records its reason (invariant 3). If an
-investigation needs a full cycle-by-cycle view, enable a ring buffer of the last few cycles; there is
-no requirement to log every unchanged candidate at loop rate.
+Values that do not change need not be rewritten every cycle; events are logged when they occur. Two
+things are never sampled away: every safety modification records its original request, final request
+and limiting constraint, and every denial or fallback records its reason (invariant 3). If an
+investigation needs a full cycle-by-cycle view, enable a ring buffer of the last few cycles; there is no
+requirement to log every unchanged candidate at loop rate.
 
 A runtime is complete when §5–§8 hold under the tests of
 [06 §4.1](06-verification-replay-and-release.md#41-unit-scenario-and-property-tests) and the gates of
-[06 §7.2](06-verification-replay-and-release.md#72-required-gates): one snapshot per cycle, no output
-write outside the pipeline, no stale or cleanup write, a logged reason for every safety modification or
-fallback, tested responses for invalid feedback, identical grants/faults/requests on replay, the
-loop-timing numbers of [05 §2](05-performance-controls-and-autonomy.md#2-performance-contract) measured,
-and device-level containment
+[06 §7.2](06-verification-replay-and-release.md#72-required-gates): one snapshot per cycle, no write
+outside the pipeline, no stale or cleanup write, a logged reason for every safety modification or
+fallback, tested invalid-feedback responses, identical grants/faults/requests on replay, the loop-timing
+numbers of [05 §2](05-performance-controls-and-autonomy.md#2-performance-contract) measured, and
+device-level containment
 ([07 §2.3](07-pragmatic-autonomy-and-match-operations.md#23-livenesspreflight-evidence)).

@@ -14,16 +14,15 @@ unit and scenario tests over the decision tables
 → hardware bring-up ladder, low energy first
 ```
 
-No layer substitutes for the next: simulation success is not hardware evidence, and replaying a log does
-not prove the original decision was correct — it localizes where the decision changed. A breadth-first
-regression corpus, statistical release gate, sixteen-row fault matrix and waiver process are not part
-of this spec: they cost a season of infrastructure and would not be re-run
-([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
+No layer substitutes for the next: simulation success is not hardware evidence, and replaying a log
+localizes where a decision changed rather than proving the original one correct. A breadth-first
+regression corpus, statistical release gate, sixteen-row fault matrix and waiver process are not part of
+this spec ([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
 
 ### 1.1 What is deliberately not required
 
-Four requirements are out of the mandatory set because their cost scales with mechanisms × modes ×
-hardware sessions while their yield only appears in a failure nobody can rehearse. The cheap half of each
+Four requirements are out of the mandatory set: their cost scales with mechanisms × modes × hardware
+sessions while their yield appears only in a failure nobody can rehearse. The cheap half of each
 stays; the expensive half is gated on an observation, so a team that hits the failure has a written
 reason to build it.
 
@@ -70,19 +69,18 @@ one, and no migration maps are required for it.
 
 ### 2.3 When a replay diverges
 
-Replay twice on the same build to separate nondeterminism from a changed decision. If the decision really
-differs, read the logged trace side by side and start at the first differing cycle: candidate, grant,
-fault or request. A dedicated comparator, minimized reproduction, golden trace per scenario and
-cycle-by-cycle diff tool are **not** required; build one only if a divergence you actually hit takes more
-than an afternoon to localize by reading the log. Regenerate a saved trace only after reviewing the
-divergence and deciding it is intended.
+Replay twice on the same build to separate nondeterminism from a changed decision; if they differ, read
+the logged traces side by side from the first differing cycle (candidate, grant, fault or request). A
+dedicated comparator, minimized reproduction, golden trace per scenario and cycle-by-cycle diff tool are
+**not** required; build one only if a divergence you actually hit takes more than an afternoon to
+localize by reading the log. Regenerate a saved trace only after reviewing the divergence and deciding it
+is intended.
 
 ## 3. Match logs
 
 Keep the logs that earned their place — every failure that cost a match, a practice run or an hour of
 debugging, plus the fault cases a mechanism's safe response depends on — each with its log file, one
-line of description and the correct outcome. There is no corpus requirement, no scenario per alliance ×
-auto × zone × vision combination, no nightly suite and no analyzer. Before a competition, replay the two
+line of description and the correct outcome. There is no corpus requirement, no nightly suite and no analyzer. Before a competition, replay the two
 or three that matter; after an event, keep what taught you something and delete the rest.
 
 Three questions, always the same, needing no bespoke script per incident:
@@ -101,9 +99,8 @@ conflict denial, stale release, fallback; disable / enable / auto↔teleop bound
 intent that must not survive them; and readiness never true on invalid or stale feedback.
 
 Use property tests where a property is cheap and genuinely order-dependent — arbitration determinism
-under candidate permutation is a five-line test worth writing. A model-based harness exploring
-randomized request/fault/mode sequences is optional; if you build one, keep the failing seeds, but do not
-make it a requirement of the test layer.
+under candidate permutation is a five-line test worth writing. A model-based harness over randomized
+request/fault/mode sequences is optional; if built, keep the failing seeds.
 
 ### 4.2 Controller and estimator tests
 
@@ -160,8 +157,7 @@ whether clearing it restores the capability.
 | NaN / non-finite / invalid target | Request rejected with a reason; nothing escapes validation |
 | Disable at any phase | Configured safe response; no stale request or override survives |
 
-A row belongs here when someone has a reason to doubt it; enumerating sixteen conditions as required
-evidence is how the table stops being read.
+A row belongs here when someone has a reason to doubt it.
 
 ## 6. Performance verification
 
@@ -191,8 +187,7 @@ happened the last few times and why.
   if it did.
 - Track failures by cause: physical (battery, piece, field, driver) versus decision defect. Reproduce
   decision defects in replay before changing policy.
-- A hard number of consecutive successes is not a gate: it is a number people quote, then round, then
-  waive.
+- A hard number of consecutive successes is not a gate.
 
 Selection of the primary auto is a judgement call by the people who watched the runs. Write down what
 you observed.
@@ -240,15 +235,13 @@ afternoon, and none of it needs a record anyone audits.
 ### 7.3 Measured numbers are reported, not gated
 
 Loop timing, accuracy and auto success numbers go in the release note so the team can see the trend; they
-do not block a deploy by themselves, and there is no waiver form — if something is bad enough to block,
-it belongs in §7.2 as a fact someone can check. Re-measure before the next competition rather than
-trusting a number from last season
+do not block a deploy, and there is no waiver form — if something is bad enough to block, it belongs in
+§7.2 as a fact someone can check. Re-measure before the next competition
 ([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
 
 ## 8. Definition of done
 
 A surprising match decision localizes to a cycle with its inputs, owner, safety state and outputs; the
 failures this team has actually had run again on demand; faults produce tested capability-specific
-degradation instead of ad hoc special cases; and engineering time goes into characterization, control
-quality, recovery and driver assistance. Satisfying §7.2 is the release gate; this section adds no
-further list.
+degradation; and engineering time goes into characterization, control quality, recovery and driver
+assistance. §7.2 is the release gate; this section adds no further list.

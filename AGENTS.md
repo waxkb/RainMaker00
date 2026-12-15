@@ -1,30 +1,30 @@
 # AGENTS.md — FRC robot work under the RainMaker architecture
 
-This file is a **router, not a spec**. It contains the rules that apply to *every* change, plus
-where to read the rest. The normative specifications are in `docs/architecture/`. Do not read them
-wholesale; read the sections named below.
+This file is a **router, not a spec**: rules that apply to *every* change, plus where to read the rest.
+The normative specifications are in `docs/architecture/`. Do not read them wholesale; read the named
+sections.
 
 ## How to use this file
 
-1. Classify the task with the routing table in §4, or with `docs/agents/index.md`.
-2. Read the card for that area: `docs/agents/cards/<area>.md` (300–900 words).
+1. Classify the task with the routing table in §4 or with `docs/agents/index.md`.
+2. Read that area's card: `docs/agents/cards/<area>.md` (300–900 words).
 3. Open **only** the spec sections the card cites. Get anchors with
    `rg -n '^#{1,4} ' docs/architecture/04-*.md`.
-4. Stop reading when the card + cited sections answer the question. If they do not, say what is
-   missing instead of inventing a requirement, a limit, or a number.
-5. Concrete numbers (gains, CAN IDs, travel limits, budgets, thresholds) come from configuration
-   records and calibration for *this* robot. Never copy a number from another robot, a template
-   default, or a spec example without a cited source.
+4. Stop when the card + cited sections answer the question. If they do not, say what is missing instead
+   of inventing a requirement, limit or number.
+5. Concrete numbers (gains, CAN IDs, travel limits, budgets, thresholds) come from this robot's
+   configuration records and calibration. Never copy one from another robot, a template default or a
+   spec example without a cited source.
 
-Reading the whole `docs/` or `templates/` tree is a failure mode, not thoroughness. The specs
-duplicate each other deliberately; loading them all produces confident contradictions.
+Reading the whole `docs/` or `templates/` tree is a failure mode, not thoroughness: the specs duplicate
+each other deliberately, and loading them all produces confident contradictions.
 
 ## 1. Non-negotiable runtime invariants
 
 The nine invariants that apply to every change are normative in
 `docs/architecture/04-deterministic-runtime-arbitration-and-safety.md` §1 ("Non-negotiable
-invariants"). Read them there before touching runtime, arbitration, safety, or IO code; they are kept
-in one place so a change to them has one home.
+invariants"). Read them there before touching runtime, arbitration, safety or IO code; they have one
+home.
 
 ## 2. Tier and dependency rules (`docs/architecture/00-codebase-tier-map.md`)
 
@@ -35,41 +35,40 @@ game        → framework, drive, vision, mechanisms   (one-way, never reversed)
 IO adapters → vendor libraries                        (only layer that may)
 ```
 
-- A class belongs in the **lowest tier** that can own it without game or mechanical knowledge.
-  When a class mixes tiers, split it — do not add a conditional for the current game.
-- Forbidden: framework/drive/vision/generic mechanism → game, field landmarks, shot maps, match
-  rules, OI. Subsystem logic → `TalonFX`/`SparkMax`/`CANrange`/camera objects. IO → state machines.
-  Autos → a specific scoring sequence.
-- **Build test:** delete the `game`, OI and game-auto packages; drive, vision, framework,
-  mechanisms, simulation and their tests must still compile.
-- Reusable code needs a demonstrably stable contract. Otherwise reuse interfaces, decision traces,
+- A class belongs in the **lowest tier** that can own it without game or mechanical knowledge. A class
+  that mixes tiers is split — never made conditional on the current game.
+- Forbidden: framework/drive/vision/generic mechanism → game, field landmarks, shot maps, match rules,
+  OI. Subsystem logic → `TalonFX`/`SparkMax`/`CANrange`/camera objects. IO → state machines. Autos → a
+  specific scoring sequence.
+- **Build test:** delete the `game`, OI and game-auto packages; drive, vision, framework, mechanisms,
+  simulation and their tests must still compile.
+- Reusable code needs a demonstrably stable contract; otherwise reuse interfaces, decision traces,
   safety rules, tests and logging conventions only. A unique mechanism gets a custom controller.
 - Configuration ownership is fixed by the matrix in `00#3-configuration-ownership-matrix`.
-  IDs/geometry/gains/camera transforms/setpoints are constructor-injected configuration, never
-  constants inside generic code or game logic.
+  IDs/geometry/gains/camera transforms/setpoints are constructor-injected configuration, never constants
+  inside generic code or game logic.
 
 ## 3. Rules that bite in every change
 
-- Subsystem `periodic()` is not a control path. The deterministic runtime commits outputs; a
-  command submits an `IntentRequest` every cycle and, when it ends, simply stops submitting.
-- Nothing outside `Commit` writes an actuator — not a command, callback, vision thread, or
-  dashboard.
+- Subsystem `periodic()` is not a control path. The deterministic runtime commits outputs; a command
+  submits an `IntentRequest` every cycle and, when it ends, simply stops submitting.
+- Nothing outside `Commit` writes an actuator — not a command, callback, vision thread or dashboard.
 - **Cleanup never writes state.** `finallyDo`, `onEnd`, an interrupted auto phase or an emergency
-  handler may only stop submitting an intent; it may not set a wanted state, install a default
-  position, or write a mechanism. This rule is what makes the ownership model safe.
-- Every input carries a timestamp and a `Validity`. Missing data is `UNKNOWN`/`NaN`, never a
-  plausible `0`, `EMPTY`, `FULL`, or last-known-good without an explicit freshness policy.
+  handler may only stop submitting an intent; it may not set a wanted state, install a default position
+  or write a mechanism. This rule is what makes the ownership model safe.
+- Every input carries a timestamp and a `Validity`. Missing data is `UNKNOWN`/`NaN`, never a plausible
+  `0`, `EMPTY`, `FULL` or last-known-good value without an explicit freshness policy.
 - Freshness limits belong to the **consumer**, not one global timeout.
 - `stop()` is not a safety specification: disable/fault behavior is a configured, validated
   `SafeResponse` per mechanism (`04#62-mechanism-specific-safe-responses`).
-- Decision code never reads `DriverStation`, `Timer`, `SmartDashboard`, NetworkTables, filesystem,
-  wall clock, or unseeded randomness. Use the replay-aware clock and logged environment inputs.
-- Safety is not an intent. It runs after arbitration and may modify, defer or reject a request, and
-  every modification is logged with original request, final request and limiting constraint.
+- Decision code never reads `DriverStation`, `Timer`, `SmartDashboard`, NetworkTables, filesystem, wall
+  clock or unseeded randomness. Use the replay-aware clock and logged environment inputs.
+- Safety is not an intent. It runs after arbitration and may modify, defer or reject a request; every
+  modification logs original request, final request and limiting constraint.
 - Readiness is not a boolean: expose measured error, tolerance, stable time and limiting reason.
 - Tuning is competition-gated and logged as a replay input when enabled.
-- No placeholder calibration, unknown-robot fallback, or test-only interlock relaxation in a
-  release bundle.
+- No placeholder calibration, unknown-robot fallback or test-only interlock relaxation in a release
+  bundle.
 
 ## 4. Routing table
 
@@ -88,13 +87,13 @@ Cross-cutting per-change checklist: §6. Full path/keyword map: `docs/agents/ind
 Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 
 1. Read the governing card's *Rules that bite* and *Checklist* only.
-2. Reproduce with a test at the same layer: pure test for a policy/arbitration/safety decision,
-   sim test for control or mechanism behavior, a replay of the log that showed the divergence.
-3. Fix the input, the policy, or the configuration — **never** relax validity, freshness, limits,
+2. Reproduce with a test at the same layer: pure test for a policy/arbitration/safety decision, sim
+   test for control or mechanism behavior, a replay of the log that showed the divergence.
+3. Fix the input, the policy or the configuration — **never** relax validity, freshness, limits,
    arbitration or safety to make a test or a robot pass. If the fix genuinely requires changing an
    invariant, stop and ask; that is an architecture change.
-4. Check the change cannot alter a decision trace silently: if a logged name, unit, or ordering
-   changes, update the spec section and the card citation in the same change.
+4. Do not alter a decision trace silently: if a logged name, unit or ordering changes, update the spec
+   section and the card citation in the same change.
 
 ## 6. Before you call it done
 
@@ -117,15 +116,14 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 | `templates/` | `.java.template` skeletons implementing the specs; copy order in `templates/README.md` |
 | `templates/MANIFEST.md` | Area → files → purpose → governing spec section |
 | `templates/verify/` | Boundary and template-sync scripts |
-| `docs/agents/` | This router, its index, and the area cards |
+| `docs/agents/` | This router, its index and the area cards |
 
 ## 8. If you are working in the spec source repository
 
-- `docs/architecture/` is normative and self-contained; history lives in git, not in a second doc tree.
-- `templates/` is secondary to the spec. Keep them consistent; `templates/MANIFEST.md` is the link
-  between them.
-- `docs/agents/*` is a router. It must not become a second spec: no new requirements, no
-  paraphrased thresholds, no duplicated tables. Add pointers, not content.
+- `docs/architecture/` is normative and self-contained; history lives in git, not a second doc tree.
+- `templates/` is secondary to the spec. Keep them consistent; `templates/MANIFEST.md` is the link.
+- `docs/agents/*` is a router, not a second spec: no new requirements, paraphrased thresholds or
+  duplicated tables. Add pointers, not content.
 - After editing a heading in `docs/architecture/`, run `./scripts/check_agents_docs.sh` — it fails on
   broken anchors, over-budget files, and duplication drift of the cycle pipeline and safe-response
   names.

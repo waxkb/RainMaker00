@@ -1,13 +1,13 @@
 # 02 — Mechanism, Vision, and Physical-Control Blueprints
 
 The reusable value here is the physical contract: units, timestamped validity, control/readiness
-semantics, independent safety, and verification. Copyable Java skeletons live under
-[`../../templates/`](../../templates/); they are secondary to this specification.
+semantics, independent safety and verification. Copyable Java skeletons live under
+[`../../templates/`](../../templates/); they are secondary to this specification. Cross-cutting
+requirements are in [04](04-deterministic-runtime-arbitration-and-safety.md) and
+[05](05-performance-controls-and-autonomy.md).
 
 Do not force a unique mechanism into a generic state machine: use a custom controller with the same
-observation, intent, safety, trace and test contracts. Cross-cutting requirements are in
-[04](04-deterministic-runtime-arbitration-and-safety.md) and
-[05](05-performance-controls-and-autonomy.md).
+observation, intent, safety, trace and test contracts.
 
 ## 1. Standard mechanism anatomy
 
@@ -25,10 +25,9 @@ mechanisms/<name>/
   <Name>Visualizer.java       optional Mechanism2d presentation only           (optional)
 ```
 
-If a design only needs the IO split, the config and the limits, ship that and add the sim adapter when a
-sim test actually needs it. The generic roller/flywheel/pivot bases under `templates/` are starting
-points for those shapes, not a required class per mechanism kind; a mechanism that does not fit ships a
-custom controller with the same contracts.
+Ship only what a design needs: without simulation, the IO split, config and limits are enough. The
+generic roller/flywheel/pivot bases under `templates/` are starting points for those shapes, not a
+required class per mechanism kind.
 
 ### Runtime-participating lifecycle
 
@@ -58,7 +57,7 @@ debounced feedback; no-op or disconnected IO must not fabricate physical readine
 
 ### Control ownership
 
-Coordinated and independent tuning modes must make ownership explicit:
+Coordinated and independent tuning modes make ownership explicit:
 
 | Mode | Wanted-state writer | Output writer | Intended use |
 | --- | --- | --- | --- |
@@ -113,7 +112,7 @@ public interface RollerIO extends StateMachineSubsystemIO<RollerIOInputsAutoLogg
 - One or several motors with independent health: followers sharing a shaft may check velocity on the
   leader, but disconnect alerts cover every motor.
 
-**Do not embed** game-piece assist/prevent-jam modes, unjam attempts, or robot-type switches; inject a
+**Do not embed** game-piece assist/prevent-jam modes, unjam attempts or robot-type switches; inject a
 control config.
 
 **Tests:** state→correct setpoint, configured safe response on end/disable, jam after the exact debounce
@@ -123,7 +122,7 @@ duration, jam recovery, retry cap in game policy, no-op safety, real/sim units.
 
 **Use for:** shooter flywheels and other high-inertia velocity mechanisms.
 
-`FlywheelIO` provides the three-mode contract:
+`FlywheelIO` provides the three-mode contract plus direct test control:
 
 - `setSpinupVelocityControl(rpm)` — aggressive acceleration;
 - `setHoldVelocityControl(rpm)` — bounded/smooth holding;
@@ -150,7 +149,7 @@ velocity modes to one PID request, unit-test launch/recovery logic separately an
 controller dynamics are not equivalent.
 
 **Readiness outputs:** `targetRPM`, measured RPM per motor, tolerance, `atSetpoint`, `underSpeed`,
-`launchCount`, current state, and each readiness gate. Game auto logic never infers launches directly
+`launchCount`, current state and each readiness gate. Game auto logic never infers launches directly
 from motor hardware.
 
 ## 4. Position-controlled pivot template
@@ -203,12 +202,12 @@ stallVelocityDegreesPerSec, safeDegrees, feedbackLossResponse, disabledResponse
   used by firing/scoring.
 - High current with low velocity is `STALLED`; the generic pivot reports it and game policy decides
   whether to back off.
-- Zeroing is an explicit command with timeout, cleanup, and a known hard-stop/absolute-sensor strategy.
+- Zeroing is an explicit command with timeout, cleanup and a known hard-stop/absolute-sensor strategy.
   Never zero blindly on enable.
-- Publish target, measured position/velocity, error, profile, at-setpoint, stall, connection, and
+- Publish target, measured position/velocity, error, profile, at-setpoint, stall, connection and
   Mechanism2d pose.
 
-**Keep in the generic pivot:** soft-limit profiles, stall detection, position readiness, and a zeroing
+**Keep in the generic pivot:** soft-limit profiles, stall detection, position readiness and a zeroing
 command shape. Agitation, progressive cycles, duck zones and game alerts stay as game targets/state
 machines above it.
 
@@ -296,8 +295,8 @@ requires it ([05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-tr
 The localization boundary has four parts, the same for one source or five:
 
 1. `VisionIO` implementations produce `PoseObservation[]` and generic camera/device inputs.
-2. `Vision` updates, filters observations, computes `Matrix<N3,N1>` standard deviations, and
-   accumulates `VisionMeasurement`s.
+2. `Vision` updates, filters observations, computes `Matrix<N3,N1>` standard deviations and accumulates
+   `VisionMeasurement`s.
 3. A consumer passes accepted measurements to the drivetrain.
 4. `VisionMeasurementSink.addVisionMeasurements()` converts FPGA time with `Utils.fpgaToCurrentTime()`
    and updates the estimator.
@@ -325,8 +324,8 @@ public record VisionConfig(
 ```
 
 Standard deviations are a distance curve computed in one place from the calibrated sweep (§8.4,
-[05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-trust)). An interface for trust is
-optional and only worth adding when several sources really need different models.
+[05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-trust)); an interface for trust is
+optional, added only when several sources need different models.
 
 `Robot-to-camera` transform, camera latency and per-camera enablement belong in each source adapter's
 config. Simulation camera config must be validated: a placeholder camera name, transform or zero value
@@ -367,15 +366,16 @@ Apply in this order and log a reason for every rejection:
 6. Compute calibrated distance-based standard deviations; reject non-finite or negative ones; fuse.
 
 Starting filter values are max ambiguity `0.3` and max |Z| `0.75 m`, validated on the robot. Standard
-deviations come from a distance sweep at three ranges against a tape measure ([05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-trust)),
-theta is set high for a gyro-constrained MegaTag2 solve, and a source is retuned after a mount change.
+deviations come from a distance sweep at three ranges against a tape measure
+([05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-trust)), theta is set high for a
+gyro-constrained MegaTag2 solve, and a source is retuned after a mount change.
 
 Do not describe a delivered measurement as accepted by the estimator unless CTRE confirms that
 distinction.
 
 ### 8.5 Pose-consumer integration
 
-Pose fusion is an always-running `Acquire` stage service, not a game command or an unordered subsystem
+Pose fusion is an always-running `Acquire` service, not a game command or an unordered subsystem
 `periodic()` side effect; camera control cannot interrupt it.
 
 - Adapters timestamp and enqueue immutable observations; asynchronous callbacks never mutate
@@ -393,13 +393,13 @@ A default-command consumer and retained mutable list are not part of the target 
 
 A real camera adapter owns:
 
-- Named NetworkTables source, connection/heartbeat discovery, and its configured transform.
+- Named NetworkTables source, connection/heartbeat discovery and its configured transform.
 - `SetRobotOrientation_NoFlush` once per loop (when the camera consumes the gyro), with one framework
   `NetworkTableInstance.flush()` after the scheduler.
 - Result conversion: multi-tag estimate first, single-tag fallback with ambiguity; tag IDs, closest
   distance, timestamp, pose and observation type populated; process all unread results or document
   latest-only drops.
-- LED/pipeline/snapshot controls, generic target telemetry, and the enabled/disabled throttle hooks.
+- LED/pipeline/snapshot controls, generic target telemetry and the enabled/disabled throttle hooks.
 - Lifecycle: seed from the drivetrain while disabled, assist while enabled, back to seeding on disable;
   verify both transitions on hardware.
 
@@ -419,13 +419,13 @@ pose.
 ## 9. Telemetry/dashboard blueprint
 
 The log hierarchy is defined once in
-[01 §7.2](01-core-framework-spec.md#72-log-namespaces); publish each value once to AdvantageKit under
-it and never mirror AutoLogged inputs by hand.
+[01 §7.2](01-core-framework-spec.md#72-log-namespaces); publish each value once to AdvantageKit under it
+and never mirror AutoLogged inputs by hand.
 
 Per mechanism, the `Mechanisms/<name>/*` keys expose wanted/internal/previous/control state, the numeric
 target and error in their declared units, each readiness gate with its limiting reason, and
 fault/degraded status — one combined `AtSetpoint` boolean is not sufficient. Per vision source, publish
-connection, observations, accepted/rejected counts and reasons, latency, camera transform, and accepted
+connection, observations, accepted/rejected counts and reasons, latency, camera transform and accepted
 pose/std-dev arrays. Publish Field2d, module states and health to the generic dashboard; keep game
 readiness and match-phase widgets in the game layout.
 

@@ -25,16 +25,15 @@ needs no track manager until something consumes tracks.
 Both capabilities use the existing
 [cycle contract](04-deterministic-runtime-arbitration-and-safety.md): observations enter `Acquire`,
 decisions consume the frozen cycle inputs, normal actions submit intents, and only the runtime commits
-outputs. Neither creates a second actuator path, and neither is worth building before the simpler thing
-it replaces is working.
+outputs. Neither creates a second actuator path.
 
 ## 2. Independent liveness and match-day preflight
 
 ### 2.1 Separate monitoring from the failure it detects
 
 A watchdog in the same main loop is diagnostics, not protection against that loop hanging; a Java
-exception handler cannot guarantee anything after the JVM exits. Name the failure domain and the layer
-that actually handles it:
+exception handler guarantees nothing after the JVM exits. Name the failure domain and the layer that
+handles it:
 
 | Failure | Handled by | Verified once |
 | --- | --- | --- |
@@ -97,12 +96,10 @@ Do not run slow diagnostics in the control loop while enabled.
 
 ### 2.3 Liveness/preflight evidence
 
-Log two things, under stable names, and stop there:
-
-```text
-Liveness/heartbeatAge, deviceTimeoutState, restartEvents
-Preflight/overallStatus and Preflight/<check>/{status, reason, capability}
-```
+Log `Liveness/heartbeatAge`, `deviceTimeoutState`, `restartEvents`, `Preflight/overallStatus` and
+`Preflight/<check>/{status, reason, capability}` — the keys of
+[04 §9](04-deterministic-runtime-arbitration-and-safety.md#9-required-decision-trace-and-acceptance-gates)
+plus `deviceTimeoutState` — and stop there.
 
 - Stale-request and disable behavior observed once at low energy on a representative device; no inferred
   "safe" checkbox.
@@ -120,10 +117,10 @@ custom synchronization protocol for architectural uniformity.
 - Receipt time is not capture time. Convert once, at the sink, and never present a receipt timestamp as
   a capture timestamp.
 - If a source has its own clock and its capture timestamp is used for control, estimate the offset from
-  measured data and account for drift — a constant measured at boot is not permanently valid. Document
-  the source's clock epoch and what its capture/publication timestamps mean.
-- If no defensible robot timestamp exists, mark time validity `UNKNOWN`/`INVALID`; such data may support
-  diagnostics, never latency-sensitive automatic release or precision motion.
+  measured data and account for drift; document the source's clock epoch and what its
+  capture/publication timestamps mean.
+- If no defensible robot timestamp exists, mark time validity `UNKNOWN`/`INVALID`; such data supports
+  diagnostics only, never latency-sensitive automatic release or precision motion.
 - Reject stale, future, duplicated and time-invalid observations per consumer policy; a later frame does
   not repair an older frame's timestamp.
 
@@ -165,11 +162,10 @@ driver/path fallback retained. A camera demo or a high detector confidence is no
 
 ## 4. Definition of done
 
-The additions are delivering value when a failed main loop or optional compute device has a demonstrated,
+The additions deliver value when a failed main loop or optional compute device has a demonstrated,
 contained hardware outcome; a technician can explain match eligibility and degraded capabilities from one
-current preflight report; and external observations have defensible time/health metadata, bounded
-per-cycle work, deterministic decision replay, and a useful fallback when unavailable. Until then, keep
-the implementation in reporting, test, or non-precision assist mode rather than making it a dependency of
-the competition robot; promotion criteria are the adoption rule in
-[§1](#1-purpose-and-adoption-rule), shared release gates are
+preflight report; and external observations have defensible time/health metadata, bounded per-cycle work,
+deterministic decision replay and a useful fallback when unavailable. Until then keep the implementation
+in reporting, test or non-precision assist mode; promotion criteria are the adoption rule in
+[§1](#1-purpose-and-adoption-rule), and shared release gates are
 [06 §7.2](06-verification-replay-and-release.md#72-required-gates).

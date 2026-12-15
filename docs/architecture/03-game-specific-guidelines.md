@@ -5,16 +5,15 @@
 This sheet is binding where a rule exists only here (§1, §2, §3, §5, §6, §7.3); §4 and §7.1–§7.2 point
 at [05 §7](05-performance-controls-and-autonomy.md#7-targeting-and-shottask-solutions) and
 [05 §8](05-performance-controls-and-autonomy.md#8-autonomous-behavior-architecture), which govern. A
-pointer is a reference, not a relaxation: reading a card that cites this sheet still requires the
-cited sections.
+pointer is not a relaxation: a card citing this sheet still requires the cited sections.
 
 ## 1. The game is a replaceable client, not an output controller
 
 The permanent and semi-permanent layers provide snapshots, motion, sensing, localization, path
-following, arbitration, safety and lifecycle. The volatile layer answers: what is the robot trying to
-do; which target, piece, zone or task matters; which capabilities and readiness are required; which
-intents own a resource and what may displace them; what measured condition means success, failure or
-recovery. It does not configure motor controllers, read camera NetworkTables directly, fuse vision, or
+following, arbitration, safety and lifecycle. The volatile layer answers what the robot is trying to do:
+which target, piece, zone or task matters, which capabilities and readiness are required, which intents
+own a resource and what may displace them, and what measured condition means success, failure or
+recovery. It does not configure motor controllers, read camera NetworkTables directly, fuse vision or
 commit mechanism outputs.
 
 ```text
@@ -114,9 +113,7 @@ guarantees of [04 §5](04-deterministic-runtime-arbitration-and-safety.md#5-inte
 - On normal end/interruption it simply stops submitting: no release call is required, and stale
   cleanup cannot overwrite the new grant.
 - The commit path verifies granted owner and cycle, so a displaced or stale command can never install
-  `DEFAULT` or overwrite the current owner.
-- A displaced command loses ownership and must not keep writing outputs; it ends or re-submits
-  according to its policy.
+  `DEFAULT`, overwrite the current owner or keep writing outputs; it ends or re-submits per its policy.
 - A persistent auto mode has an explicit mode-manager owner that submits candidates every cycle — never
   a fire-and-forget global write.
 
@@ -160,7 +157,7 @@ specified once in
 ## 5. Command composition contract
 
 Commands orchestrate intent; they never create a second output path. WPILib composition semantics
-remain important:
+matter:
 
 | Composition | Ends when | Typical use |
 | --- | --- | --- |
@@ -291,5 +288,5 @@ The build test and tier rules of [00 §1](00-codebase-tier-map.md#1-architectura
 that definition: replacing `game` needs no edits below composition/config, pure policies run against
 fake snapshots with no hardware/DS/clock access, all OI/auto/background/recovery actions use the same
 arbitration and safety planes, and drive-only configs construct without dummy game objects. Stale-write,
-phase-timeout, replay and degraded-mode release criteria are the shared gates in
+phase-timeout, replay and degraded-mode criteria are the shared gates in
 [06 §7.2](06-verification-replay-and-release.md#72-required-gates).
