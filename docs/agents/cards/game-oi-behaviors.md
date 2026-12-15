@@ -39,7 +39,7 @@ coordinator/behaviors, recovery policy, or auto routine composition.
 2. `03#3-intent-ownership-replaces-wanted-state-writes`, `#31-coordinator-responsibilities`,
    `#34-default-and-manual-behavior`.
 3. `03#4-pure-game-model-and-targeting`, `#5-command-composition-contract` (and its anti-patterns).
-4. `03#6-operator-interface`, `#63-wiring-and-lifecycle`, `#64-oi-verification`.
+4. `03#6-operator-interface`, `#64-oi-verification`.
 5. `03#7-autonomous-behavior-graphs`; `05#7-targeting-and-shottask-solutions`,
    `05#8-autonomous-behavior-architecture`.
 6. `07#2-independent-liveness-and-match-day-preflight` when the game layer must react to preflight or

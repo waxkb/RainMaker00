@@ -40,7 +40,7 @@ simulation model, its readiness gates, or its commands.
 3. The matching blueprint only: `02#2-rollerindexer-template`, `#3-velocity-flywheel-template`,
    `#4-position-controlled-pivot-template`, `#5-linear-actuatorelevator-template`,
    `#6-sensor-template`.
-4. `02#7-mechanism-simulation-and-visualization-checklist`, `05#5-mechanism-and-coupled-motion-control`.
+4. `05#5-mechanism-and-coupled-motion-control`.
 
 ## Template entry points
 
