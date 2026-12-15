@@ -17,9 +17,8 @@ Each starts with a small vertical slice and keeps the existing simpler behavior 
 | Liveness + preflight | Read-only preflight report, validated device timeout behavior, and process-kill/stall tests | Claiming personnel safety or hard real-time guarantees from Java |
 | External perception | One optional coprocessor, one observation type, full loss and replay handling | Object tracks, opponent prediction, learned control, or dependence on ML for basic driving |
 
-A temporal whole-robot scheduler and a bounded world model with track lifecycle are deliberately absent
-(history in [`../refactor/06-deferred-designs.md`](../refactor/06-deferred-designs.md)): lead time
-belongs inside command composition you already have
+A temporal whole-robot scheduler and a bounded world model with track lifecycle are deliberately
+absent: lead time belongs inside command composition you already have
 ([05 §8.4](05-performance-controls-and-autonomy.md#84-lead-time-over-existing-skills)), and a detector
 needs no track manager until something consumes tracks.
 

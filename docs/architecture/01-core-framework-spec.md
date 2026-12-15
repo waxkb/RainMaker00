@@ -75,8 +75,7 @@ Mechanism (units, states, readiness, safety, commands)
 4. Rotor-to-mechanism unit conversion occurs in IO, preferably via controller sensor ratios.
 5. `updateInputs()` refreshes bounded signal groups before reading them and fills timestamp,
    connection, health, and validity.
-6. Control request objects are allocated once and reused; no periodic device configuration or
-   allocation.
+6. Cache vendor control request objects; no periodic device reconfiguration.
 7. Output writes go through the cycle's arbitration/constraint/output pipeline; safety can constrain
    or replace any request, and commands and state machines cannot write IO.
 8. Public command factories declare subsystem requirements and intent resources. Requirements alone do
@@ -324,9 +323,8 @@ queue handling, freshness, arbitration and output provenance; vision accepted du
 fused before targeting, so all control logic that cycle sees the resulting same pose.
 
 Subsystem `periodic()` input/update/apply behavior must be split into the explicit phases;
-`beforeScheduler`/`afterScheduler` hooks alone are not precise enough. Migration sequencing belongs to
-[`../refactor/`](../refactor/README.md), not here: once the split is complete the runtime has no
-compatibility path.
+`beforeScheduler`/`afterScheduler` hooks alone are not precise enough. Migration sequencing is not
+specified here: once the split is complete the runtime has no compatibility path.
 
 - `disabledInit`: clear ordinary intent ownership, clear auto rotation and controller state, enable
   IMU seeding/throttling, and apply each mechanism's configured safe response. "Zero duty cycle" is
@@ -360,9 +358,8 @@ config and test it deliberately.
 
 ### 7.2 Log namespaces
 
-Mechanism keys use `Mechanisms/<name>/*` as the one canonical convention; the source codebase's
-`Subsystems/<name>/*` keys consolidate onto it (migration task in
-[`../refactor/`](../refactor/README.md)). Standardize the existing useful hierarchy and eliminate
+Mechanism keys use `Mechanisms/<name>/*` as the one canonical convention; any legacy
+`Subsystems/<name>/*` keys are consolidated onto it. Standardize the useful hierarchy and eliminate
 spacing/casing drift:
 
 ```text
@@ -386,19 +383,21 @@ Dashboard/...                      only if separate presentation is necessary
 Migrate documentation and dashboards with the code. AutoLogged inputs appear under the logging
 framework's input/output areas in AdvantageScope; do not duplicate them manually.
 
-### 7.3 Required outputs per cycle
+### 7.3 Required outputs
 
-- All raw IO inputs with timestamps/sequence/validity, connectivity, requested setpoint/output mode,
-  wanted/internal/previous states.
-- Readiness gates individually, predicted readiness where available, limiting reason — not one combined
-  boolean.
-- Pose/module measured/target states, estimator integrity, path current/target poses, vision
-  accepted/rejected reasons and standard deviations.
-- Intent candidates/grants/denials, ownership transfers/stale writes, capability/fault/interlock
-  transitions, safety request transformations; intended, proposed and committed actuator requests with
-  cycle/owner provenance and available acknowledgements.
-- Per-stage and total loop duration, overrun rate, queue depth/drops, auto init durations, selected
-  auto/start pose; command initialize/finish/interrupt and ownership transfers via scheduler-wide hooks.
+- Per cycle: raw IO inputs with timestamp/validity and connectivity, requested output mode,
+  wanted/internal states, readiness gates individually with limiting reason (not one combined
+  boolean), measured/target pose and module states, and one committed request per actuator with
+  owner and cycle ID.
+- Per cycle, numbers only: stage and total loop duration, overrun flag, queue depth/drops, and any
+  AutoLogged decision input the cycle actually consumed.
+- On change or intervention, not per cycle: intent grants/denials/conflicts and ownership transfers,
+  capability/fault/interlock transitions, safety transformations (original/final request and limiting
+  constraint), vision accepted/rejected reasons and standard deviations, path current/target poses,
+  command initialize/finish/interrupt, auto phase transitions, selected auto/config hash/start pose.
+- Auto init durations and the readiness/acceptance inputs a replay needs
+  ([06 §2.2](06-verification-replay-and-release.md#22-replay-envelope)) are logged when they change
+  or occur; logging every unchanged candidate every cycle is not required.
 
 ### 7.4 Deterministic replay rules
 
@@ -449,4 +448,4 @@ A new project is ready for mechanism work when it can:
 6. Record metadata, IO, commands, pose, path, health, and loop timing to WPILOG; open it in AdvantageScope.
 7. Replay a recorded drive/vision segment and compare grants, faults and committed requests without unlogged decision inputs.
 8. Demonstrate arbitration ownership-transfer/stale-write protection, safety projection and at least one degraded-mode recovery.
-9. Pass build, unit/scenario tests, simulation assertions, replay of a stored scenario, target-hardware timing gates, and a real-robot drive/vision checkout.
+9. Pass build, unit/scenario tests, simulation assertions, replay of a stored scenario, target-hardware loop-timing measurement, and a real-robot drive/vision checkout.

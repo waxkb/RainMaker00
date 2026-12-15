@@ -1,8 +1,8 @@
 # AGENTS.md — FRC robot work under the RainMaker architecture
 
 This file is a **router, not a spec**. It contains the rules that apply to *every* change, plus
-where to read the rest. The normative specifications are in `docs/architecture/` (~31k words,
-~45k tokens). Do not read them wholesale; read the sections named below.
+where to read the rest. The normative specifications are in `docs/architecture/`. Do not read them
+wholesale; read the sections named below.
 
 ## How to use this file
 
@@ -19,19 +19,12 @@ where to read the rest. The normative specifications are in `docs/architecture/`
 Reading the whole `docs/` or `templates/` tree is a failure mode, not thoroughness. The specs
 duplicate each other deliberately; loading them all produces confident contradictions.
 
-## 1. Non-negotiable runtime invariants (verbatim, `04#1-purpose`)
+## 1. Non-negotiable runtime invariants
 
-<!-- invariants:sync docs/architecture/04-deterministic-runtime-arbitration-and-safety.md -->
-1. Each control cycle has one immutable decision snapshot. Control logic never observes half-old/half-new values because a supplier read a device again mid-cycle.
-2. No game command, subsystem `periodic()`, callback, or vision thread writes an actuator directly.
-3. Every actuator receives at most one committed request per control cycle, with a named owner, cycle ID, and safety provenance.
-4. Safety and physical limits run after intent arbitration and immediately before output commit.
-5. Missing data is `UNKNOWN`/invalid, not a plausible zero, `EMPTY`, `FULL`, or last-known-good value without an explicit freshness policy.
-6. Decision logic uses logged time and logged external inputs. Thread scheduling, map iteration, wall-clock time, and dashboard state cannot change a decision.
-7. Every ownership change is ownership-checked. An old or displaced command cannot overwrite the current owner's request.
-8. Performance degradation reduces telemetry or optional planning work, never input validity checks, safety evaluation, or output control.
-9. Behavior required after a main-loop/JVM failure must have a demonstrated device/system-level containment mechanism. An in-process watchdog is not independent of that failure.
-<!-- /invariants:sync -->
+The nine invariants that apply to every change are normative in
+`docs/architecture/04-deterministic-runtime-arbitration-and-safety.md` §1 ("Non-negotiable
+invariants"). Read them there before touching runtime, arbitration, safety, or IO code; they are kept
+in one place so a change to them has one home.
 
 ## 2. Tier and dependency rules (`docs/architecture/00-codebase-tier-map.md`)
 
@@ -82,14 +75,11 @@ IO adapters → vendor libraries                        (only layer that may)
 
 | Task | Card | Minimum spec sections |
 | --- | --- | --- |
-| Cycle order, frozen inputs, freshness, ownership, arbitration | `runtime-arbitration` | 04 §2–5, §9 |
-| Safety projection, faults, capabilities, power, liveness, preflight | `safety-faults-liveness` | 04 §6–8, 07 §2 |
-| Mechanism (motor, sensor, IO, sim, readiness, command) | `mechanisms` | 02 §1–7, 01 §3 |
-| Vision sources, filtering, trust, pose fusion | `vision-estimation` | 02 §8, 05 §6 |
-| Drive, odometry, path following, autos | `drive-paths-autos` | 01 §4–5, 05 §4 |
-| Game model, OI, behaviors, coordinator, auto routines | `game-oi-behaviors` | 03, 05 §8 |
-| Config records, identity, tuning gate, release bundle | `config-release` | 01 §2/§7, 06 §7 |
-| Tests, replay, release gates | `verification-replay` | 06 §1–6 |
+| Cycle order, frozen inputs, freshness, ownership, arbitration, safety, faults, power, liveness, preflight | `runtime-safety` | 04 §2–9, 07 §2 |
+| Mechanism (motor, sensor, IO, sim, readiness, command), vision sources, trust, pose fusion | `mechanisms-vision` | 02 §1–8, 01 §3, 05 §5–6 |
+| Drive, odometry, path following, autos | `drive-autos` | 01 §4–5, 05 §4, §7–8, 03 §7 |
+| Game model, OI, behaviors, coordinator | `game-oi` | 03, 05 §7–8 |
+| Config records, identity, tuning gate, release bundle, tests, replay, release gates | `config-release` | 00 §3–5, 01 §2/§7, 06 |
 
 Cross-cutting per-change checklist: §6. Full path/keyword map: `docs/agents/index.md`.
 
@@ -97,7 +87,7 @@ Cross-cutting per-change checklist: §6. Full path/keyword map: `docs/agents/ind
 
 Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 
-1. Read the governing card's *Hard rules* and *Checklist* only.
+1. Read the governing card's *Rules that bite* and *Checklist* only.
 2. Reproduce with a test at the same layer: pure test for a policy/arbitration/safety decision,
    sim test for control or mechanism behavior, a replay of the log that showed the divergence.
 3. Fix the input, the policy, or the configuration — **never** relax validity, freshness, limits,
@@ -124,7 +114,6 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 | Path | Contents |
 | --- | --- |
 | `docs/architecture/00–07` | Normative target architecture (read by section) |
-| `docs/refactor/` | Historical source extraction notes and the refactor plan. Historical, not normative. |
 | `templates/` | `.java.template` skeletons implementing the specs; copy order in `templates/README.md` |
 | `templates/MANIFEST.md` | Area → files → purpose → governing spec section |
 | `templates/verify/` | Boundary and template-sync scripts |
@@ -132,12 +121,11 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 
 ## 8. If you are working in the spec source repository
 
-- `docs/architecture/` is normative and self-contained; `docs/refactor/` is history. Do not make
-  the target architecture depend on names or structures that only exist in the refactor notes.
+- `docs/architecture/` is normative and self-contained; history lives in git, not in a second doc tree.
 - `templates/` is secondary to the spec. Keep them consistent; `templates/MANIFEST.md` is the link
   between them.
 - `docs/agents/*` is a router. It must not become a second spec: no new requirements, no
   paraphrased thresholds, no duplicated tables. Add pointers, not content.
 - After editing a heading in `docs/architecture/`, run `./scripts/check_agents_docs.sh` — it fails on
-  broken anchors, over-budget files, invariant drift against `04 §1`, and duplication drift of the
-  cycle pipeline and safe-response names.
+  broken anchors, over-budget files, and duplication drift of the cycle pipeline and safe-response
+  names.

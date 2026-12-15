@@ -5,7 +5,6 @@
 #   * every file stays inside its token budget,
 #   * every NN#anchor / #anchor citation resolves to a real heading,
 #   * every markdown link target exists,
-#   * the invariant block in AGENTS.md is verbatim from spec 04 §1,
 #   * restated cycle-pipeline and safe-response names match their canonical 04 definitions,
 #   * every card is reachable from AGENTS.md or the index.
 #
@@ -118,31 +117,7 @@ link_fail=$( { check_links "$root/AGENTS.md"; check_links "$agents/index.md"; ch
   for card in "$cards"/*.md; do check_links "$card"; done; } )
 if [ -n "$link_fail" ]; then printf '%s\n' "$link_fail"; fail=1; else ok "markdown link targets"; fi
 
-# ---------------------------------------------------------------- invariant sync
-check_invariants() {
-  local marker spec expected actual
-  marker=$(sed -n 's/.*<!-- invariants:sync[[:space:]]\([^ ]*\)[[:space:]]*-->.*/\1/p' "$root/AGENTS.md" | head -1)
-  if [ -z "$marker" ]; then
-    bad "AGENTS.md: no '<!-- invariants:sync <spec-path> -->' marker"
-    return
-  fi
-  spec="$root/$marker"
-  need "$spec" || return
-  expected=$(awk '/^### Non-negotiable invariants/{f=1;next} f&&/^#{1,2} /{exit} f' "$spec" | sed '/^[[:space:]]*$/d')
-  actual=$(awk '/<!-- invariants:sync/{f=1;next} /<!-- \/invariants:sync -->/{f=0} f' "$root/AGENTS.md" \
-    | sed '/^[[:space:]]*$/d')
-  if [ "$expected" = "$actual" ]; then
-    ok "AGENTS.md invariants match $marker"
-  else
-    bad "AGENTS.md invariants have drifted from $marker"
-    diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") \
-      | sed -n '1,40p' | sed 's/^/      /' || true
-  fi
-}
-
-check_invariants
-
-# ------------------------------------------------------- duplication sync
+# ---------------------------------------------------------------- duplication sync
 # The cycle pipeline and safe-response names are restated in other sheets;
 # keep them consistent with the canonical definitions in 04 §3 and 04 §6.2.
 # A rename or reorder that drifts here fails instead of producing a confident contradiction.

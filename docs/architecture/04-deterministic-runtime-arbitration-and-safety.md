@@ -182,9 +182,9 @@ receives:
 - Mechanism states (position/velocity/current/temperature, feedback validity, limiting reason) keyed by
   mechanism name; power state and connection health.
 
-Holders are written once during `Acquire`, never mutated, and reused across cycles — no new object
-graph per cycle ([05 §2](05-performance-controls-and-autonomy.md#2-performance-contract)). Three things
-are not in them:
+The record is filled during `Acquire` and immutable for the rest of the cycle; reusing one holder
+across cycles is convenient, not required — what matters is that nothing mutates a frozen input
+mid-cycle. Three things are not in them:
 
 - **The safety result.** Safety is computed after the inputs are frozen, so the record cannot contain
   the verdict on itself; `SafetyState` is passed explicitly to the stages that need it.
@@ -441,22 +441,31 @@ construction-time check may move or zero a mechanism. Content, phases and eviden
 
 ## 9. Required decision trace and acceptance gates
 
+The log already timestamps every record, so write stable keys and let the log hold the history:
+
 ```text
-Runtime/<cycleId>/timestamps, Acquire/Decide/Constrain/Commit durations, queue depths, overruns
-Liveness/heartbeatAge, restart events
-Preflight/overallStatus and per-check status/reason/capability
-Snapshot/<source>/timestamp, age, validity, freshness failures
-Intent/candidates, grants, denials, conflicts and reasons
-Safety/<fault>/state, capability, interlock, original/final request, limiting constraint
-Control/<mechanism>/reference, proposed request, final request, acknowledgement
-Estimator/<source>/innovation, acceptance/reset events, covariance/integrity
-Power/voltage, total current, shed events and reason
+Runtime/{AcquireSeconds, DecideSeconds, ConstrainSeconds, CommitSeconds, overrun, queueDepth, drops}
+Liveness/heartbeatAge, restartEvents
+Preflight/overallStatus and Preflight/<check>/{status, reason, capability}
+Snapshot/<source>/{timestamp, age, validity} and freshness failures
+Intent/{grants, denials, conflicts, reasons}          when the grant set or a denial changes
+Safety/<fault>/{state, capability, interlock, originalRequest, finalRequest, limitingConstraint}
+Control/<mechanism>/{reference, proposedRequest, finalRequest, acknowledgement}
+Estimator/<source>/{accepted, rejected, reset events, standard deviation}
+Power/{voltage, totalCurrent, shed events and reason}
 ```
+
+Values that do not change need not be rewritten every cycle; events are logged when they occur.
+Two things are never sampled away: every safety modification records its original request, final
+request and limiting constraint, and every denial or fallback records its reason (invariant 3). If an
+investigation needs a full cycle-by-cycle view, enable a ring buffer of the last few cycles; there is
+no requirement to log every unchanged candidate at loop rate.
 
 A runtime is complete when §5–§8 hold under the tests of
 [06 §4.1](06-verification-replay-and-release.md#41-unit-scenario-and-property-tests) and the gates of
 [06 §7.2](06-verification-replay-and-release.md#72-required-gates): one snapshot per cycle, no output
 write outside the pipeline, no stale or cleanup write, a logged reason for every safety modification or
-fallback, tested responses for invalid feedback, identical grants/faults/requests on replay, the three
-runtime gates of [05 §2](05-performance-controls-and-autonomy.md#2-performance-contract), and
-device-level containment ([07 §2.3](07-pragmatic-autonomy-and-match-operations.md#23-livenesspreflight-evidence)).
+fallback, tested responses for invalid feedback, identical grants/faults/requests on replay, the
+loop-timing numbers of [05 §2](05-performance-controls-and-autonomy.md#2-performance-contract) measured,
+and device-level containment
+([07 §2.3](07-pragmatic-autonomy-and-match-operations.md#23-livenesspreflight-evidence)).

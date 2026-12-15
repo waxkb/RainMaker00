@@ -14,9 +14,8 @@ Canonical specifications: [01 core framework](01-core-framework-spec.md) ·
 [06 verification and release](06-verification-replay-and-release.md) ·
 [07 liveness and match operations](07-pragmatic-autonomy-and-match-operations.md).
 
-**Tier boundary:** the target architecture is self-contained. Source-specific extraction notes and
-refactor plans live in [`../refactor/`](../refactor/README.md) and are not dependencies of the
-reusable layers.
+**Tier boundary:** the target architecture is self-contained. History lives in git, not as a
+second doc tree, and no reusable layer depends on it.
 
 ## 1. Architectural objective
 
@@ -93,8 +92,8 @@ script already catches the failure mode they targeted.
 
 ## 5. Expiry and retirement rule
 
-Anything here that must be refreshed to stay true, and has not been refreshed in one season, moves to
-`docs/refactor/` and stops being cited. This covers measured budgets, release records, scorecards,
+Anything here that must be refreshed to stay true, and has not been refreshed in one season, is
+deleted and stops being cited. This covers measured budgets, release records, scorecards,
 fault tables, log-name tables, replay goldens and calibration provenance. A stale normative sentence
 is worse than none: `AGENTS.md` tells readers to trust what is here, so a rotted rule manufactures
 confident wrong answers.

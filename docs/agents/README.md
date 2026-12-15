@@ -50,8 +50,9 @@ table. Do not read `docs/architecture/` wholesale."
 | each card | 12 KB | loaded per area, ideally one at a time |
 
 Exceeding a budget is a design signal: the content belongs in a spec section or another card. The
-script also fails on broken `NN#anchor` citations and on the invariant block in `AGENTS.md` drifting
-from `04 §1`.
+script also fails on broken `NN#anchor` citations and on restated cycle-pipeline or safe-response
+names drifting from `04 §3` / `04 §6.2`. The nine invariants are not duplicated here: `AGENTS.md §1`
+is a pointer to `04 §1`.
 
 ## Maintenance rules
 
@@ -62,22 +63,8 @@ from `04 §1`.
    cited. Re-run the checker; that is what catches renames.
 3. **Changing a spec heading:** run the checker. It resolves the slug, so a renamed heading shows up
    as a broken citation in the exact card that needs updating.
-4. **Changing the nine invariants:** update `04 §1` first, then regenerate the block in `AGENTS.md`
-   (copy verbatim between the `invariants:sync` markers). Never paraphrase it — the checker diffs it
-   against the spec. To regenerate from the spec repo root:
-
-   ```bash
-   spec=docs/architecture/04-deterministic-runtime-arbitration-and-safety.md
-   body=$(awk '/^### Non-negotiable invariants/{f=1;next} f&&/^#{1,2} /{exit} f' "$spec" | sed '/^$/d')
-   python3 - "$body" <<'PY'
-   import sys, re, pathlib
-   p = pathlib.Path('AGENTS.md'); s = p.read_text()
-   s = re.sub(r'(<!-- invariants:sync[^>]*-->\n).*?(\n<!-- /invariants:sync -->)',
-              lambda m: m.group(1) + sys.argv[1] + m.group(2), s, flags=re.S)
-   p.write_text(s)
-   PY
-   ./scripts/check_agents_docs.sh
-   ```
+4. **Changing the nine invariants:** edit `04 §1`; nothing here needs syncing because the kit only
+   points at it.
 5. **Never** commit a "summary of the spec". A summary rots silently and produces agents that quote
    the summary instead of the requirement. Pointers and checklists only.
 6. **Never** put a number in a card that is not also in the spec or a config record. Use
@@ -86,7 +73,5 @@ from `04 §1`.
 ## What deliberately is *not* in the kit
 
 - Per-season values (gains, IDs, thresholds). They belong to configuration and calibration.
-- The refactor/extraction plan (`docs/refactor/`). Historical; it will be deleted before it is
-  useful guidance.
 - Anything device- or vendor-specific that only an IO adapter needs.
 - A changelog of the architecture. Git does that.

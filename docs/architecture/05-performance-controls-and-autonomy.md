@@ -26,31 +26,29 @@ Characterization data and validation scenario IDs
 A boolean `atSetpoint` is not a complete readiness contract: readiness exposes measured error,
 tolerance, stable time, predicted time-to-ready, confidence and limiting reason.
 
-### The three runtime gates worth writing down
+### The runtime numbers worth writing down
 
-For a 20 ms loop on a real roboRIO, three numbers are worth gating; the rest of the old budget table is
-gone because nobody re-measures sixteen numbers, and an unmeasured gate is worse than no gate
+For a 20 ms loop on a real roboRIO, two numbers are worth looking at; the rest of the old budget table
+is gone because nobody re-measures sixteen numbers, and an unmeasured gate is worse than no gate
 ([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
 
-| Metric | Starting gate | Measurement boundary |
+| Metric | Starting value | Measurement boundary |
 | --- | --- | --- |
 | Main-loop CPU duration | p50 ≤ 4 ms; p95 ≤ 8 ms; p99 ≤ 12 ms | BeginCycle through Publish |
 | Main-loop overruns | < 0.1% of enabled cycles; no unexplained repeated bursts | Nominal 20 ms deadline |
-| Steady-state control-path allocation | No avoidable allocation; ≤ 1 KiB/cycle p99 after warmup | Acquire through Commit |
 
 These are starting values, not measurements: replace them with what this robot shows, and treat a
-loosening as a decision you can explain to a teammate in one sentence.
+loosening as a decision you can explain to a teammate in one sentence. Both are reported, not gated
+([06 §7.3](06-verification-replay-and-release.md#73-measured-numbers-are-reported-not-gated)).
 
-The allocation gate covers **new object graphs**: the frozen cycle inputs are built into holders reused
-every cycle ([04 §4.3](04-deterministic-runtime-arbitration-and-safety.md#43-frozen-cycle-inputs)), so
-"immutable per-cycle inputs" and "no per-cycle allocation" do not conflict. Boxing, lambda capture and
-temporary collections in the control path are what it looks for.
-
-Everything measured but not gated — jitter, joystick-to-output latency, CAN utilization, log growth,
-heap drift, queue depth — is worth looking at **when you suspect it**, which is what
-[06 §6](06-verification-replay-and-release.md#6-performance-verification) is for. Mechanism accuracy,
-spin-up, path error and auto time are set per physical design in `ControlPerformanceConfig`; no
-universal number may hide an unmeasured mechanism. §9 lists what to measure.
+Everything else — jitter, allocation rate and GC pauses, joystick-to-output latency, CAN utilization,
+log growth, heap drift, queue depth — is worth looking at **when you suspect it**, which is what
+[06 §6](06-verification-replay-and-release.md#6-performance-verification) is for. Cached vendor
+request objects and reused AutoLogged inputs are normal practice
+([01 §3.1](01-core-framework-spec.md#31-three-layers)); there is no per-cycle allocation rule to design
+around, and a few small objects per cycle are not a defect. Mechanism accuracy, spin-up, path error and
+auto time are set per physical design in `ControlPerformanceConfig`; no universal number may hide an
+unmeasured mechanism. §9 lists what to measure.
 
 ## 3. Latency is part of the controls model
 
@@ -200,16 +198,15 @@ All sources follow:
 ```text
 timestamped observation
 → validity/freshness and physical plausibility
-→ source-specific trust model
-→ innovation/disagreement testing against pose history
+→ distance-based standard deviation (§6.2)
 → fusion or rejection
-→ post-fit integrity and uncertainty monitoring
 ```
 
-The filter logs acceptance/rejection reason, innovation, covariance/trust used, age, and the resulting
+The filter logs acceptance/rejection reason, age, the standard deviation used and the resulting
 estimator event. `delivered` is not `accepted`. If a vendor estimator exposes no acceptance or
-covariance, maintain an external integrity monitor and report only the diagnostics actually available —
-never fabricate estimator internals or claim vendor acceptance.
+covariance, report only the diagnostics actually available — never fabricate estimator internals or
+claim vendor acceptance. Innovation gating against pose history and post-fit integrity monitoring are
+optional: add them when a logged rejection pattern causes a real problem.
 
 ### 6.2 Calibrated trust
 
@@ -217,8 +214,6 @@ never fabricate estimator internals or claim vendor acceptance.
   an hour per camera, and most of the value.
 - Distance is the main term; add tag count, ambiguity, incidence angle or motion terms only when
   measured error says the distance curve is wrong.
-- Check that reported covariance is the same order of magnitude as observed error: a numerically stable
-  filter with overconfident covariance is still broken.
 - Retune a source after a mount change. Never copy standard deviations between cameras or robots.
 - Full regime datasets (stationary / straight / turning / slipping / varying distance) are a research
   task, not a release gate; run them when a specific accuracy question needs them.

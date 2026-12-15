@@ -110,8 +110,8 @@ make it a requirement of the test layer.
 - Controller convergence over the entire valid domain, not one setpoint; saturation, anti-windup, sign
   conventions, discontinuity and handoff behavior.
 - Target solver convergence, iteration cap, invalid domain and non-finite handling.
-- Vision freshness, timestamp conversion, out-of-order frames, innovation gating, covariance
-  calibration and reset ordering.
+- Vision freshness, timestamp conversion, out-of-order frames, distance-based standard deviations
+  and reset ordering.
 - Interlock-pair tables: legal and illegal pairs, transition rules, the logged rejection reason.
 - Reference continuity when OI, assist, auto and recovery ownership changes.
 

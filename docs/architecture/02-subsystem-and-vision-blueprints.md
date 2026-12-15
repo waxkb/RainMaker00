@@ -11,8 +11,8 @@ observation, intent, safety, trace and test contracts. Cross-cutting requirement
 
 ## 1. Standard mechanism anatomy
 
-Every motor/sensor mechanism needs five files; sim, no-op and visualizer adapters only when the
-mechanism is simulated, absent, or actually watched:
+Four files are the core of a mechanism; sim, no-op and visualizer adapters only when the mechanism is
+simulated, absent, or actually watched:
 
 ```text
 mechanisms/<name>/
@@ -26,7 +26,9 @@ mechanisms/<name>/
 ```
 
 If a design only needs the IO split, the config and the limits, ship that and add the sim adapter when a
-sim test actually needs it.
+sim test actually needs it. The generic roller/flywheel/pivot bases under `templates/` are starting
+points for those shapes, not a required class per mechanism kind; a mechanism that does not fit ships a
+custom controller with the same contracts.
 
 ### Runtime-participating lifecycle
 
@@ -184,17 +186,11 @@ is clearer, but never leak CTRE request types.
 
 ### Pivot configuration record
 
-```java
-public record PivotConfig(
-    double minDegrees,
-    double maxDegrees,
-    double toleranceDegrees,
-    double softLimitProximityDegrees,
-    double stallCurrentAmps,
-    double stallVelocityDegreesPerSec,
-    double safeDegrees,
-    SafeResponse feedbackLossResponse,
-    SafeResponse disabledResponse) {}
+The pivot's fields belong in its mechanism config record:
+
+```text
+minDegrees, maxDegrees, toleranceDegrees, softLimitProximityDegrees, stallCurrentAmps,
+stallVelocityDegreesPerSec, safeDegrees, feedbackLossResponse, disabledResponse
 ```
 
 ### Subsystem behavior
@@ -319,22 +315,18 @@ public record VisionConfig(
     AprilTagFieldLayout tagLayout,
     double fieldLengthMeters,
     double fieldWidthMeters,
-    FilterConfig filter,
-    VisionTrustModel trustModel,
-    double maxObservationAgeSeconds,
-    int disabledThrottleSkipFrames,
-    int enabledThrottleSkipFrames) {}
-
-public record FilterConfig(
     double maxSingleTagAmbiguity,
     double maxAbsZMeters,
     double fieldMarginMeters,
-    double futureToleranceSeconds) {}
-
-public interface VisionTrustModel {
-  Matrix<N3, N1> standardDeviations(PoseObservation observation);
-}
+    double futureToleranceSeconds,
+    double maxObservationAgeSeconds,
+    int disabledThrottleSkipFrames,
+    int enabledThrottleSkipFrames) {}
 ```
+
+Standard deviations are a distance curve computed in one place from the calibrated sweep (§8.4,
+[05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-trust)). An interface for trust is
+optional and only worth adding when several sources really need different models.
 
 `Robot-to-camera` transform, camera latency and per-camera enablement belong in each source adapter's
 config. Simulation camera config must be validated: a placeholder camera name, transform or zero value

@@ -172,12 +172,12 @@ remain important:
 | `runOnce` | Immediately | Submit a transaction to an explicit mode manager |
 | `run`/`runEnd`/`startEnd` | Not on its own | Continuous intent renewal; needs ownership and exit semantics |
 
-Every composed action documents: resources requested and the all-or-nothing denial outcome; requirements
-(subsystem requirements alone do not arbitrate fine-grained intent); the normal measured-state finish
-condition; soft/hard timeouts and whether a timeout means `RETRY`, `SKIP`, `SWITCH_ROUTE` or
-`ABORT_TO_SAFE`; interruption, displacement and fallback behavior; cleanup of static/global controls,
-especially BLine/path-follower rotation overrides; sensor-invalid behavior and recovery budget; log
-names, request owner ID and key transition reasons.
+A composed action needs no separate documentation block: [§3.3](#33-scoped-commands) is the code shape,
+measured-state finish conditions and timeout outcomes are in
+[05 §8.2](05-performance-controls-and-autonomy.md#82-time-and-recovery-budgets), and the resource set,
+priority and fallback are stated once in the season priority table
+([04 §5.4](04-deterministic-runtime-arbitration-and-safety.md#54-priority-is-policy-not-an-enum-substitute)),
+not re-declared per call site.
 
 ### Anti-patterns
 
