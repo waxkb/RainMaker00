@@ -20,21 +20,20 @@ shedding, liveness, or preflight is involved.
 
 ## Rules that bite
 
-- One ownership system per authority: a `Resource`-governed mechanism is owned by the arbiter only —
-  no `requires()`/`addRequirements()` on it. WPILib requirements are for commands with no runtime
-  actuator.
+- One ownership system per authority: a `Resource`-governed mechanism is owned by the arbiter only, no
+  `requires()`/`addRequirements()` on it; WPILib requirements are for commands with no runtime actuator.
 - An ended command stops submitting. **Cleanup never writes state** (`finallyDo`/`onEnd`/interrupt,
   `onDisable`, mode hooks); the next cycle commits disabled responses.
 - Equal priority: the incumbent keeps the resource. A tie between two non-incumbents is a configuration
   error — nobody wins, log both, fall back.
 - Multi-resource candidates are granted all or none.
-- Duplicate the information (timestamp, validity, source), not the API shape; freshness is the
-  consumer's. `STALE` is derived by the consumer; for a device-held value the timestamp is the refresh
-  time, so age is link liveness, not measurement age.
-- Requests are issued, not acknowledged: log issued request plus a later snapshot's readback; there is
-  no per-request accept/reject on CAN.
+- Duplicate the information (timestamp, validity, source), not the API shape. Freshness and `STALE` are
+  the consumer's; a device-held value's timestamp is its refresh time, so age is link liveness, not
+  measurement age.
+- Requests are issued, not acknowledged — no per-request accept/reject on CAN; log the issued request
+  and a later snapshot's readback.
 - Safety is not an intent: it runs after arbitration, records original/final request and limiting
-  constraint, and is never suppressed by preflight or a watchdog. Its `assess` reads frozen inputs only.
+  constraint, is never suppressed by preflight or a watchdog, and its `assess` reads frozen inputs only.
 - Disable clears ordinary ownership in one transaction; device safety responses still execute.
 - No continuous power allocator: per-motor limits, then a fixed-priority shed list.
 

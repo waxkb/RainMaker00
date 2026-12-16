@@ -244,10 +244,9 @@ rules on top of it:
   vision objects directly.
 - FPGA→CTRE time is converted exactly once, at the sink; `samplePoseAt()` applies the same epoch. Never
   mix epochs in camera adapters.
-- "Delivered", "forwarded" and "accepted" are distinct: a boolean meaning "delivered this cycle" is
-  named accordingly, "forwarded" is your filter's decision to pass a measurement to the estimator,
-  and estimator-internal acceptance is logged only where the vendor actually exposes it — never as an
-  acceptance count you cannot observe (`05 §6.1`).
+- "Delivered", "forwarded" and "accepted" are distinct: "forwarded" is your filter's decision to
+  pass a measurement to the estimator, and estimator-internal acceptance is logged only where the
+  vendor exposes it (`05 §6.1`).
 
 ## 5. BLine integration pipeline
 
@@ -315,10 +314,10 @@ Subsystem `periodic()` input/update/apply behavior must split into the explicit 
 `beforeScheduler`/`afterScheduler` hooks alone are not precise enough. Migration sequencing is not
 specified here: once the split is complete the runtime has no compatibility path.
 
-- `disabledInit`: clear ordinary intent ownership, clear auto rotation and controller state, enable IMU
-  seeding/throttling. It **writes no actuator**: the next cycle commits each mechanism's configured
-  disabled response, because the frozen environment reports disabled and safety replaces the request.
-  "Zero duty cycle" is not universally safe, and a cleanup write is still a write.
+- `disabledInit`: clear ordinary intent ownership, auto rotation and controller state, enable IMU
+  seeding/throttling; **write no actuator**. With the frozen environment reporting disabled, the next
+  cycle commits each mechanism's configured disabled response. "Zero duty cycle" is not universally
+  safe, and a cleanup write is still a write.
 - `autonomousInit`/`teleopInit`: fresh arbitration pass, enable services, select/cancel auto as
   appropriate; fallback intents apply only until a new owner acquires resources.
 - `testInit`: cancel coordinated commands and enter restricted independent mode without disabling hard
@@ -328,9 +327,8 @@ specified here: once the split is complete the runtime has no compatibility path
 
 A lifecycle interface may delegate ordered service transitions, but output safety does not depend on
 every service remembering a cleanup callback: the runtime owns global ownership clearing and final
-output enforcement. A transition callback clears state only — it never installs a default position,
-writes a setpoint or applies a motor response, because that would be an actuator path outside the
-commit gate.
+output enforcement. A transition callback clears state only — never installs a default position, writes
+a setpoint or applies a motor response, which would be an actuator path outside the commit gate.
 
 ## 7. Logging, telemetry, and replay specification
 
@@ -405,12 +403,9 @@ AdvantageKit IO logging alone does not make replay deterministic; the decision-c
 5. Keep dashboard publication one-way; dashboard values become robot state only through explicit logged
    chooser/tuning inputs.
 6. Record the game wanted state and every readiness input so replay mismatches localize.
-7. A deadline or timeout that can change a committed decision uses the replay-aware clock — not
-   WPILib `Command` timeouts, `withTimeout`, `deadlineFor` or `raceWith`, which read
-   `Timer.getFPGATimestamp()` inside WPILib and diverge in replay (`06 §2.1`).
-8. A decision that reads a measured performance input (loop duration, queue depth, measured transport
-   latency) logs that measured number as a decision input, so replay consumes the logged value instead
-   of an unreproducible measurement (`04 §9`).
+7. A timeout or deadline that can change a committed decision uses the replay-aware clock, not WPILib
+   `withTimeout`/`deadlineFor`/`raceWith`, which read wall time (`06 §2.1`).
+8. A decision that reads a measured performance input logs it as a decision input (`06 §2.1`).
 
 Sequence/receipt ordering, the replay envelope and cycle-by-cycle comparison are specified once in
 [06 §2](06-verification-replay-and-release.md#2-deterministic-decision-core).

@@ -169,12 +169,10 @@ matter:
 | `runOnce` | Immediately | Submit a transaction to an explicit mode manager |
 | `run`/`runEnd`/`startEnd` | Not on its own | Continuous intent renewal; needs ownership and exit semantics |
 
-The three clock-driven helpers (`raceWith` only when one side is a timer, `deadlineFor`, `withTimeout`)
-read `Timer.getFPGATimestamp()` inside WPILib, which is wall-clock and not replayed. They are fine where
-the timeout only affects presentation or a non-decision wait; a timeout that can change a committed
-output — a bounded readiness wait, an auto phase deadline, a bounded recovery — is written against the
-runtime's replay-aware clock (`04 §9`, `06 §2.1`). `templates/verify/check_boundaries.sh` fails a
-`withTimeout`/`deadlineFor`/`raceWith` call in game or mechanism code for this reason.
+The three clock-driven helpers (`raceWith` only when a side is a timer, `deadlineFor`, `withTimeout`)
+read WPILib wall time, not the replay clock. They are fine for presentation or a non-decision wait; a
+timeout that can change a committed output uses the runtime's replay-aware clock (`06 §2.1`), and
+`templates/verify/check_boundaries.sh` fails such a call in game or mechanism code.
 
 A composed action needs no separate documentation block: [§3.3](#33-scoped-commands) is the code shape,
 measured-state finish conditions and timeout outcomes are in
@@ -191,9 +189,8 @@ not re-declared per call site.
 - `stop()` cleanup that assumes zero duty cycle is universally safe.
 - A command reading live time, pose or sensors through ad hoc suppliers while other logic uses the
   snapshot.
-- `requires(mechanism)` on a command whose mechanism authority is a declared `Resource`: that is a
-  second ownership system, and it decides interruption by scheduler state instead of the priority table
-  (`04 §5.1`).
+- `requires(mechanism)` on a command whose mechanism authority is a declared `Resource`: a second
+  ownership system that decides interruption by scheduler state (`04 §5.1`).
 
 ## 6. Operator interface
 
@@ -289,8 +286,8 @@ they have no hidden write authority.
 - [ ] Invalid selection/start and early disable have been run; the selected autos have run on hardware
       for both alliances once, and for the [06 §5](06-verification-replay-and-release.md#5-fault-injection)
       fault rows they depend on.
-- [ ] Record how many full-speed runs the routine has had and what failed in each, with a cause; a
-      failure you can explain is worth more than a run count ([06 §6.3](06-verification-replay-and-release.md#63-does-it-actually-work)).
+- [ ] Record the full-speed run count and what failed in each, with a cause; an explained failure is
+      worth more than a run count ([06 §6.3](06-verification-replay-and-release.md#63-does-it-actually-work)).
 
 ## 8. Volatile-layer definition of done
 

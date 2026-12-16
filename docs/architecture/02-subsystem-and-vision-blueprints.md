@@ -324,9 +324,8 @@ public record VisionConfig(
 ```
 
 Standard deviations are a distance curve computed in one place from the calibrated sweep (§8.4,
-[05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-trust)); a curve fit at some ranges is
-checked at the ranges held out of the fit, because a three-point fit cannot validate itself. An
-interface for trust is optional, added only when several sources need different models.
+[05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-trust)). An interface for trust is
+optional, added only when several sources need different models.
 
 `Robot-to-camera` transform, camera latency and per-camera enablement belong in each source adapter's
 config. Simulation camera config must be validated: a placeholder camera name, transform or zero value
@@ -367,13 +366,12 @@ Apply in this order and log a reason for every rejection:
 6. Compute calibrated distance-based standard deviations; reject non-finite or negative ones; fuse.
 
 Starting filter values are max ambiguity `0.3` and max |Z| `0.75 m`, validated on the robot. Standard
-deviations come from a tape-measure sweep over several ranges, fit on some and checked on the ranges
-held out of the fit ([05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-trust)); theta is
-set high for a gyro-constrained MegaTag2 solve, and a source is retuned after a mount change.
+deviations come from a tape-measure sweep over several ranges, checked on held-out ranges
+([05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-trust)); theta is set high for a
+gyro-constrained MegaTag2 solve, and a source is retuned after a mount change.
 
-Your filter's accept/reject decision is yours to log with its reason; the estimator's internal
-acceptance is vendor-internal. Log delivered, forwarded and rejected, never an acceptance count CTRE
-does not expose (`05 §6.1`), and never describe a delivered measurement as accepted by the estimator.
+Log your filter's accept/reject with its reason and delivered/forwarded/rejected counts; estimator
+acceptance is vendor-internal (`05 §6.1`), never a count CTRE does not expose.
 
 ### 8.5 Pose-consumer integration
 
@@ -401,9 +399,8 @@ A real camera adapter owns:
 - Result conversion: multi-tag estimate first, single-tag fallback with ambiguity; tag IDs, closest
   distance, timestamp, pose and observation type populated; process all unread results or document
   latest-only drops.
-- The timestamp it reports follows the rule in `04 §4.1`: a camera that exposes a capture time reports
-  capture time; a source with no defensible robot timestamp reports `UNKNOWN` time validity and its
-  data supports diagnostics only, never precision release or motion.
+- Timestamp rule `04 §4.1`: capture time where the camera exposes one; otherwise `UNKNOWN` time
+  validity, diagnostics only, never precision release or motion.
 - LED/pipeline/snapshot controls, generic target telemetry and the enabled/disabled throttle hooks.
 - Lifecycle: seed from the drivetrain while disabled, assist while enabled, back to seeding on disable;
   verify both transitions on hardware.

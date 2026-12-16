@@ -21,43 +21,37 @@ this spec ([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
 
 ### 1.1 What is deliberately not required
 
-These requirements are out of the mandatory set: their cost scales with mechanisms × modes × hardware
-sessions while their yield appears only in a failure nobody can rehearse — or, for the last four rows,
-in a quantity the hardware or the vendor does not actually expose. The cheap half of each stays; the
-expensive half is gated on an observation, so a team that hits the failure has a written reason to
-build it.
+Cost scales with mechanisms × modes × hardware sessions; yield appears only in a failure nobody can
+rehearse, or — for the last four rows — in a quantity the hardware or vendor does not expose. Each keeps
+its cheap half; the expensive half is gated on an observation.
 
 | Not required until the trigger | Cheap half that stays |
 | --- | --- |
-| Per-wheel force allocation against a friction envelope with a heading-preserving scaling policy ([05 §4.2](05-performance-controls-and-autonomy.md#42-constraint-aware-motion-generation)) — trigger: a logged grip-limit run where configured limits lost path or heading | Configured per-wheel and chassis velocity/acceleration/current limits applied before commit, with the binding limit logged |
-| Liveness evidence as mechanisms × failure modes × low-energy sessions ([07 §2.3](07-pragmatic-autonomy-and-match-operations.md#23-livenesspreflight-evidence)) — trigger: a mechanism whose stale-request or restart behavior is still unclear after its configured response has been seen once | Device timeout/neutral mode configured and checked, `Liveness/*` and `deviceTimeoutState` logged, one low-energy observation of the configured response |
-| OI and auto evidence as a press × mode × sensor × field cross-product ([03 §6.4](03-game-specific-guidelines.md#64-oi-verification)) — trigger: a binding or auto path that changed a committed output without being in the sampled set | The contending bindings and pairs, the interruption/disable/boundary paths, and one hardware pass over the selected autos |
-| A defended freshness budget per motor and sensor signal ([04 §4.1](04-deterministic-runtime-arbitration-and-safety.md#41-observation-envelope)) — trigger: a consumer whose `consumerMaxAge` guess let a stale value decide an action | Timestamp and validity on every control-relevant input, three freshness classes with a configured default, an explicit number wherever the value gates motion or release |
-| A per-request write acknowledgement or applied-state verification loop ([04 §3](04-deterministic-runtime-arbitration-and-safety.md#3-the-per-cycle-data-contract)) — trigger: a fault that the issued request plus the next snapshot's readback cannot explain | Issued request logged with owner and cycle, next snapshot's measured applied value logged with the cycle it came from, never logged as "applied" from the write alone |
-| Vendor estimator acceptance/covariance logging ([04 §9](04-deterministic-runtime-arbitration-and-safety.md#9-required-decision-trace-and-acceptance-gates)) — trigger: a vendor estimator that exposes acceptance and covariance | Delivered, forwarded and rejected counts with reasons and the standard deviation your filter used |
-| Replay as a gate for decisions that read measured performance ([§2.1](#21-boundary)) — trigger: a divergence you can trace to a timing input | The measured number logged as a decision input so replay consumes the logged value |
-| Repeating the whole §4.4 ladder on every physical robot — trigger: a second robot whose build differs mechanically, not just in CAN IDs | The full ladder on the robot the routine was developed on; on a copy, the config/calibration audit plus one full run of each selected auto |
+| Per-wheel force allocation against a friction envelope with heading-preserving scaling ([05 §4.2](05-performance-controls-and-autonomy.md#42-constraint-aware-motion-generation)) — trigger: a logged grip-limit run where configured limits lost path or heading | Configured per-wheel and chassis limits applied before commit, binding limit logged |
+| Liveness evidence as mechanisms × failure modes × low-energy sessions ([07 §2.3](07-pragmatic-autonomy-and-match-operations.md#23-livenesspreflight-evidence)) — trigger: stale-request or restart behavior still unclear after the configured response was seen once | Device timeout/neutral mode configured and checked, `Liveness/*` and `deviceTimeoutState` logged, one low-energy observation of the response |
+| OI and auto evidence as a press × mode × sensor × field cross-product ([03 §6.4](03-game-specific-guidelines.md#64-oi-verification)) — trigger: a binding or auto path changed a committed output outside the sampled set | Contending bindings and pairs, interruption/disable/boundary paths, one hardware pass over the selected autos |
+| A defended freshness budget per motor and sensor signal ([04 §4.1](04-deterministic-runtime-arbitration-and-safety.md#41-observation-envelope)) — trigger: a `consumerMaxAge` guess let a stale value decide an action | Timestamp and validity on every control-relevant input, three freshness classes with a default, an explicit number wherever the value gates motion or release |
+| A per-request write acknowledgement or applied-state verification loop ([04 §3](04-deterministic-runtime-arbitration-and-safety.md#3-the-per-cycle-data-contract)) — trigger: a fault the issued request plus the next snapshot's readback cannot explain | Issued request logged with owner/cycle, later readback logged with its cycle, never called applied from the write alone |
+| Vendor estimator acceptance/covariance logging ([04 §9](04-deterministic-runtime-arbitration-and-safety.md#9-required-decision-trace-and-acceptance-gates)) — trigger: a vendor estimator that exposes them | Delivered, forwarded and rejected counts with reasons and the filter's standard deviation |
+| Replay as a gate for decisions reading measured performance ([§2.1](#21-boundary)) — trigger: a divergence traced to a timing input | The measured number logged as a decision input |
+| The whole §4.4 ladder on every physical robot — trigger: a second robot differing mechanically, not just in CAN IDs | Full ladder on the development robot; on a copy, the config/calibration audit plus one full run of each selected auto |
 
 §4.4's low-energy ladder is *not* on this list — it is the cheapest evidence in the corpus.
 
 ### 1.2 Compliance in stages
 
-The invariants in [04 §1](04-deterministic-runtime-arbitration-and-safety.md#1-purpose) are not a
-launch checklist for an existing robot; attempting all of them at once is how a season gets spent on
-infrastructure. Enforce these from the first commit, because everything else is built on them and
-retrofitting them costs a rewrite:
+The [04 §1](04-deterministic-runtime-arbitration-and-safety.md#1-purpose) invariants are not a launch
+checklist; doing them all at once spends a season on infrastructure. Enforce these from the first commit
+— the rest builds on them, and retrofitting costs a rewrite: one frozen snapshot per cycle with
+timestamp and validity on every control-relevant value; one commit point validating owner, resource and
+cycle ID, with no write from `periodic()`, a callback, cleanup handler or mode-transition hook; safety
+after arbitration recording original/final request and limiting constraint; `UNKNOWN`/`NaN` for missing
+data; one ownership system per authority
+([04 §5.1](04-deterministic-runtime-arbitration-and-safety.md#5-intent-arbitration)).
 
-- one frozen input snapshot per cycle, with timestamp and validity on every control-relevant value;
-- one commit point that validates owner, resource and cycle ID, with no write from `periodic()`, a
-  callback, a cleanup handler or a mode-transition hook;
-- safety runs after arbitration and records original request, final request and limiting constraint;
-- missing data is `UNKNOWN`/`NaN`, never a plausible default;
-- one ownership system per authority ([04 §5.1](04-deterministic-runtime-arbitration-and-safety.md#5-intent-arbitration)).
-
-Then add the rest in the order the season's failures ask for it, using the deferred-with-trigger rows
-of §1.1: per-consumer freshness numbers, the full replay gate, sensor-calibrated vision trust, interlock
-pairs, preflight phases, fault injection. A half-implemented invariant list is normal; an unenforced
-commit point or a stale-write path is not.
+Add the rest as failures ask for it, via the deferred-with-trigger rows of §1.1: per-consumer freshness
+numbers, the replay gate, calibrated vision trust, interlock pairs, preflight phases, fault injection.
+A half-implemented invariant list is normal; an unenforced commit point or a stale-write path is not.
 
 ## 2. Deterministic decision core
 
@@ -76,21 +70,20 @@ It must not read `DriverStation`, `Timer`, wall-clock time, unlogged NetworkTabl
 statics, filesystem contents or asynchronous queues directly. Vendor devices and physics remain outside
 this boundary.
 
-**WPILib's own clock is part of this boundary problem.** `CommandScheduler`, `Command` timeouts,
-`Commands.withTimeout`, `Commands.deadlineFor`/`raceWith` and `Trigger` debounce read
-`Timer.getFPGATimestamp()` inside WPILib, not your `TimeSource`. The boundary script cannot see that
-read because it is not in your source. The rules that follow:
+**WPILib's own clock is part of this boundary.** `CommandScheduler`, `Command` timeouts, `withTimeout`,
+`deadlineFor`/`raceWith` and `Trigger` debounce read `Timer.getFPGATimestamp()` inside WPILib, not your
+`TimeSource`, so the boundary script cannot see the read. Hence:
 
-- a deadline, timeout or debounce that can change a committed decision is expressed against the
-  replay-aware clock (`IntentSubmitter#time()`, `ReplayDebouncer`, the `TimeSource` passed to the
-  runtime); `templates/verify/check_boundaries.sh` fails `withTimeout`/`deadlineFor`/`raceWith` in game
-  and mechanism code;
-- a WPILib wall-clock timeout is acceptable only where it cannot change a decision (presentation, a
-  non-decision wait, a log flush);
-- **measured performance is a decision input.** If a decision reads loop duration, queue depth, backlog
-  or a measured latency compensation term, that measured value is logged as part of the trace and
-  replay consumes the logged number ([04 §9](04-deterministic-runtime-arbitration-and-safety.md#9-required-decision-trace-and-acceptance-gates)).
-  Re-measuring it in replay would make the gate pass by measuring a different robot.
+- a deadline, timeout or debounce that can change a committed decision uses the replay-aware clock
+  (`IntentSubmitter#time()`, `ReplayDebouncer`, the runtime's `TimeSource`);
+  `templates/verify/check_boundaries.sh` fails `withTimeout`/`deadlineFor`/`raceWith` in game and
+  mechanism code;
+- a WPILib wall-clock timeout is acceptable only where it cannot change a decision (presentation,
+  non-decision wait, log flush);
+- **measured performance is a decision input**: if a decision reads loop duration, queue depth, backlog
+  or a latency compensation term, that measured value is logged in the trace and replay consumes the
+  logged number ([04 §9](04-deterministic-runtime-arbitration-and-safety.md#9-required-decision-trace-and-acceptance-gates)).
+  Re-measuring in replay would pass the gate by measuring a different robot.
 
 ### 2.2 Replay envelope
 
@@ -116,11 +109,11 @@ dedicated comparator, minimized reproduction, golden trace per scenario and cycl
 localize by reading the log. Regenerate a saved trace only after reviewing the divergence and deciding it
 is intended.
 
-**What replay does and does not show.** Replay reproduces decisions, not device or JVM timing. It cannot
-reproduce: a wall-clock timeout (the §2.1 ban exists so those decisions are not in the replayed set at
-all), a GC pause or loop overrun whose effect was not logged as an input, a device's own internal state
-ahead of your readback, or the physical response of the mechanism. A divergence that traces back to one
-of those is a defect in the logged inputs, not in replay, and the fix is to log the quantity.
+**What replay shows.** Decisions, not device or JVM timing. It cannot reproduce a wall-clock timeout
+(the §2.1 ban keeps those decisions out of the replayed set), a GC pause or overrun whose effect was
+not logged as an input, a device's internal state ahead of your readback, or the mechanism's physical
+response — a divergence traced to one of those is a defect in the logged inputs, fixed by logging the
+quantity, not in replay.
 
 ## 3. Match logs
 
@@ -184,10 +177,10 @@ Use progressive energy and explicit instrumentation:
 7. Full autos, full matches and endurance/fault recovery runs.
 
 Compare actual robot/config/calibration hashes and reject missing or placeholder transforms/gains. The
-robot the routine was developed on gets the whole ladder. A second physical robot that only differs in
-CAN IDs gets the config/calibration audit and one full run of each selected auto; a robot whose
-mechanics, gearing or mounts differ gets the ladder for the changed mechanism and the interlock/brownout
-rungs again. Whether any of it leaves a written record is the team's call.
+development robot runs the whole ladder; a second robot differing only in CAN IDs gets the
+config/calibration audit plus one full run of each selected auto; one whose mechanics, gearing or mounts
+differ also gets the ladder for the changed mechanism and the interlock/brownout rungs. Whether any of
+it leaves a written record is the team's call.
 
 ## 5. Fault injection
 
@@ -231,14 +224,14 @@ before/after traces from the same scenario and check that nothing else regressed
 A single successful auto is a smoke test. The honest question is not how many times you ran it but what
 happened the last few times and why.
 
-- Record the number of full-speed runs and the outcome of each. **You do not have to observe a failure.**
-  A failure rate you cannot schedule is not evidence you can collect: a one-in-two-hundred decision
-  defect needs hundreds of runs on a field you do not have. What is worth having is a handful of runs at
-  full energy with no unexplained variation, plus a cause for every failure you did see. Run until a
-  gross failure (worse than roughly one in five) would have shown up, then stop spending field time.
-- Track failures by cause: physical (battery, piece, field, driver) versus decision defect. Reproduce
+- Record full-speed run count and each outcome. **You do not have to observe a failure**: a
+  one-in-two-hundred decision defect needs a field you do not have, so that rate is not evidence you can
+  collect. What is worth having is a handful of full-energy runs with no unexplained variation and a
+  cause for every failure seen. Run until a gross failure (worse than ~1 in 5) would have shown, then
+  stop spending field time.
+- Track failures by cause — physical (battery, piece, field, driver) vs decision defect; reproduce
   decision defects in replay before changing policy.
-- A hard number of consecutive successes is not a gate, and "we ran it until it failed" is not an
+- A hard number of consecutive successes is not a gate, and "run it until it fails" is not an
   instruction anyone can follow.
 
 Selection of the primary auto is a judgement call by the people who watched the runs. Write down what
@@ -273,9 +266,9 @@ afternoon, and none of it needs a record anyone audits.
 
 - [ ] Build passes, the boundary script passes, no vendor import outside an IO adapter.
 - [ ] Decision code does not read `DriverStation`, wall clock, or dashboard state.
-- [ ] Unit/scenario/simulation tests pass; a replay of any log you are keeping reproduces its decisions
-      (grants, faults, issued requests), or the divergence is explained. A divergence caused by an
-      unlogged wall-clock or performance input is a defect in the log, not a pass.
+- [ ] Unit/scenario/simulation tests pass; a replay of any log you keep reproduces its decisions
+      (grants, faults, issued requests), or the divergence is explained — one caused by an unlogged
+      wall-clock or performance input is a log defect, not a pass.
 - [ ] The selected autos, and the OI conflict/interrupt/disable paths sampled by
       [03 §6.4](03-game-specific-guidelines.md#64-oi-verification), have run on hardware.
 - [ ] Each mechanism's configured disable response has been seen at low energy, and the failure cases in
