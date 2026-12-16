@@ -25,19 +25,21 @@ public abstract class PositionMechanism<G extends Enum<G> & SingleMotorMechanism
   @Override
   protected MechanismRequest requestForGoal(G goal, String ownerId, long cycleId) {
     if (!homed) {
-      return MechanismRequest.safe(config.name, config.feedbackLossResponse, ownerId, cycleId);
+      return MechanismRequest.safe(config.name, config.resource(), config.feedbackLossResponse, ownerId, cycleId);
     }
     return MechanismRequest.position(
-        config.name, clamp(goalValue(goal)), MotorIO.PositionProfile.NORMAL, ownerId, cycleId);
+        config.name, config.resource(), clamp(goalValue(goal)), MotorIO.PositionProfile.NORMAL,
+        ownerId, cycleId);
   }
 
   @Override
   protected MechanismRequest requestForIdle(String ownerId, long cycleId) {
     if (!homed || !Double.isFinite(holdPosition)) {
-      return MechanismRequest.safe(config.name, config.feedbackLossResponse, ownerId, cycleId);
+      return MechanismRequest.safe(config.name, config.resource(), config.feedbackLossResponse, ownerId, cycleId);
     }
     return MechanismRequest.position(
-        config.name, clamp(holdPosition), MotorIO.PositionProfile.SMOOTH, ownerId, cycleId);
+        config.name, config.resource(), clamp(holdPosition), MotorIO.PositionProfile.SMOOTH,
+        ownerId, cycleId);
   }
 
   @Override
@@ -45,7 +47,8 @@ public abstract class PositionMechanism<G extends Enum<G> & SingleMotorMechanism
     if (!config.homingConfigured()) {
       return requestForIdle(ownerId, cycleId);
     }
-    return MechanismRequest.voltage(config.name, config.homingVolts, ownerId, cycleId);
+    return MechanismRequest.voltage(
+        config.name, config.resource(), config.homingVolts, ownerId, cycleId);
   }
 
   @Override
@@ -118,10 +121,8 @@ public abstract class PositionMechanism<G extends Enum<G> & SingleMotorMechanism
     homingStartSeconds = Double.NaN;
     homingStallSeconds = Double.NaN;
     homingComplete = false;
-    if (homingSoftLimitsDisabled) {
-      io.setSoftLimitsEnabled(true);
-      homingSoftLimitsDisabled = false;
-    }
+    // Soft limits are re-enabled by the next commit (onRequestCommitted restores them when the
+    // active mode is not HOME). Cleanup does not write to IO.
   }
 
   public double getHoldPosition() {

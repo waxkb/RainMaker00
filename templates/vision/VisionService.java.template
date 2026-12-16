@@ -8,6 +8,7 @@ import frc.robot.framework.runtime.ControlParticipant;
 import frc.robot.framework.runtime.CycleContext;
 import frc.robot.framework.runtime.CycleInputsBuilder;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,14 +21,40 @@ import org.littletonrobotics.junction.Logger;
  *
  * <p>Start with one camera. A second source is optional and reuses this same class: it is a list of
  * {@link VisionIO}s, and nothing here assumes how many.
+ *
+ * <p>Accepted vs forwarded: the counts logged here are <em>this filter's</em> decision — delivered
+ * by the source, rejected with a reason, or forwarded to the estimator. Whether the vendor estimator
+ * then accepts an update is vendor-internal and is not logged, because it is not exposed; never
+ * record an acceptance count you cannot observe (05 §6.1).
  */
 public final class VisionService implements ControlParticipant {
+  private static final Comparator<PoseObservation> DRAIN_ORDER =
+      Comparator.comparingDouble(PoseObservation::timestampSeconds)
+          .thenComparing(PoseObservation::sourceName);
+
+  /** Per-source precomputed log keys: the acquire path should not build strings every cycle. */
+  private static final class SourceKeys {
+    final String connected;
+    final String delivered;
+    final String rejected;
+    final String lastReason;
+
+    SourceKeys(String sourceName) {
+      String prefix = "Vision/" + sourceName + "/";
+      connected = prefix + "Connected";
+      delivered = prefix + "Delivered";
+      rejected = prefix + "Rejected";
+      lastReason = prefix + "LastRejectionReason";
+    }
+  }
+
   private final VisionConfig config;
   private final VisionMeasurementSink sink;
   private final VisionFilter filter;
   private final Map<String, VisionIO> ios = new LinkedHashMap<>();
   private final Map<String, VisionIOInputsAutoLogged> inputs = new LinkedHashMap<>();
-  private final List<VisionMeasurement> accepted = new ArrayList<>();
+  private final Map<String, SourceKeys> keys = new LinkedHashMap<>();
+  private final List<VisionMeasurement> forwarded = new ArrayList<>();
 
   public VisionService(VisionConfig config, VisionMeasurementSink sink, VisionIO... sources) {
     this.config = config;
@@ -38,21 +65,23 @@ public final class VisionService implements ControlParticipant {
         throw new IllegalArgumentException("duplicate vision source: " + source.getName());
       }
       inputs.put(source.getName(), new VisionIOInputsAutoLogged());
+      keys.put(source.getName(), new SourceKeys(source.getName()));
     }
   }
 
   @Override
   public void acquire(CycleContext context, CycleInputsBuilder builder) {
-    accepted.clear();
+    forwarded.clear();
     double now = context.timestampSeconds();
 
     for (Map.Entry<String, VisionIO> source : ios.entrySet()) {
       String sourceName = source.getKey();
+      SourceKeys sourceKeys = keys.get(sourceName);
       VisionIOInputsAutoLogged sourceInputs = inputs.get(sourceName);
       source.getValue().updateInputs(sourceInputs);
       Logger.processInputs("Vision/" + sourceName, sourceInputs);
 
-      int acceptedCount = 0;
+      int deliveredCount = 0;
       int rejectedCount = 0;
       String lastReason = "";
 
@@ -61,10 +90,7 @@ public final class VisionService implements ControlParticipant {
               ? new PoseObservation[0]
               : sourceInputs.poseObservations.clone();
       // Deterministic drain order: (sourceTimestamp, sourceId).
-      java.util.Arrays.sort(
-          observations,
-          Comparator.comparingDouble(PoseObservation::timestampSeconds)
-              .thenComparing(PoseObservation::sourceName));
+      Arrays.sort(observations, DRAIN_ORDER);
 
       for (PoseObservation observation : observations) {
         VisionFilter.Result result = filter.evaluate(observation, sourceInputs.connected);
@@ -88,23 +114,23 @@ public final class VisionService implements ControlParticipant {
           continue;
         }
 
-        accepted.add(
+        forwarded.add(
             new VisionMeasurement(
                 observation.timestampSeconds(),
                 observation.estimatedPose().toPose2d(),
                 stdDevs,
                 sourceName));
-        acceptedCount++;
+        deliveredCount++;
       }
 
-      Logger.recordOutput("Vision/" + sourceName + "/Connected", sourceInputs.connected);
-      Logger.recordOutput("Vision/" + sourceName + "/Accepted", acceptedCount);
-      Logger.recordOutput("Vision/" + sourceName + "/Rejected", rejectedCount);
-      Logger.recordOutput("Vision/" + sourceName + "/LastRejectionReason", lastReason);
+      Logger.recordOutput(sourceKeys.connected, sourceInputs.connected);
+      Logger.recordOutput(sourceKeys.delivered, deliveredCount);
+      Logger.recordOutput(sourceKeys.rejected, rejectedCount);
+      Logger.recordOutput(sourceKeys.lastReason, lastReason);
     }
 
-    sink.addVisionMeasurements(List.copyOf(accepted));
-    Logger.recordOutput("Vision/AcceptedMeasurements", accepted.size());
+    sink.addVisionMeasurements(List.copyOf(forwarded));
+    Logger.recordOutput("Vision/ForwardedMeasurements", forwarded.size());
   }
 
   @Override

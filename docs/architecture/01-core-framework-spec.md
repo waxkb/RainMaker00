@@ -88,7 +88,7 @@ Use explicit unit suffixes in new code, even though many 2026 fields rely on com
 @AutoLog
 public class MechanismIOInputs {
   public boolean connected = false;
-  public String validity = "UNKNOWN";       // VALID/STALE/DISCONNECTED/INVALID/etc.
+  public String validity = "UNKNOWN";       // VALID/DISCONNECTED/INVALID/NOT_PRESENT/UNKNOWN
   public double sampleTimestampSeconds = Double.NaN;
   public long sequence = 0L;                // optional: add when a source can reorder/drop frames
   public double positionDegrees = Double.NaN;       // or positionMeters
@@ -244,8 +244,10 @@ rules on top of it:
   vision objects directly.
 - FPGA→CTRE time is converted exactly once, at the sink; `samplePoseAt()` applies the same epoch. Never
   mix epochs in camera adapters.
-- "Delivered" and "accepted" are distinct: a boolean meaning "delivered this cycle" is named
-  accordingly, and estimator acceptance diagnostics are added where the vendor exposes them.
+- "Delivered", "forwarded" and "accepted" are distinct: a boolean meaning "delivered this cycle" is
+  named accordingly, "forwarded" is your filter's decision to pass a measurement to the estimator,
+  and estimator-internal acceptance is logged only where the vendor actually exposes it — never as an
+  acceptance count you cannot observe (`05 §6.1`).
 
 ## 5. BLine integration pipeline
 
@@ -302,20 +304,21 @@ methods:
 Acquire   -> sample inputs, validate/fuse, freeze the cycle inputs
 Decide    -> faults/capabilities, scheduler, intent candidates, one owner per resource
 Constrain -> control references, limits, interlocks, mechanism-specific responses
-Commit    -> one request per actuator, owner/cycle checked, logged
+Commit    -> one request per actuator, owner/cycle/resource checked by the commit gate, logged
 ```
 
 [04](04-deterministic-runtime-arbitration-and-safety.md) defines same-cycle semantics, asynchronous
-queue handling, freshness, arbitration and output provenance; vision accepted during acquisition is
-fused before targeting, so all control logic that cycle sees the same pose.
+queue handling, freshness, arbitration and output provenance; a vision observation forwarded during
+acquisition is fused before targeting, so all control logic that cycle sees the same pose.
 
 Subsystem `periodic()` input/update/apply behavior must split into the explicit phases;
 `beforeScheduler`/`afterScheduler` hooks alone are not precise enough. Migration sequencing is not
 specified here: once the split is complete the runtime has no compatibility path.
 
 - `disabledInit`: clear ordinary intent ownership, clear auto rotation and controller state, enable IMU
-  seeding/throttling, apply each mechanism's configured safe response. "Zero duty cycle" is not
-  universally safe.
+  seeding/throttling. It **writes no actuator**: the next cycle commits each mechanism's configured
+  disabled response, because the frozen environment reports disabled and safety replaces the request.
+  "Zero duty cycle" is not universally safe, and a cleanup write is still a write.
 - `autonomousInit`/`teleopInit`: fresh arbitration pass, enable services, select/cancel auto as
   appropriate; fallback intents apply only until a new owner acquires resources.
 - `testInit`: cancel coordinated commands and enter restricted independent mode without disabling hard
@@ -325,7 +328,9 @@ specified here: once the split is complete the runtime has no compatibility path
 
 A lifecycle interface may delegate ordered service transitions, but output safety does not depend on
 every service remembering a cleanup callback: the runtime owns global ownership clearing and final
-output enforcement.
+output enforcement. A transition callback clears state only — it never installs a default position,
+writes a setpoint or applies a motor response, because that would be an actuator path outside the
+commit gate.
 
 ## 7. Logging, telemetry, and replay specification
 
@@ -380,7 +385,7 @@ framework's input/output areas in AdvantageScope; do not duplicate them manually
   AutoLogged decision input the cycle actually consumed.
 - On change or intervention, not per cycle: intent grants/denials/conflicts and ownership transfers,
   capability/fault/interlock transitions, safety transformations (original/final request, limiting
-  constraint), vision accepted/rejected reasons and standard deviations, path current/target poses,
+  constraint), vision delivered/rejected/forwarded reasons and standard deviations, path current/target poses,
   command initialize/finish/interrupt, auto phase transitions, selected auto/config hash/start pose.
 - Auto init durations and the readiness/acceptance inputs a replay needs
   ([06 §2.2](06-verification-replay-and-release.md#22-replay-envelope)) are logged when they change or
@@ -400,6 +405,12 @@ AdvantageKit IO logging alone does not make replay deterministic; the decision-c
 5. Keep dashboard publication one-way; dashboard values become robot state only through explicit logged
    chooser/tuning inputs.
 6. Record the game wanted state and every readiness input so replay mismatches localize.
+7. A deadline or timeout that can change a committed decision uses the replay-aware clock — not
+   WPILib `Command` timeouts, `withTimeout`, `deadlineFor` or `raceWith`, which read
+   `Timer.getFPGATimestamp()` inside WPILib and diverge in replay (`06 §2.1`).
+8. A decision that reads a measured performance input (loop duration, queue depth, measured transport
+   latency) logs that measured number as a decision input, so replay consumes the logged value instead
+   of an unreproducible measurement (`04 §9`).
 
 Sequence/receipt ordering, the replay envelope and cycle-by-cycle comparison are specified once in
 [06 §2](06-verification-replay-and-release.md#2-deterministic-decision-core).
@@ -410,7 +421,7 @@ AdvantageKit/AdvantageScope logs are the complete record; NetworkTables carries 
 live. Do not write every value to both `Logger` and `SmartDashboard`.
 
 - **Drive:** `Field2d`, module states, robot heading/speed, selected auto/start pose, vision connection
-  and accepted update count.
+  and forwarded update count.
 - **Health:** loop overruns, PDH/battery, motor/sensor/camera disconnects, stale signals, tagless
   tracker health.
 - **Tuning (not competition):** independent-mode indicator, mechanism setpoints/readiness, SysId

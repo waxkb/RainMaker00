@@ -57,6 +57,22 @@ check "mechanism cleanup must not write state" \
   '(finallyDo|onEnd|andThen|handleInterrupt)\(.*(set(State|Goal|Wanted|Position)|applySafeResponse|setVoltage|setVelocity|setPosition)' \
   'framework/mechanism'
 
+# One ownership system per authority: a mechanism whose authority is a declared Resource is owned by
+# the arbiter only. WPILib requirement ownership on it would be a second, stateful owner that
+# disagrees with the arbiter on the cycle a command starts or is interrupted.
+check "mechanism commands must not use WPILib requirement ownership" \
+  'addRequirements\(|\.requires\(' \
+  'framework/mechanism'
+
+# A deadline that can change a committed decision must use the replay-aware clock; WPILib's
+# withTimeout/deadlineFor/raceWith read Timer.getFPGATimestamp() and diverge in replay.
+check "mechanism decision code must not use wall-clock command timeouts" \
+  '(withTimeout|deadlineFor|raceWith)\(' \
+  'framework/mechanism'
+check "game decision code must not use wall-clock command timeouts" \
+  '(withTimeout|deadlineFor|raceWith)\(' \
+  'game'
+
 # Vendor libraries stop at the IO adapters: only MotorIO* may import CTRE or REV.
 check_files "mechanism kit logic must not import vendor CTRE/REV" \
   'import com\.(ctre|revrobotics)\.' \

@@ -10,6 +10,7 @@ import frc.robot.framework.intent.GrantedIntentFrame;
 import frc.robot.framework.intent.IntentPayload;
 import frc.robot.framework.intent.IntentSubmitter;
 import frc.robot.framework.observation.Validity;
+import frc.robot.framework.runtime.CommittedOutputs;
 import frc.robot.framework.runtime.ControlParticipant;
 import frc.robot.framework.runtime.CycleContext;
 import frc.robot.framework.runtime.CycleInputsBuilder;
@@ -25,7 +26,13 @@ import org.littletonrobotics.junction.Logger;
  *
  * <p>It deliberately does not write outputs in {@code periodic()}. The runtime calls
  * {@link #acquire}, {@link #constrain} and {@link #commit} in order; estimation is part of
- * {@code acquire}. Commands only submit {@link MechanismIntent}s through {@link IntentSubmitter}.
+ * {@code acquire}. Commands only submit {@link MechanismIntent}s through {@link IntentSubmitter},
+ * and they do not use WPILib requirement ownership on this mechanism: the declared
+ * {@code Resource} arbiter is the single owner of an authority.
+ *
+ * <p>{@code onDisable} clears this mechanism's own state and writes nothing. The disabled response
+ * is committed by the next cycle, where safety replaces the request because the frozen environment
+ * reports disabled.
  */
 public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechanism.Goal>
     extends SubsystemBase implements ControlParticipant {
@@ -59,6 +66,22 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
   protected double holdPosition;
   protected boolean homed;
 
+  // Log keys are built once: a decision-free logging path should not build strings every cycle.
+  private final String keyProposedMode;
+  private final String keyCommittedValue;
+  private final String keySafeResponse;
+  private final String keyGoal;
+  private final String keyGoalValue;
+  private final String keyMode;
+  private final String keyReadyValid;
+  private final String keyReadyAtSetpoint;
+  private final String keyReadyError;
+  private final String keyReadyTolerance;
+  private final String keyReadyStableFor;
+  private final String keyReadyLimitingReason;
+  private final String keyHomed;
+  private final String keyUnknownGoal;
+
   protected SingleMotorMechanism(MechanismConfig config, MotorIO io, Class<G> goalType) {
     this(config, io, goalType, new TuningConfig(false));
   }
@@ -91,6 +114,23 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
     disconnectedAlert = new Alert(config.name + " motor disconnected.", AlertType.kError);
     followerDisconnectedAlert =
         new Alert(config.name + " follower motor disconnected.", AlertType.kError);
+
+    String control = "Control/" + config.name + "/";
+    String mechanisms = "Mechanisms/" + config.name + "/";
+    keyProposedMode = control + "ProposedMode";
+    keyCommittedValue = control + "CommittedValue";
+    keySafeResponse = control + "SafeResponse";
+    keyGoal = mechanisms + "Goal";
+    keyGoalValue = mechanisms + "GoalValue";
+    keyMode = mechanisms + "Mode";
+    keyReadyValid = mechanisms + "Readiness/Valid";
+    keyReadyAtSetpoint = mechanisms + "Readiness/AtSetpoint";
+    keyReadyError = mechanisms + "Readiness/Error";
+    keyReadyTolerance = mechanisms + "Readiness/Tolerance";
+    keyReadyStableFor = mechanisms + "Readiness/StableForSeconds";
+    keyReadyLimitingReason = mechanisms + "Readiness/LimitingReason";
+    keyHomed = mechanisms + "Homed";
+    keyUnknownGoal = mechanisms + "UnknownGoal";
   }
 
   @Override
@@ -176,7 +216,7 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
     activeOwner = grants.owner(config.resource).orElse(null);
     String owner = activeOwner != null
         ? activeOwner
-        : "unowned/" + config.name;
+        : MechanismRequest.FALLBACK_OWNER;
 
     Optional<IntentPayload> payload = grants.payload(config.resource);
     if (payload.isEmpty()
@@ -184,7 +224,7 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
         || !intent.mechanism().equals(config.name)) {
       activeMode = MechanismIntent.Mode.IDLE;
       grantedGoal = null;
-      outputs.putMechanism(requestForIdle(owner, context.cycleId()));
+      outputs.propose(requestForIdle(owner, context.cycleId()));
       return;
     }
 
@@ -193,7 +233,7 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
         G goal = resolveGoal(intent.goalName());
         activeMode = MechanismIntent.Mode.GOAL;
         grantedGoal = goal;
-        outputs.putMechanism(
+        outputs.propose(
             goal == null
                 ? requestForIdle(owner, context.cycleId())
                 : requestForGoal(goal, owner, context.cycleId()));
@@ -201,30 +241,28 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
       case MANUAL_VOLTAGE -> {
         activeMode = MechanismIntent.Mode.MANUAL_VOLTAGE;
         grantedGoal = null;
-        outputs.putMechanism(
-            MechanismRequest.voltage(config.name, intent.value(), owner, context.cycleId()));
+        outputs.propose(MechanismRequest.voltage(
+            config.name, config.resource(), intent.value(), owner, context.cycleId()));
       }
       case HOME -> {
         activeMode = MechanismIntent.Mode.HOME;
         grantedGoal = null;
-        outputs.putMechanism(requestForHome(owner, context.cycleId()));
+        outputs.propose(requestForHome(owner, context.cycleId()));
       }
       case IDLE -> {
         activeMode = MechanismIntent.Mode.IDLE;
         grantedGoal = null;
-        outputs.putMechanism(requestForIdle(owner, context.cycleId()));
+        outputs.propose(requestForIdle(owner, context.cycleId()));
       }
     }
   }
 
   @Override
-  public void commit(CycleContext context, CycleInputs inputs, ProposedOutputs outputs) {
-    MechanismRequest request = outputs.mechanism(config.name);
+  public void commit(CycleContext context, CycleInputs inputs, CommittedOutputs committed) {
+    // The runtime's CommitGate already verified owner, resource and cycle. This is the only place
+    // IO is written.
+    MechanismRequest request = committed.mechanism(config.name);
     if (request == null) {
-      return;
-    }
-    if (activeOwner != null && request.ownerId() != null && !activeOwner.equals(request.ownerId())) {
-      Logger.recordOutput("Control/" + config.name + "/StaleRequestDropped", true);
       return;
     }
 
@@ -237,33 +275,31 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
     }
     onRequestCommitted(request);
 
-    Logger.recordOutput("Control/" + config.name + "/ProposedMode", request.mode().name());
-    Logger.recordOutput("Control/" + config.name + "/ProposedValue", request.value());
-    Logger.recordOutput("Control/" + config.name + "/SafeResponse", request.safeResponse().name());
+    Logger.recordOutput(keyProposedMode, request.mode().name());
+    Logger.recordOutput(keyCommittedValue, request.value());
+    Logger.recordOutput(keySafeResponse, request.safeResponse().name());
 
     // Publish is not a fifth stage: the committed state and its limiting reason are logged here.
-    Logger.recordOutput("Mechanisms/" + config.name + "/Goal", grantedGoal == null ? "NONE" : grantedGoal.name());
-    Logger.recordOutput(
-        "Mechanisms/" + config.name + "/GoalValue",
-        grantedGoal == null ? 0.0 : goalValue(grantedGoal));
-    Logger.recordOutput("Mechanisms/" + config.name + "/Mode", activeMode.name());
-    Logger.recordOutput("Mechanisms/" + config.name + "/Readiness/Valid", readiness.valid());
-    Logger.recordOutput("Mechanisms/" + config.name + "/Readiness/AtSetpoint", readiness.atSetpoint());
-    Logger.recordOutput("Mechanisms/" + config.name + "/Readiness/Error", readiness.error());
-    Logger.recordOutput("Mechanisms/" + config.name + "/Readiness/Tolerance", readiness.tolerance());
-    Logger.recordOutput(
-        "Mechanisms/" + config.name + "/Readiness/StableForSeconds", readiness.stableForSeconds());
-    Logger.recordOutput(
-        "Mechanisms/" + config.name + "/Readiness/LimitingReason", readiness.limitingReason());
-    Logger.recordOutput("Mechanisms/" + config.name + "/Homed", homed);
+    Logger.recordOutput(keyGoal, grantedGoal == null ? "NONE" : grantedGoal.name());
+    Logger.recordOutput(keyGoalValue, grantedGoal == null ? 0.0 : goalValue(grantedGoal));
+    Logger.recordOutput(keyMode, activeMode.name());
+    Logger.recordOutput(keyReadyValid, readiness.valid());
+    Logger.recordOutput(keyReadyAtSetpoint, readiness.atSetpoint());
+    Logger.recordOutput(keyReadyError, readiness.error());
+    Logger.recordOutput(keyReadyTolerance, readiness.tolerance());
+    Logger.recordOutput(keyReadyStableFor, readiness.stableForSeconds());
+    Logger.recordOutput(keyReadyLimitingReason, readiness.limitingReason());
+    Logger.recordOutput(keyHomed, homed);
   }
 
   @Override
   public void onDisable(CycleContext context) {
+    // State only. The configured disabled response is written by the next cycle's commit, after
+    // safety replaces the request because the frozen environment says disabled.
     grantedGoal = null;
     activeMode = MechanismIntent.Mode.IDLE;
     readySinceSeconds = Double.NaN;
-    io.applySafeResponse(config.disabledResponse);
+    activeOwner = null;
   }
 
   public MechanismReadiness readiness() {
@@ -334,8 +370,8 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
     return MechanismCommands.runVoltage(this, intents, volts);
   }
 
-  public Command stop() {
-    return MechanismCommands.stop(this);
+  public Command stopHeld(IntentSubmitter intents) {
+    return MechanismCommands.stopHeld(this, intents);
   }
 
   public Command home(IntentSubmitter intents) {
@@ -358,7 +394,8 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
     if (!config.homingConfigured()) {
       return requestForIdle(ownerId, cycleId);
     }
-    return MechanismRequest.voltage(config.name, config.homingVolts, ownerId, cycleId);
+    return MechanismRequest.voltage(
+        config.name, config.resource(), config.homingVolts, ownerId, cycleId);
   }
 
   protected void updateSpecialState(CycleContext context) {}
@@ -372,7 +409,7 @@ public abstract class SingleMotorMechanism<G extends Enum<G> & SingleMotorMechan
     try {
       return Enum.valueOf(goalType, name);
     } catch (IllegalArgumentException e) {
-      Logger.recordOutput("Mechanisms/" + config.name + "/UnknownGoal", name);
+      Logger.recordOutput(keyUnknownGoal, name);
       return null;
     }
   }

@@ -1,0 +1,107 @@
+package frc.robot.framework.runtime;
+
+import frc.robot.framework.intent.GrantedIntentFrame;
+import frc.robot.framework.intent.Resource;
+import frc.robot.framework.mechanism.MechanismRequest;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.littletonrobotics.junction.Logger;
+
+/**
+ * The commit gate: the runtime's own check that a proposed request is still the request that was
+ * granted for this cycle. It is what makes "one commit point" a property of the code instead of a
+ * code-review habit.
+ *
+ * <p>A request passes when
+ *
+ * <ul>
+ *   <li>its cycle ID is the current cycle,
+ *   <li>its resource is the one it was filed under, and
+ *   <li>either the granted owner for that resource is its owner, or it carries
+ *       {@link MechanismRequest#FALLBACK_OWNER} and the resource has no grant at all.
+ * </ul>
+ *
+ * <p>Anything else is dropped with a logged reason and never reaches IO. Rejections are events: they
+ * are recorded when they occur, not every cycle.
+ */
+public final class CommitGate {
+  private CommitGate() {}
+
+  public record Result(CommittedOutputs committed, List<String> rejections) {}
+
+  public static Result validate(
+      long cycleId, GrantedIntentFrame grants, ProposedOutputs proposed) {
+    Map<String, MechanismRequest> committedByMechanism = new LinkedHashMap<>();
+    List<String> rejections = new ArrayList<>();
+
+    for (Map.Entry<Resource, MechanismRequest> entry : proposed.requests().entrySet()) {
+      Resource resource = entry.getKey();
+      MechanismRequest request = entry.getValue();
+      String reason = rejectReason(cycleId, grants, resource, request);
+      if (reason != null) {
+        rejections.add(resource.name() + ":" + request.mechanism() + "=" + reason);
+        Logger.recordOutput(
+            "Control/" + request.mechanism() + "/RejectedReason", reason);
+        Logger.recordOutput("Control/" + request.mechanism() + "/RejectedOwner", request.ownerId());
+        Logger.recordOutput(
+            "Control/" + request.mechanism() + "/RejectedCycleId", request.cycleId());
+        continue;
+      }
+      committedByMechanism.put(request.mechanism(), request);
+    }
+
+    long driveCycle = proposed.driveCycleId();
+    String driveOwner = proposed.driveOwner();
+    boolean driveIsFallback =
+        MechanismRequest.FALLBACK_OWNER.equals(driveOwner)
+            && !grants.owns(Resource.DRIVE_TRANSLATION, driveOwner)
+            && grants.grant(Resource.DRIVE_TRANSLATION).isEmpty()
+            && grants.grant(Resource.DRIVE_ROTATION).isEmpty();
+    boolean driveOk =
+        driveIsFallback
+            || (driveCycle == cycleId
+                && (grants.owns(Resource.DRIVE_TRANSLATION, driveOwner)
+                    || grants.owns(Resource.DRIVE_ROTATION, driveOwner)));
+    if (!driveOk) {
+      rejections.add("DRIVE:" + driveOwner + "=NOT_OWNER_OR_STALE");
+      Logger.recordOutput("Control/Drive/RejectedOwner", driveOwner);
+    }
+
+    if (!rejections.isEmpty()) {
+      Logger.recordOutput("Runtime/CommitRejections", rejections.toArray(String[]::new));
+    }
+    return new Result(
+        new CommittedOutputs(
+            cycleId,
+            committedByMechanism,
+            driveOk ? proposed.driveSpeeds() : new edu.wpi.first.math.kinematics.ChassisSpeeds()),
+        List.copyOf(rejections));
+  }
+
+  private static String rejectReason(
+      long cycleId, GrantedIntentFrame grants, Resource resource, MechanismRequest request) {
+    boolean valueMode =
+        request.mode() == MechanismRequest.Mode.VOLTAGE
+            || request.mode() == MechanismRequest.Mode.VELOCITY
+            || request.mode() == MechanismRequest.Mode.POSITION;
+    if (valueMode && !request.isFinite()) {
+      return "NON_FINITE";
+    }
+    if (request.cycleId() != cycleId) {
+      return "STALE_CYCLE";
+    }
+    if (!resource.equals(request.resource())) {
+      return "RESOURCE_MISMATCH";
+    }
+    if (grants.owns(resource, request.ownerId())) {
+      return null;
+    }
+    if (MechanismRequest.FALLBACK_OWNER.equals(request.ownerId())
+        && grants.grant(resource).isEmpty()) {
+      return null;
+    }
+    return "NOT_OWNER";
+  }
+}

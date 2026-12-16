@@ -1,10 +1,9 @@
 package frc.robot.game;
 
 import frc.robot.framework.intent.IntentCollector;
+import frc.robot.framework.runtime.CommittedOutputs;
 import frc.robot.framework.runtime.ControlParticipant;
 import frc.robot.framework.runtime.CycleContext;
-import frc.robot.framework.runtime.ProposedOutputs;
-import frc.robot.framework.safety.SafetyState;
 import frc.robot.framework.snapshot.CycleInputs;
 import java.util.List;
 import org.littletonrobotics.junction.Logger;
@@ -36,7 +35,8 @@ public final class GameCoordinator implements ControlParticipant {
   }
 
   @Override
-  public void commit(CycleContext context, CycleInputs inputs, ProposedOutputs outputs) {
+  public void commit(CycleContext context, CycleInputs inputs, CommittedOutputs committed) {
+    // Game state is presentation here: the coordinator proposes no actuator request.
     Logger.recordOutput("Game/Phase", model.phase().name());
     Logger.recordOutput("Game/ScoringAllowed", model.scoringAllowed(inputs));
   }

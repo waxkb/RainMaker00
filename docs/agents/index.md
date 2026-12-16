@@ -46,6 +46,9 @@ If your change spans two rows, read both cards; they are each under ~1k tokens.
 | Keyword | Where it lives |
 | --- | --- |
 | `Validity`, `STALE`, `UNKNOWN`, `NaN`, freshness | `04#41-observation-envelope`, `04#42-time-domains` |
+| incumbency tie-break, commit gate, stale-write rejection | `04#53-conflicts-displacement-and-fallback`, `04#3-the-per-cycle-data-contract` |
+| replay-clock deadline, `withTimeout` in decision code | `06#21-boundary` |
+| what is enforceable first, deferred-with-trigger | `06#12-compliance-in-stages`, `06#11-what-is-deliberately-not-required` |
 | stale write, displaced owner, cleanup that writes state | `04#52-ownership-and-releases`, `03#33-scoped-commands` |
 | two commands want one resource, `CONFLICT` | `04#53-conflicts-displacement-and-fallback` |
 | `COAST`, `BRAKE`, `ACTIVE_HOLD`, `NO_OUTPUT` | `04#62-mechanism-specific-safe-responses` |

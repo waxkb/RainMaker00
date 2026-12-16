@@ -13,8 +13,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The properties that keep the arbiter small: priority decides, permutation does not matter, an
- * equal-priority conflict grants nobody, and a multi-resource candidate is all-or-nothing.
+ * The properties that keep the arbiter small: priority decides, permutation does not matter, a tie at
+ * the top is broken by incumbency, a tie between non-incumbents grants nobody, and a multi-resource
+ * candidate is all-or-nothing.
  */
 class ArbiterPropertyTest {
   private record Payload(String name) implements IntentPayload {}
@@ -42,6 +43,38 @@ class ArbiterPropertyTest {
             .resolve(1L, List.of(request("a", 300, Resource.SHOOTER), request("b", 300, Resource.SHOOTER)));
 
     assertTrue(frame.grant(Resource.SHOOTER).isEmpty());
+  }
+
+  @Test
+  void incumbentKeepsResourceOnEqualPriorityTie() {
+    IntentArbiter arbiter = new IntentArbiter();
+
+    GrantedIntentFrame first = arbiter.resolve(1L, List.of(request("held", 300, Resource.FEED)));
+    assertEquals("held", first.grant(Resource.FEED).orElseThrow().ownerId());
+
+    // A second candidate at the same priority arrives while the first is still submitting: the
+    // incumbent keeps the resource, so a held driver action does not drop out for a cycle.
+    GrantedIntentFrame tie =
+        arbiter.resolve(
+            2L, List.of(request("held", 300, Resource.FEED), request("newcomer", 300, Resource.FEED)));
+    assertEquals("held", tie.grant(Resource.FEED).orElseThrow().ownerId());
+
+    // Order in the candidate list does not change the tie-break.
+    GrantedIntentFrame reversed =
+        arbiter.resolve(
+            3L, List.of(request("newcomer", 300, Resource.FEED), request("held", 300, Resource.FEED)));
+    assertEquals("held", reversed.grant(Resource.FEED).orElseThrow().ownerId());
+  }
+
+  @Test
+  void sameOwnerDuplicateCollapsesToOneBid() {
+    IntentRequest one = request("solo", 300, Resource.FEED);
+    IntentRequest two = new IntentRequest(
+        "solo", ResourceSet.of(Resource.FEED), new Payload("solo"), 200);
+
+    GrantedIntentFrame frame = new IntentArbiter().resolve(1L, List.of(one, two));
+    assertEquals("solo", frame.grant(Resource.FEED).orElseThrow().ownerId());
+    assertEquals(300, frame.grant(Resource.FEED).orElseThrow().request().priority());
   }
 
   @Test

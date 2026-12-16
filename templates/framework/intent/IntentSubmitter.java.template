@@ -1,12 +1,27 @@
 package frc.robot.framework.intent;
 
+import frc.robot.framework.time.TimeSource;
+
 /**
  * The only bridge commands use to reach the arbiter. Commands submit a candidate every cycle they
  * want a resource; they never call a mechanism output method. When a command ends it simply stops
  * submitting, and the resource is re-arbitrated in the next cycle.
+ *
+ * <p>It also carries the replay-aware clock, so a command deadline can be written against logged
+ * time instead of WPILib's wall-clock {@code withTimeout}/{@code deadlineFor} helpers.
  */
 public final class IntentSubmitter {
+  private final TimeSource time;
   private IntentCollector collector;
+
+  public IntentSubmitter(TimeSource time) {
+    this.time = time;
+  }
+
+  /** The one clock a decision-affecting deadline or debounce may use. */
+  public TimeSource time() {
+    return time;
+  }
 
   public void beginCycle(IntentCollector collector) {
     this.collector = collector;

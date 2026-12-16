@@ -9,8 +9,11 @@ import frc.robot.framework.snapshot.CycleInputs;
  * Hooks for a runtime service or mechanism. There is one hook per stage of the four-stage cycle, and
  * an implementation overrides only the stages it participates in.
  *
- * <p>Only {@link #commit} may write hardware. {@code periodic()} on a WPILib Subsystem is
- * deliberately not part of this contract.
+ * <p>Only {@link #commit} may write hardware — and it receives {@link CommittedOutputs}, already
+ * validated by {@link CommitGate} against the grants of this cycle. {@code periodic()} on a WPILib
+ * Subsystem is deliberately not part of this contract, and neither is {@link #onDisable}: cleanup
+ * and mode transitions clear state, they never write a mechanism. The next cycle's disabled response
+ * is committed by the normal path (safety replaces every request once {@code enabled} is false).
  */
 public interface ControlParticipant {
   /** Acquire: refresh inputs, validate/fuse, contribute this participant's frozen state. */
@@ -28,9 +31,10 @@ public interface ControlParticipant {
       GrantedIntentFrame grants,
       ProposedOutputs outputs) {}
 
-  /** Commit: the one place an actuator write may happen, with owner/cycle provenance. */
-  default void commit(CycleContext context, CycleInputs inputs, ProposedOutputs outputs) {}
+  /** Commit: write only this participant's validated requests. The one place IO may be written. */
+  default void commit(CycleContext context, CycleInputs inputs, CommittedOutputs committed) {}
 
+  /** Clear this participant's own state. Never writes an actuator; see the class comment. */
   default void onDisable(CycleContext context) {}
 
   default void onEnable(CycleContext context) {}

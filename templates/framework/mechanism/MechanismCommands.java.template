@@ -11,9 +11,24 @@ import frc.robot.framework.intent.ResourceSet;
 import java.util.function.Supplier;
 
 /**
- * Command adapters from WPILib lifecycle to intent submission. Commands never call MotorIO. They
- * submit a candidate every cycle they run and simply stop submitting when they end; the arbiter
- * re-acquires the resource for the next winner.
+ * Command adapters from WPILib lifecycle to intent submission. Commands never call MotorIO, and they
+ * do not declare WPILib requirement ownership on it either: a mechanism
+ * whose authority is a declared {@code Resource} is owned by the arbiter only. Two ownership systems
+ * on one authority disagree on the cycle a command starts or is interrupted, and the scheduler would
+ * win silently.
+ *
+ * <p>Consequences of one ownership system, and how the common cases are handled here:
+ *
+ * <ul>
+ *   <li>A command ends by its own condition (release, goal reached, phase end) and stops submitting;
+ *       the resource is re-arbitrated next cycle.
+ *   <li>A stop/eject control is an ordinary candidate at {@code PRIORITY_MANUAL_OVERRIDE}
+ *       ({@link #stopHeld}); it wins by policy instead of cancelling another command by name.
+ *   <li>A deadline that can change a committed decision is measured with the replay-aware clock
+ *       ({@link IntentSubmitter#time()}), not with WPILib's wall-clock {@code withTimeout} /
+ *       {@code deadlineFor} / {@code raceWith}, because those read {@code Timer.getFPGATimestamp()}
+ *       and diverge in replay.
+ * </ul>
  */
 public final class MechanismCommands {
   private MechanismCommands() {}
@@ -36,9 +51,14 @@ public final class MechanismCommands {
 
   public static <G extends Enum<G> & SingleMotorMechanism.Goal> Command goToAndWait(
       SingleMotorMechanism<G> mechanism, IntentSubmitter intents, G goal, double timeoutSeconds) {
-    return runGoal(mechanism, intents, goal)
-        .until(() -> mechanism.atGoal(goal))
-        .withTimeout(timeoutSeconds)
+    return new DeadlineGoalCommand<>(
+            mechanism,
+            intents,
+            () -> MechanismIntent.goal(mechanism.getName(), goal.name()),
+            IntentRequest.PRIORITY_PRIMARY,
+            goal.name(),
+            goal,
+            timeoutSeconds)
         .withName(mechanism.getName() + " go to " + goal.name());
   }
 
@@ -55,14 +75,27 @@ public final class MechanismCommands {
         .withName(mechanism.getName() + " manual voltage");
   }
 
-  public static Command stop(SingleMotorMechanism<?> mechanism) {
-    // Interrupting the owner ends its command, so it stops submitting next cycle and the
-    // resource is re-arbitrated; no stale cleanup write is possible.
-    return Commands.runOnce(() -> {}, mechanism)
+  /**
+   * Hold-to-stop / eject-style override. It submits an idle intent at the manual-override tier while
+   * it runs, so it wins the resource by policy and the previous owner simply loses arbitration next
+   * cycle. Nothing is cancelled by name and nothing writes a mechanism on cleanup.
+   */
+  public static Command stopHeld(SingleMotorMechanism<?> mechanism, IntentSubmitter intents) {
+    return new IntentCommand(
+            mechanism,
+            intents,
+            () -> MechanismIntent.idle(mechanism.getName()),
+            IntentRequest.PRIORITY_MANUAL_OVERRIDE,
+            "STOP")
         .withName(mechanism.getName() + " stop");
   }
 
   public static Command home(SingleMotorMechanism<?> mechanism, IntentSubmitter intents) {
+    return home(mechanism, intents, 3.0);
+  }
+
+  public static Command home(
+      SingleMotorMechanism<?> mechanism, IntentSubmitter intents, double timeoutSeconds) {
     if (!mechanism.config().homingConfigured()) {
       return Commands.print(mechanism.getName() + " has no homing configured")
           .ignoringDisable(true)
@@ -75,20 +108,21 @@ public final class MechanismCommands {
           .ignoringDisable(true)
           .withName(mechanism.getName() + " home blocked");
     }
-    return new IntentCommand(
+    return new DeadlineCommand(
             mechanism,
             intents,
             () -> MechanismIntent.home(mechanism.getName()),
             IntentRequest.PRIORITY_MANUAL_OVERRIDE,
-            "HOME")
-        .until(mechanism::isHomed)
-        .withTimeout(3.0)
+            "HOME",
+            mechanism::isHomed,
+            timeoutSeconds)
         .withName(mechanism.getName() + " home");
   }
 
-  private static final class IntentCommand extends Command {
+  /** Submits a candidate every cycle it runs and stops submitting when it ends. */
+  private static class IntentCommand extends Command {
     private final SingleMotorMechanism<?> mechanism;
-    private final IntentSubmitter intents;
+    protected final IntentSubmitter intents;
     private final Supplier<IntentPayload> payload;
     private final int priority;
 
@@ -102,10 +136,9 @@ public final class MechanismCommands {
       this.intents = intents;
       this.payload = payload;
       this.priority = priority;
-      // The owner string is the only identity: the arbiter needs nothing else, and the commit path
+      // The owner string is the only identity: the arbiter needs nothing else, and the commit gate
       // uses the same value to reject a stale or displaced write.
       setName(mechanism.ownerId() + "/" + requestKey);
-      addRequirements(mechanism);
     }
 
     @Override
@@ -125,6 +158,99 @@ public final class MechanismCommands {
     @Override
     public boolean isFinished() {
       return false;
+    }
+  }
+
+  /** A goal wait with a deadline measured on the replay-aware clock. */
+  private static final class DeadlineGoalCommand<G extends Enum<G> & SingleMotorMechanism.Goal>
+      extends DeadlineCommand {
+    private final SingleMotorMechanism<G> mechanism;
+    private final G goal;
+
+    private DeadlineGoalCommand(
+        SingleMotorMechanism<G> mechanism,
+        IntentSubmitter intents,
+        Supplier<IntentPayload> payload,
+        int priority,
+        String requestKey,
+        G goal,
+        double timeoutSeconds) {
+      super(
+          mechanism,
+          intents,
+          payload,
+          priority,
+          requestKey,
+          () -> mechanism.atGoal(goal),
+          timeoutSeconds);
+      this.mechanism = mechanism;
+      this.goal = goal;
+    }
+
+    @Override
+    public boolean isFinished() {
+      return mechanism.atGoal(goal) || super.timedOut();
+    }
+  }
+
+  /**
+   * Base for a goal wait that ends on measured state or on a replay-clock deadline. A wall-clock
+   * {@code withTimeout} would read {@code Timer.getFPGATimestamp()} inside WPILib and diverge in
+   * replay; this reads the runtime's {@code TimeSource}.
+   */
+  private static class DeadlineCommand extends Command {
+    private final SingleMotorMechanism<?> mechanism;
+    private final IntentSubmitter intents;
+    private final Supplier<IntentPayload> payload;
+    private final int priority;
+    private final java.util.function.BooleanSupplier done;
+    private final double timeoutSeconds;
+    private double startSeconds = Double.NaN;
+
+    private DeadlineCommand(
+        SingleMotorMechanism<?> mechanism,
+        IntentSubmitter intents,
+        Supplier<IntentPayload> payload,
+        int priority,
+        String requestKey,
+        java.util.function.BooleanSupplier done,
+        double timeoutSeconds) {
+      this.mechanism = mechanism;
+      this.intents = intents;
+      this.payload = payload;
+      this.priority = priority;
+      this.done = done;
+      this.timeoutSeconds = timeoutSeconds;
+      setName(mechanism.ownerId() + "/" + requestKey);
+    }
+
+    @Override
+    public void initialize() {
+      startSeconds = intents.time().nowSeconds();
+    }
+
+    @Override
+    public void execute() {
+      intents.submit(new IntentRequest(
+          mechanism.ownerId(),
+          ResourceSet.of(mechanism.config().resource),
+          payload.get(),
+          priority));
+    }
+
+    protected boolean timedOut() {
+      return Double.isNaN(startSeconds)
+          || intents.time().nowSeconds() - startSeconds >= timeoutSeconds;
+    }
+
+    @Override
+    public boolean isFinished() {
+      return done.getAsBoolean() || timedOut();
+    }
+
+    @Override
+    public void end(boolean interrupted) {
+      // Stop submitting; ownership is re-arbitrated in the next cycle.
     }
   }
 }

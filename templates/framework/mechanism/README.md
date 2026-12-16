@@ -17,7 +17,10 @@ It provides:
 
 The kit does not own arbitration. `SingleMotorMechanism.acquire()` refreshes inputs and publishes the
 frozen mechanism state; `constrain()` reads a granted `MechanismIntent` and produces a
-`MechanismRequest`; `commit()` is the only place it touches IO.
+`MechanismRequest` (carrying its `Resource`, owner and cycle ID); `commit()` receives a `CommittedOutputs`
+already validated by the runtime's `CommitGate` and is the only place it touches IO. `onDisable()` clears
+state and writes nothing; `MechanismCommands` never uses `addRequirements()`/`requires()` on a mechanism
+and measures deadlines with the replay-aware clock.
 
 ## Picking an adapter
 

@@ -2,25 +2,66 @@ package frc.robot.game;
 
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
-import edu.wpi.first.wpilibj2.command.Subsystem;
 import frc.robot.framework.intent.IntentRequest;
 import frc.robot.framework.intent.IntentSubmitter;
 
-/** Adapts a WPILib command lifecycle to one intent candidate. */
+/**
+ * Adapts a WPILib command lifecycle to one intent candidate.
+ *
+ * <p>It takes no {@code Subsystem} requirement: the candidate set and the arbiter are the only
+ * ownership of a resource-governed authority, so a game command cannot also cancel another command
+ * through WPILib's requirement layer. A bounded hold is measured with the replay-aware clock, not
+ * with {@code withTimeout}.
+ */
 public final class GameCommands {
   private final IntentSubmitter intents;
-  private final Subsystem requirement;
 
-  public GameCommands(IntentSubmitter intents, Subsystem requirement) {
+  public GameCommands(IntentSubmitter intents) {
     this.intents = intents;
-    this.requirement = requirement;
   }
 
+  /** Submits while the binding is held; release simply stops submitting. */
   public Command holdIntent(IntentRequest request) {
     return Commands.runEnd(
             () -> intents.submit(request),
-            () -> {}, // stop submitting; ownership is re-arbitrated next cycle
-            requirement)
+            () -> {}) // stop submitting; ownership is re-arbitrated next cycle
         .withName(request.ownerId());
+  }
+
+  /** Submits while held, up to a maximum duration measured on the replay clock. */
+  public Command holdIntentFor(IntentRequest request, double maxSeconds) {
+    return new TimedHoldCommand(request, maxSeconds).withName(request.ownerId());
+  }
+
+  private final class TimedHoldCommand extends Command {
+    private final IntentRequest request;
+    private final double maxSeconds;
+    private double startSeconds = Double.NaN;
+
+    private TimedHoldCommand(IntentRequest request, double maxSeconds) {
+      this.request = request;
+      this.maxSeconds = maxSeconds;
+    }
+
+    @Override
+    public void initialize() {
+      startSeconds = intents.time().nowSeconds();
+    }
+
+    @Override
+    public void execute() {
+      intents.submit(request);
+    }
+
+    @Override
+    public boolean isFinished() {
+      return Double.isNaN(startSeconds)
+          || intents.time().nowSeconds() - startSeconds >= maxSeconds;
+    }
+
+    @Override
+    public void end(boolean interrupted) {
+      // Stop submitting; ownership is re-arbitrated next cycle.
+    }
   }
 }

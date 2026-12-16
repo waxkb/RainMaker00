@@ -3,9 +3,14 @@ package frc.robot.framework.intent;
 /**
  * A candidate for one control cycle, identified by its owner string.
  *
- * <p>Ownership is decided by priority: the highest declared priority wins a resource, and two
- * candidates at the same priority are a configuration error that grants neither. A command owns a
- * resource only while it is the winning candidate; when it ends it simply stops submitting.
+ * <p>Ownership is decided per resource and per cycle. The highest declared priority wins. A tie at
+ * the top is broken by incumbency — the candidate that owned the resource last cycle keeps it — and
+ * a tie between two candidates that are neither the incumbent grants neither and is logged as a
+ * configuration error. A command owns a resource only while it is the winning candidate; when it
+ * ends it simply stops submitting. See §5.2–5.3 of the runtime spec.
+ *
+ * <p>Priority tiers are policy, not an enum substitute: a season may pass its own ints. The
+ * constants below are the default shape of the tier table.
  */
 public record IntentRequest(
     String ownerId,

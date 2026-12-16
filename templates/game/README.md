@@ -10,5 +10,7 @@ hardware.
 - `autos/`: stable metadata and filtering.
 
 Dead time between behaviors is removed with lead-time constants inside command composition
-(`deadlineFor`, `alongWith`), not with a scheduler. The composition root constructs these with
+(`alongWith`, `andThen`, and a replay-clock deadline for the bounded wait — never `withTimeout`/
+`deadlineFor`, which read wall time), not with a scheduler. `GameCommands` takes no `Subsystem`: the
+arbiter is the only owner of a resource-governed mechanism. The composition root constructs these with
 `GameServices`. Nothing below `game` imports it.

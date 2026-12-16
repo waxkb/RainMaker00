@@ -27,11 +27,12 @@ public final class GameOI {
         MechanismIntent.goal("Flywheel", "SHOOT"),
         config.priority("scoring", IntentRequest.PRIORITY_PRIMARY))));
 
-    operator.start().onTrue(commands.holdIntent(new IntentRequest(
+    operator.start().onTrue(commands.holdIntentFor(new IntentRequest(
         "oi/eject",
         ResourceSet.of(Resource.INTAKE),
         MechanismIntent.goal("Intake", "EJECT"),
-        config.priority("eject", IntentRequest.PRIORITY_MANUAL_OVERRIDE))).withTimeout(0.2));
+        config.priority("eject", IntentRequest.PRIORITY_MANUAL_OVERRIDE)),
+        0.2));
   }
 
   public double driverX() {

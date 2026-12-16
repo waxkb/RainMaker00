@@ -22,11 +22,18 @@ import org.littletonrobotics.junction.Logger;
  * Acquire  -> sample, validate/fuse, freeze cycle inputs
  * Decide   -> safety assessment, scheduler, candidates, one owner per resource
  * Constrain -> granted intent becomes a reference, then limits/interlocks/responses
- * Commit   -> one request per actuator, owner/cycle checked, logged
+ * Commit   -> CommitGate validates owner/resource/cycle; participants write only what passed
  * </pre>
  *
  * <p>The safety verdict is not part of the frozen inputs: it is computed from them at the start of
- * {@code Decide} and passed explicitly to the stages that need it.
+ * {@code Decide} and passed explicitly to the stages that need it. {@code assess} reads only the
+ * frozen inputs, so it does not matter whether it runs before or after the scheduler; the output
+ * projection ({@code resolve}) runs in {@code Constrain}, after arbitration.
+ *
+ * <p>Disable is not a write path: when the frozen environment says the robot is disabled, the
+ * candidate set is emptied (no ordinary ownership survives), {@code Constrain} produces each
+ * mechanism's fallback request, safety replaces it with the configured disabled response, and the
+ * normal commit path issues it. {@link #onDisable} only clears participant state.
  */
 public final class DeterministicRuntime {
   private final TimeSource time;
@@ -37,7 +44,7 @@ public final class DeterministicRuntime {
   private final IntentArbiter arbiter;
   private final IntentSubmitter submitter;
   private final SafetyManager safetyManager;
-  private final StageTimer timer = new StageTimer();
+  private final StageTimer timer = new StageTimer("Runtime/StageDurations");
 
   private long cycleId;
   private double previousTimestamp = Double.NaN;
@@ -65,10 +72,9 @@ public final class DeterministicRuntime {
   public void run() {
     double now = time.nowSeconds();
     CycleContext context = new CycleContext(++cycleId, now, nominalPeriodSeconds, time);
-    timer.clear();
 
     // ---- Acquire -------------------------------------------------------
-    timer.start("Acquire", now);
+    timer.start(StageTimer.Stage.ACQUIRE, now);
     environmentIO.updateInputs(environment);
     Logger.processInputs("Robot/Environment", environment);
 
@@ -78,10 +84,10 @@ public final class DeterministicRuntime {
       participant.acquire(context, builder);
     }
     inputs = builder.build();
-    timer.stop("Acquire", time.nowSeconds());
+    timer.stop(StageTimer.Stage.ACQUIRE, time.nowSeconds());
 
     // ---- Decide --------------------------------------------------------
-    timer.start("Decide", time.nowSeconds());
+    timer.start(StageTimer.Stage.DECIDE, time.nowSeconds());
     safety = safetyManager.assess(inputs);
 
     IntentCollector intents = new IntentCollector();
@@ -92,28 +98,32 @@ public final class DeterministicRuntime {
     }
     submitter.endCycle();
 
-    grants = arbiter.resolve(cycleId, intents.requests());
-    timer.stop("Decide", time.nowSeconds());
+    // Disable clears ordinary ownership in one place: no candidate survives it.
+    grants = inputs.environment().enabled
+        ? arbiter.resolve(cycleId, intents.requests())
+        : GrantedIntentFrame.empty(cycleId);
+    timer.stop(StageTimer.Stage.DECIDE, time.nowSeconds());
 
     // ---- Constrain -----------------------------------------------------
-    timer.start("Constrain", time.nowSeconds());
+    timer.start(StageTimer.Stage.CONSTRAIN, time.nowSeconds());
     ProposedOutputs proposed = new ProposedOutputs();
     for (ControlParticipant participant : participants) {
       participant.constrain(context, inputs, safety, grants, proposed);
     }
     ProposedOutputs legal = safetyManager.resolve(inputs, safety, proposed);
-    timer.stop("Constrain", time.nowSeconds());
+    CommitGate.Result gate = CommitGate.validate(cycleId, grants, legal);
+    timer.stop(StageTimer.Stage.CONSTRAIN, time.nowSeconds());
 
     // ---- Commit --------------------------------------------------------
-    timer.start("Commit", time.nowSeconds());
+    timer.start(StageTimer.Stage.COMMIT, time.nowSeconds());
     for (ControlParticipant participant : participants) {
-      participant.commit(context, inputs, legal);
+      participant.commit(context, inputs, gate.committed());
     }
     Logger.recordOutput("Runtime/CycleId", cycleId);
     Logger.recordOutput("Runtime/DecisionTimestampSeconds", now);
     Logger.recordOutput("Runtime/NominalPeriodSeconds", nominalPeriodSeconds);
-    timer.stop("Commit", time.nowSeconds());
-    timer.log("Runtime/StageDurations");
+    timer.stop(StageTimer.Stage.COMMIT, time.nowSeconds());
+    timer.log();
 
     previousTimestamp = now;
   }
@@ -130,6 +140,10 @@ public final class DeterministicRuntime {
     return grants;
   }
 
+  /**
+   * Clears ordinary ownership and participant state. Never writes an actuator: disabled responses
+   * are committed by the next cycle (see the class comment).
+   */
   public void onDisable() {
     CycleContext context =
         new CycleContext(cycleId, time.nowSeconds(), nominalPeriodSeconds, time);

@@ -1,5 +1,6 @@
 package frc.robot.framework.safety;
 
+import frc.robot.framework.intent.Resource;
 import frc.robot.framework.mechanism.MechanismRequest;
 import frc.robot.framework.observation.Validity;
 import frc.robot.framework.runtime.ProposedOutputs;
@@ -20,6 +21,10 @@ import java.util.Map;
  * limit table (condition → reduced speed/current/region) and the brownout shed order here as the
  * robot acquires them. Capabilities are logged for the dashboard; what constrains the output is this
  * class.
+ *
+ * <p>{@link #assess} reads the frozen inputs only, never the proposed requests: that is why it can
+ * run at the start of {@code Decide} and still be the verdict for the candidates the scheduler
+ * produces later in the same stage. {@link #resolve} is the projection and runs in {@code Constrain}.
  */
 public final class DefaultSafetyManager implements SafetyManager {
   private final Map<String, SafeResponse> feedbackLossResponses;
@@ -57,26 +62,28 @@ public final class DefaultSafetyManager implements SafetyManager {
   public ProposedOutputs resolve(
       CycleInputs inputs, SafetyState safety, ProposedOutputs proposed) {
     ProposedOutputs resolved = new ProposedOutputs();
-    resolved.setDriveSpeeds(proposed.driveSpeeds());
+    resolved.proposeDrive(proposed.driveSpeeds(), proposed.driveOwner(), proposed.driveCycleId());
 
-    for (Map.Entry<String, MechanismRequest> entry : proposed.mechanisms().entrySet()) {
-      String name = entry.getKey();
+    for (Map.Entry<Resource, MechanismRequest> entry : proposed.requests().entrySet()) {
+      String name = entry.getValue().mechanism();
       MechanismRequest request = entry.getValue();
       MechanismRequest safe =
           MechanismRequest.safe(
               name,
+              request.resource(),
               disabledResponses.getOrDefault(name, SafeResponse.BRAKE_NO_TORQUE),
               request.ownerId(),
               request.cycleId());
       MechanismRequest feedbackLoss =
           MechanismRequest.safe(
               name,
+              request.resource(),
               feedbackLossResponses.getOrDefault(name, SafeResponse.BRAKE_NO_TORQUE),
               request.ownerId(),
               request.cycleId());
 
       if (!inputs.environment().enabled) {
-        resolved.putMechanism(safe);
+        resolved.propose(safe);
         continue;
       }
 
@@ -88,9 +95,9 @@ public final class DefaultSafetyManager implements SafetyManager {
               || request.mode() == MechanismRequest.Mode.IDLE;
 
       if (!request.isFinite() || (needsFeedback && !feedbackValid)) {
-        resolved.putMechanism(feedbackLoss);
+        resolved.propose(feedbackLoss);
       } else {
-        resolved.putMechanism(request);
+        resolved.propose(request);
       }
     }
     return resolved;

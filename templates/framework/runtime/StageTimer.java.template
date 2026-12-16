@@ -1,33 +1,54 @@
 package frc.robot.framework.runtime;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import org.littletonrobotics.junction.Logger;
 
-/** Preallocated-ish stage timing for the runtime. Keep this out of decision logic. */
+/**
+ * Stage timing for the runtime. Preallocated arrays and precomputed log keys: no per-cycle
+ * allocation, no string building. Keep this out of decision logic.
+ */
 public final class StageTimer {
-  private final Map<String, Double> starts = new LinkedHashMap<>();
-  private final Map<String, Double> durations = new LinkedHashMap<>();
+  public enum Stage {
+    ACQUIRE("Acquire"),
+    DECIDE("Decide"),
+    CONSTRAIN("Constrain"),
+    COMMIT("Commit");
 
-  public void start(String stage, double timestampSeconds) {
-    starts.put(stage, timestampSeconds);
-  }
+    private final String key;
 
-  public void stop(String stage, double timestampSeconds) {
-    Double start = starts.get(stage);
-    if (start != null) {
-      durations.put(stage, timestampSeconds - start);
+    Stage(String key) {
+      this.key = key;
     }
   }
 
-  public void log(String prefix) {
-    for (Map.Entry<String, Double> entry : durations.entrySet()) {
-      Logger.recordOutput(prefix + "/" + entry.getKey(), entry.getValue());
+  private final double[] starts = new double[Stage.values().length];
+  private final double[] durations = new double[Stage.values().length];
+  private final String[] logKeys = new String[Stage.values().length];
+
+  public StageTimer(String prefix) {
+    java.util.Arrays.fill(starts, Double.NaN);
+    java.util.Arrays.fill(durations, Double.NaN);
+    for (Stage stage : Stage.values()) {
+      logKeys[stage.ordinal()] = prefix + "/" + stage.key;
     }
   }
 
-  public void clear() {
-    starts.clear();
-    durations.clear();
+  public void start(Stage stage, double timestampSeconds) {
+    starts[stage.ordinal()] = timestampSeconds;
+  }
+
+  public void stop(Stage stage, double timestampSeconds) {
+    double start = starts[stage.ordinal()];
+    if (!Double.isNaN(start)) {
+      durations[stage.ordinal()] = timestampSeconds - start;
+    }
+  }
+
+  public void log() {
+    for (Stage stage : Stage.values()) {
+      double duration = durations[stage.ordinal()];
+      if (!Double.isNaN(duration)) {
+        Logger.recordOutput(logKeys[stage.ordinal()], duration);
+      }
+    }
   }
 }

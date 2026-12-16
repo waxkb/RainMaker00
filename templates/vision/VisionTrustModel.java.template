@@ -6,8 +6,10 @@ import edu.wpi.first.math.numbers.N3;
 
 /**
  * Distance-calibrated trust. One standard deviation per axis, interpolated by tag distance from a
- * tape-measure sweep at three ranges; theta is high for a gyro-constrained solve. Smaller standard
- * deviation means more trust.
+ * tape-measure sweep; the curve is built from some ranges and checked against the ranges held out of
+ * the fit, so a bad curve is visible instead of circular. Distance is the main term; add angle, tag
+ * count or motion terms only when error at a held-out distance says the curve is wrong. Theta is
+ * high for a gyro-constrained solve. Smaller standard deviation means more trust.
  */
 public interface VisionTrustModel {
   Matrix<N3, N1> standardDeviations(PoseObservation observation);

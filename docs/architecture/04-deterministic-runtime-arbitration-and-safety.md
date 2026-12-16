@@ -43,7 +43,7 @@ Device-local control for the fastest servo loops; one deterministic robot loop f
 | Work | Normal execution | Contract |
 | --- | --- | --- |
 | Motor servo | CTRE/REV controller | Highest-rate feedback stays on-device; the robot sends references and limits |
-| Robot control and arbitration | Fixed 20 ms period initially | 10 ms only after on-roboRIO jitter/overrun gates pass |
+| Robot control and arbitration | Fixed 20 ms period initially | 10 ms only after you have measured jitter and overrun on this robot and written down the number you accepted (a decision, not a spec gate) |
 | Physics simulation | Fixed 1–4 ms integrator where needed | Deterministic substeps per cycle, never variable wall-clock steps |
 
 Camera acquisition and logging are IO-adapter concerns
@@ -77,7 +77,7 @@ through `CommandScheduler` registration.
    safety projection and mechanism-specific fault responses
 
 4. Commit
-   validate finite values, units, granted owner and current cycle ID
+   validate finite values, units, granted owner, resource and current cycle ID
    issue one request per actuator; retain intended/proposed/committed values for logging
    log the decision trace, safety transitions, stage durations and queue depths; publish a
    throttled live dashboard
@@ -107,12 +107,17 @@ output writes.
   effects appear only in later snapshots.
 - A vision frame drained in cycle `N` may affect pose and targeting in cycle `N`, never retroactively
   modify an earlier decision.
+- Requests are **issued**, not acknowledged. Vendor setpoint APIs are cache writes that report no
+  per-request accept/reject, and none of them exposes when the device acted on the request; what a
+  committed request did is observed in a later snapshot's measured state. Log the issued request
+  (mode, value, owner, cycle) and, where the IO contract exposes it, the measured applied value with
+  the cycle it was observed in. An issued request is never recorded as applied, and a missing refresh
+  is a link fault (§7), not a rejected write.
+- A commit issues every request of a coupled group or, when validation rejects one, issues none for
+  that group and drives its configured response; it cannot roll back a request already issued. Which
+  actuators were issued is recorded by the commit path, not inferred later.
 - An event marker's request competes under the same priority rules as any other conflict; scheduler
   order is not a priority system.
-- Acknowledgements and device health from cycle `N+1` associate with the request's cycle ID where
-  hardware timing permits. A batch is not physically atomic: a failed write marks it incomplete,
-  records which actuators were attempted, and drives the coupled-group fault response. An
-  unacknowledged request is not treated as applied.
 
 ## 4. Inputs, time, and freshness
 
@@ -136,6 +141,21 @@ Add `sequence` and `receivedTimestampSeconds` only for a source that can deliver
 where transport latency is a control term. The API is flexible; the information is not. One envelope
 may cover a group of simultaneously refreshed motor signals. `connected == true` alone does not mean
 current data is usable.
+
+**What the timestamp means.** `sourceTimestampSeconds` has two meanings and the difference is load
+bearing. For a *measured* value — a camera frame, an external computer result, a device that exposes a
+sample time — it is when the source observed the value, so `age` is measurement staleness. For a
+*device-held* value read from a cached status frame, which is the usual case for motor position,
+velocity, current, temperature and limit switches, it is the **refresh** timestamp: when the robot last
+confirmed the device still reported this value. Nothing on CAN exposes when the physical quantity was
+sampled, so age on those values measures link/refresh liveness, not measurement age, and the
+consumer's `maxAge` for them is a refresh deadline. Do not read a refresh timestamp as proof of when the
+measurement was taken.
+
+**Who decides staleness.** A producer reports only what it can know (`VALID`, `DISCONNECTED`,
+`INVALID`, `NOT_PRESENT`, `UNKNOWN`). `STALE` is derived by the consumer from its own limit: a producer
+cannot know what is too old for every consumer, and a producer that hard-codes a staleness timeout
+recreates the global timeout this section bans.
 
 Required derived values per consumer:
 
@@ -208,12 +228,24 @@ reproduce it.
 
 ### 5.1 Requests and resources
 
-Three layers, used in this order, stopping as soon as a conflict is impossible:
+Three layers, and one ownership system per authority, stopping as soon as a conflict is impossible:
 
-1. **WPILib requirements.** A command that requires a subsystem interrupts and owns it until it ends —
-   all-or-nothing acquisition for free, and the default.
-2. **Declared resources.** Authority one subsystem does not isolate — translation versus rotation, a
-   feeder shared by two mechanisms — is a `Resource` the command declares.
+**One authority has one owner.** A mechanism or drive authority declared as a `Resource` is owned
+through the arbiter only: commands for it submit candidates and do **not** also call `requires()` /
+`addRequirements()` on the mechanism. The scheduler's requirement interruption is stateful and
+time-ordered; the arbiter is a per-cycle function of candidates and priority. Run both on one
+authority and they disagree on the cycle a command starts or is interrupted, and the logged denial
+reason is a scheduler artifact rather than a priority decision.
+
+1. **WPILib requirements** remain the default and the whole story for commands with no
+   runtime-participating actuator: presentation, dashboard and pure game-state commands, where
+   all-or-nothing acquisition for free is what you want.
+2. **Declared resources.** Authority a WPILib requirement does not isolate — translation versus
+   rotation, a feeder shared by two mechanisms, anything a runtime participant writes — is a
+   `Resource` the command declares and the arbiter grants. An ended or released command simply stops
+   submitting; a stop/eject control is an ordinary candidate at the manual-override tier, so it wins
+   by policy instead of cancelling another command by name. There is no `requires()`-based
+   cancellation among runtime commands.
 3. **Published priority.** A priority number exists only where two commands can legitimately want the
    same resource in the same mode, from the season table in §5.4.
 
@@ -231,23 +263,26 @@ Resources are controllable authority, not hardware objects: `DRIVE_TRANSLATION`,
 `INTAKE`, `FEED`, `SHOOTER`, `CLIMB`; a season defines the minimum useful set. A candidate naming
 several resources is granted all of them or none — partial acquisition is failure. The payload
 expresses intent (`score this solution`, `follow this trajectory`, `hold intake deployed`), never a
-vendor output; mechanism control stays below arbitration. There is no arbiter registry,
-registration-time identity or incumbency rule: a candidate is its `ownerId`, which the trace and the
-commit check also use.
+vendor output; mechanism control stays below arbitration. There is no arbiter registry or
+registration-time identity, and no standing incumbency: a candidate is its `ownerId`, which the trace
+and the commit check also use, and the only thing carried between cycles is the tie-break of §5.3.
 
 ### 5.2 Ownership and releases
 
 - A command owns a resource only while it is the winning candidate for that resource in the current
-  cycle. Ownership is recomputed every cycle; no standing grant survives without a candidate.
+  cycle. Ownership is recomputed every cycle; no standing grant survives without a candidate. Previous
+  ownership is an input to the tie-break (§5.3) and nothing else.
 - An ended, interrupted or disabled command simply stops submitting; the resource is re-arbitrated next
   cycle. No release call is required.
 - **Cleanup never writes state.** `finallyDo`, `onEnd`, an interrupted auto phase or an event-marker
   follow-up releases a resource only by ceasing to submit — never by setting a wanted state, writing a
   mechanism or installing a default position. This rule replaces most of an arbiter.
-- The commit path verifies granted owner identity and cycle ID: a displaced or stale command cannot
-  write outputs or overwrite the current owner.
-- With no candidate, fallback policy produces a defined idle/safe intent — itself a candidate at the
-  lowest priority, not an unowned write.
+- The commit path verifies granted owner identity, resource and cycle ID (a `CommitGate` in the
+  runtime, not a per-participant check): a displaced or stale command cannot write outputs or
+  overwrite the current owner.
+- With no candidate, the mechanism's fallback request (idle or safe response) is produced in
+  `Constrain` under the runtime's fallback owner and passes the same commit check as any other
+  request: a defined idle intent, not an unowned write, and legal only for a resource with no grant.
 - Disable clears all ordinary ownership in one transaction; device safety responses still execute.
 
 ### 5.3 Conflicts, displacement and fallback
@@ -255,12 +290,20 @@ commit check also use.
 Per resource, per cycle:
 
 1. Reject malformed candidates and log why.
-2. The highest declared priority wins.
-3. Two candidates at equal priority for one resource are a configuration error: neither is granted, the
-   resource falls back, and the conflict is logged with both owner IDs. Fix it with a real priority —
-   never by depending on scheduler, submission or registration order.
-4. A multi-resource candidate is granted all or none.
-5. Fallback is granted only to resources nothing else claimed.
+2. One owner, one bid. An owner that submits twice for the same resource is one candidate at its
+   highest priority; two different payloads from one owner at the same priority are a configuration
+   error for that resource.
+3. The highest declared priority wins.
+4. A tie at the top is broken by **incumbency**: the candidate that owned the resource in the previous
+   cycle keeps it. Incumbency is a tie-break only — it never grants a resource without a live candidate,
+   never survives a cycle in which the owner stops submitting, and is logged with the winner. This is
+   what keeps a held driver action or an overlapping assist from dropping the resource to fallback for
+   a cycle, which a static priority table alone cannot prevent.
+5. A tie between two candidates that are neither the incumbent is a configuration error: neither is
+   granted, the resource falls back, and the conflict is logged with both owner IDs. Fix it with a real
+   priority — never by depending on scheduler, submission or registration order.
+6. A multi-resource candidate is granted all or none.
+7. Fallback is granted only to resources nothing else claimed.
 
 ### 5.4 Priority is policy, not an enum substitute
 
@@ -283,7 +326,9 @@ does not universally outrank the driver; a manual protective override must be ab
 ### 6.1 Independent safety authority
 
 Safety consumes snapshots and proposed requests, and depends on no `GameCoordinator`, OI command, auto
-command or arbiter. It evaluates in order:
+command or arbiter. Its input assessment depends only on the frozen inputs and never on the candidate
+list, so it yields the same verdict for candidates the scheduler produces later in the same stage. It
+evaluates in order:
 
 1. Request validity: finite numbers, correct units/range, current cycle, valid owner.
 2. Hardware-independent hard constraints: soft limits, direction interlocks, forbidden combinations.
@@ -443,10 +488,23 @@ Preflight/overallStatus and Preflight/<check>/{status, reason, capability}
 Snapshot/<source>/{timestamp, age, validity} and freshness failures
 Intent/{grants, denials, conflicts, reasons}          when the grant set or a denial changes
 Safety/<fault>/{state, capability, interlock, originalRequest, finalRequest, limitingConstraint}
-Control/<mechanism>/{reference, proposedRequest, finalRequest, acknowledgement}
-Estimator/<source>/{accepted, rejected, reset events, standard deviation}
+Control/<mechanism>/{reference, proposedRequest, finalRequest, issuedRequest, cycleId, observedApplied}
+Estimator/<source>/{delivered, rejected, reasons, reset events, standard deviation}
 Power/{voltage, totalCurrent, shed events and reason}
 ```
+
+`issuedRequest` is the request the commit path issued; `observedApplied` is the readback a later
+snapshot saw, stamped with the cycle it came from. They are separate keys because there is no
+per-request acknowledgement to log (§3).
+
+Estimator acceptance is vendor-internal when the vendor owns the estimator: log what the source
+delivered, what your filter rejected and why, and the standard deviation used. Never record an
+acceptance count the vendor does not expose (`05 §6.1`), and never present a delivered measurement as
+accepted.
+
+A decision that reads a measured performance input — loop duration, queue depth, backlog, measured
+transport latency in a compensation term — logs that measured number as part of the trace. Replay
+then sees the logged value instead of re-measuring a quantity the log cannot reproduce.
 
 Values that do not change need not be rewritten every cycle; events are logged when they occur. Two
 things are never sampled away: every safety modification records its original request, final request

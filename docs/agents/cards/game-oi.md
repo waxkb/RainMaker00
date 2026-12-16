@@ -22,7 +22,9 @@ mechanics.
 - A behavior returns a candidate (resources, payload, priority, reason) — never a wanted-state side
   effect.
 - Scoped commands submit while running and stop submitting when they end; persistent modes have an
-  explicit mode manager.
+  explicit mode manager. No `requires()` on a `Resource`-governed mechanism; a stop/eject control is a
+  manual-override candidate.
+- A timeout that can change a committed output is written against the replay clock, not `withTimeout`.
 - Unknown alliance/game data is an explicit state with tested behavior.
 - Physical events (acquire, launch, ready) come from measured/timestamped detectors, never inferred
   from motor hardware in an auto.

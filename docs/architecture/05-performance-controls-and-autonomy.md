@@ -32,12 +32,21 @@ gate ([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
 
 | Metric | Starting value | Measurement boundary |
 | --- | --- | --- |
-| Main-loop CPU duration | p50 ≤ 4 ms; p95 ≤ 8 ms; p99 ≤ 12 ms | BeginCycle through Publish |
-| Main-loop overruns | < 0.1% of enabled cycles; no unexplained repeated bursts | Nominal 20 ms deadline |
+| Main-loop CPU duration | p50 ≤ 6 ms; p95 ≤ 10 ms; p99 ≤ 18 ms | BeginCycle through Publish |
+| Main-loop overruns | < 0.5% of enabled cycles; no unexplained repeated bursts | Nominal 20 ms deadline |
 
 These are starting values, not measurements: replace them with what this robot shows, and treat a
 loosening as a decision you can explain to a teammate in one sentence. Both are reported, not gated
 ([06 §7.3](06-verification-replay-and-release.md#73-measured-numbers-are-reported-not-gated)).
+
+**Read the p99 carefully.** It includes whatever logging, NT publication and garbage collection happen
+in that cycle, and a Java GC pause of tens of milliseconds on a roboRIO is normal JVM behavior, not a
+defect you can design away. Report p50/p95/p99/max with and without GC pauses attributed (the log has
+the pause events), and judge the architecture by p50/p95 and by the overrun rate excluding GC. A
+number that assumes a pause-free JVM is not a target — it is a wish, and it pushes people into
+preallocating everything, which is the wrong trade. Small per-cycle allocations are normal; what
+shows up is unbounded growth (a new buffer, log key or collection per cycle) and that is worth
+avoiding locally.
 
 Everything else — jitter, GC pauses, joystick-to-output latency, CAN utilization, log growth, heap drift,
 queue depth — is worth looking at **when you suspect it**, which is what
@@ -199,18 +208,21 @@ timestamped observation
 → fusion or rejection
 ```
 
-The filter logs acceptance/rejection reason, age, the standard deviation used and the resulting
-estimator event. `delivered` is not `accepted`. If a vendor estimator exposes no acceptance or
-covariance, report only the diagnostics actually available — never fabricate estimator internals or
-claim vendor acceptance. Innovation gating against pose history and post-fit integrity monitoring are
-optional: add them when a logged rejection pattern causes a real problem.
+The filter logs its own decision (accepted or rejected, with the reason), the age and the standard
+deviation it used; that decision is *forwarded*, not accepted. `delivered` is not `forwarded` and
+`forwarded` is not `accepted`: acceptance inside a vendor estimator is not observable unless the vendor
+exposes it, so report only the diagnostics actually available — never fabricate an acceptance count,
+estimator internals or vendor covariance. Innovation gating against pose history and post-fit integrity
+monitoring are optional: add them when a logged rejection pattern causes a real problem.
 
 ### 6.2 Calibrated trust
 
-- One standard deviation per source, from a distance sweep at three ranges against a tape measure: about
-  an hour per camera, and most of the value.
-- Distance is the main term; add tag count, ambiguity, incidence angle or motion terms only when
-  measured error says the distance curve is wrong.
+- One standard deviation per source, from a tape-measure sweep over several ranges (three or more) at
+  the real mounting position. Build the curve from some of the ranges and check it against the ranges
+  held out of the fit: a curve fitted and graded on the same three points proves nothing. Budget a few
+  hours per camera including mounting and validation, not one hour.
+- Distance is the main term; add tag count, ambiguity, incidence angle or motion terms when error at a
+  held-out range (or a turning robot) says the distance curve is wrong.
 - Retune a source after a mount change. Never copy standard deviations between cameras or robots.
 - Full regime datasets (stationary / straight / turning / slipping / varying distance) are a research
   task, not a release gate; run them when a specific accuracy question needs them.
@@ -311,8 +323,8 @@ and success across a few recorded runs before competition selection.
 
 Before adding route adaptation, remove measured dead time between existing drive and mechanism actions:
 start the intake before arrival and spin up before the shot. That is a handful of lead-time constants
-inside the command composition that already exists (`deadlineFor`, `alongWith`, `andThen`), not a new
-scheduler.
+inside the command composition that already exists (`alongWith`, `andThen`, and a replay-clock deadline
+for the bounded wait — see `03 §5`), not a new scheduler.
 
 - A predicted lead time schedules a request; it never becomes permission to fire, feed or declare
   acquisition. Physical transitions still require measured readiness.

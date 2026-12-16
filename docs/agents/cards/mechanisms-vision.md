@@ -25,7 +25,8 @@ readiness, commands; or a camera source, filtering/trust, pose fusion.
 - IO speaks mechanism units and never leaks vendor request types; subsystem/mechanism code imports no
   vendor classes.
 - Every input has timestamp + validity; unavailable values are `NaN`. No-op is `NOT_PRESENT` and never
-  looks ready.
+  looks ready. A device-held value's timestamp is its refresh time; `STALE` is the consumer's call.
+- `commit()` receives gate-validated requests and is the only IO write; `onDisable` clears state only.
 - `AT_SETPOINT`/readiness need measured or debounced feedback; expose error, tolerance, stable time,
   limiting reason.
 - Jam/stall is a reported condition; retry counts and reversing are game policy above the mechanism.
@@ -33,6 +34,7 @@ readiness, commands; or a camera source, filtering/trust, pose fusion.
   safety, keyed to the same validated geometry.
 - Start vision with one camera: adapter → filter (validity, plausibility, distance-based std dev) →
   sink. Multi-source fusion, innovation gating and quarantine only when a measured problem needs them.
+  Log delivered/forwarded/rejected; estimator acceptance is vendor-internal.
 
 ## Templates and tests
 

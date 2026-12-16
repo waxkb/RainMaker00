@@ -24,6 +24,10 @@ replay, release gates, or "where does this constant belong?".
 - Decision code never reads DS/NT/filesystem/wall clock; timers and debounces use the replay-aware
   clock, and external inputs are AutoLogged once per loop.
 - Provenance is recorded, not a boot gate; a hash mismatch is a `YELLOW` preflight note.
+- Deadlines that can change a decision use the replay-aware clock; WPILib `withTimeout`/`deadlineFor`/
+  `raceWith` read wall time (`06 §2.1`). Measured performance read by a decision is logged as an input.
+- Replay reproduces decisions, not device or JVM timing (`06 §2.3`); no estimator-acceptance count the
+  vendor does not expose.
 - Release gates are the short list in `06 §7.2`; measured numbers are reported, not gated.
 - Tests assert outcomes at their layer: policy against fake snapshots, controller/estimator across the
   valid domain, fixed-step sim asserting physical outcomes, hardware bring-up ladder low-energy first.

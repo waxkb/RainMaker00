@@ -5,81 +5,174 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.littletonrobotics.junction.Logger;
 
 /**
- * Priority arbiter: the whole conflict model, in about seventy lines.
+ * Priority arbiter: the whole conflict model, in under a hundred lines.
  *
- * <p>Ownership is decided per resource. The highest declared priority wins. Two candidates at the
- * same priority for the same resource are a configuration error: neither is granted, the resource
- * falls back, and the conflict is logged with both owner IDs. A candidate that names several
- * resources is granted all of them or none.
+ * <p>Ownership is decided per resource, every cycle, from the candidates submitted that cycle:
  *
- * <p>There is no registry, no registration-time identifier and no incumbency rule. What prevents a
- * displaced command from overwriting the new owner is (a) commit checks the granted owner and cycle
- * ID and (b) cleanup never writes state — see the spec's §5.2.
+ * <ol>
+ *   <li>One bid per (resource, owner): an owner that submits twice for the same resource is one
+ *       candidate at its highest priority. Two different payloads at the same priority are a
+ *       configuration error for that resource.
+ *   <li>The highest declared priority wins a resource.
+ *   <li>A tie at the top is broken by incumbency: the candidate that owned the resource last cycle
+ *       keeps it. Incumbency is a tie-break only — it never grants a resource without a live
+ *       candidate and never survives a cycle in which the owner stops submitting.
+ *   <li>A tie between two candidates that are neither the incumbent is a configuration error:
+ *       neither is granted, the resource falls back, and the conflict is logged with both owner IDs.
+ *   <li>A candidate that names several resources is granted all of them or none.
+ * </ol>
+ *
+ * <p>There is no registry, no registration-time identifier and no standing grant. What prevents a
+ * displaced command from overwriting the new owner is (a) the commit gate checks the granted owner
+ * and the cycle ID and (b) cleanup never writes state — see the spec's §5.2.
+ *
+ * <p>Logging is event-driven: grants and conflicts are recorded when the granted owner set or the
+ * conflict set changes, not every cycle.
  */
 public final class IntentArbiter {
-  private final List<String> trace = new ArrayList<>();
+  private final Map<Resource, Map<String, IntentRequest>> bids = new LinkedHashMap<>();
+  private final Map<Resource, Integer> topPriority = new LinkedHashMap<>();
+  private final Map<Resource, String> winners = new LinkedHashMap<>();
+  private final Set<Resource> conflicts = new LinkedHashSet<>();
+  private final List<String> events = new ArrayList<>();
+  private final Map<Resource, String> previousOwners = new LinkedHashMap<>();
+  private final Map<Resource, String> lastLoggedGrants = new LinkedHashMap<>();
+  private List<String> lastLoggedConflicts = List.of();
 
   public GrantedIntentFrame resolve(long cycleId, List<IntentRequest> candidates) {
-    trace.clear();
+    bids.clear();
+    topPriority.clear();
+    winners.clear();
+    conflicts.clear();
+    events.clear();
 
-    // Highest declared priority per resource.
-    Map<Resource, Integer> best = new LinkedHashMap<>();
+    // 1. One bid per (resource, owner).
     for (IntentRequest request : candidates) {
       for (Resource resource : request.resources().resources()) {
-        best.merge(resource, request.priority(), Math::max);
-      }
-    }
-
-    // Provisional winner per resource; equal priority at the top is a conflict.
-    Map<Resource, String> winners = new LinkedHashMap<>();
-    Set<Resource> conflicts = new LinkedHashSet<>();
-    for (IntentRequest request : candidates) {
-      for (Resource resource : request.resources().resources()) {
-        Integer top = best.get(resource);
-        if (top == null || request.priority() != top) {
-          continue;
-        }
-        String previous = winners.putIfAbsent(resource, request.ownerId());
-        if (previous != null && !previous.equals(request.ownerId())) {
+        Map<String, IntentRequest> resourceBids =
+            bids.computeIfAbsent(resource, ignored -> new LinkedHashMap<>());
+        IntentRequest previous = resourceBids.get(request.ownerId());
+        if (previous == null) {
+          resourceBids.put(request.ownerId(), request);
+          topPriority.merge(resource, request.priority(), Math::max);
+        } else if (request.priority() > previous.priority()) {
+          resourceBids.put(request.ownerId(), request);
+          topPriority.merge(resource, request.priority(), Math::max);
+        } else if (request.priority() == previous.priority()
+            && !Objects.equals(previous.payload(), request.payload())) {
           conflicts.add(resource);
+          events.add("CONFLICT " + resource.name() + " duplicate owner " + request.ownerId());
         }
       }
     }
-    for (Resource resource : conflicts) {
-      trace.add("CONFLICT " + resource.name() + " at priority " + best.get(resource));
-      winners.remove(resource);
+
+    // 2. Winner per resource, with incumbency as the only tie-break.
+    for (Map.Entry<Resource, Map<String, IntentRequest>> entry : bids.entrySet()) {
+      Resource resource = entry.getKey();
+      if (conflicts.contains(resource)) {
+        continue;
+      }
+      int top = topPriority.get(resource);
+      String leader = null;
+      int leaders = 0;
+      for (IntentRequest bid : entry.getValue().values()) {
+        if (bid.priority() == top) {
+          leaders++;
+          leader = bid.ownerId();
+        }
+      }
+      if (leaders == 1) {
+        winners.put(resource, leader);
+        continue;
+      }
+      String incumbent = previousOwners.get(resource);
+      IntentRequest incumbentBid = incumbent == null ? null : entry.getValue().get(incumbent);
+      if (incumbentBid != null && incumbentBid.priority() == top) {
+        winners.put(resource, incumbent);
+        events.add("TIE " + resource.name() + " kept incumbent " + incumbent);
+      } else {
+        conflicts.add(resource);
+        events.add("CONFLICT " + resource.name() + " at priority " + top + " owners=" + leaders);
+      }
     }
 
-    // Grant a candidate only when it wins every resource it names.
+    // 3. Grant all resources of a candidate, or none of them.
     Map<Resource, GrantedIntentFrame.Grant> grants = new LinkedHashMap<>();
-    for (IntentRequest request : candidates) {
+    for (Resource resource : bids.keySet()) {
+      String winner = winners.get(resource);
+      if (winner == null || grants.containsKey(resource)) {
+        continue;
+      }
+      IntentRequest bid = bids.get(resource).get(winner);
+      if (bid == null) {
+        continue;
+      }
       boolean winsAll = true;
-      for (Resource resource : request.resources().resources()) {
-        if (!request.ownerId().equals(winners.get(resource))) {
+      for (Resource named : bid.resources().resources()) {
+        if (!winner.equals(winners.get(named))) {
           winsAll = false;
           break;
         }
       }
       if (!winsAll) {
-        trace.add("DENY " + request.ownerId() + " priority=" + request.priority());
+        events.add("DENY " + winner + " priority=" + bid.priority());
+        for (Resource named : bid.resources().resources()) {
+          if (winner.equals(winners.get(named))) {
+            winners.remove(named);
+          }
+        }
         continue;
       }
-      for (Resource resource : request.resources().resources()) {
-        grants.put(resource, new GrantedIntentFrame.Grant(request.ownerId(), request));
+      for (Resource named : bid.resources().resources()) {
+        grants.put(named, new GrantedIntentFrame.Grant(winner, bid));
       }
-      trace.add("GRANT " + request.ownerId() + " priority=" + request.priority());
     }
 
-    if (!trace.isEmpty()) {
-      Logger.recordOutput("Intent/ArbitrationTrace", trace.toArray(String[]::new));
+    // 4. Incumbency for the next cycle comes from this cycle's grants and nothing else.
+    previousOwners.clear();
+    for (Map.Entry<Resource, GrantedIntentFrame.Grant> entry : grants.entrySet()) {
+      previousOwners.put(entry.getKey(), entry.getValue().ownerId());
     }
-    Logger.recordOutput("Intent/CandidateCount", candidates.size());
-    Logger.recordOutput("Intent/GrantedResources", grants.size());
-    Logger.recordOutput("Intent/Conflicts", conflicts.size());
+
+    logIfChanged(grants);
     return new GrantedIntentFrame(cycleId, grants);
+  }
+
+  private void logIfChanged(Map<Resource, GrantedIntentFrame.Grant> grants) {
+    List<String> conflictLines = new ArrayList<>();
+    for (String event : events) {
+      if (!event.startsWith("TIE")) {
+        conflictLines.add(event);
+      }
+    }
+    if (!conflictLines.equals(lastLoggedConflicts)) {
+      lastLoggedConflicts = List.copyOf(conflictLines);
+      Logger.recordOutput("Intent/Conflicts", conflictLines.toArray(String[]::new));
+    }
+
+    boolean grantsChanged = grants.size() != lastLoggedGrants.size();
+    if (!grantsChanged) {
+      for (Map.Entry<Resource, GrantedIntentFrame.Grant> entry : grants.entrySet()) {
+        String previous = lastLoggedGrants.get(entry.getKey());
+        if (previous == null || !previous.equals(entry.getValue().ownerId())) {
+          grantsChanged = true;
+          break;
+        }
+      }
+    }
+    if (grantsChanged) {
+      lastLoggedGrants.clear();
+      List<String> lines = new ArrayList<>();
+      for (Map.Entry<Resource, GrantedIntentFrame.Grant> entry : grants.entrySet()) {
+        lastLoggedGrants.put(entry.getKey(), entry.getValue().ownerId());
+        lines.add(entry.getKey().name() + "=" + entry.getValue().ownerId());
+      }
+      Logger.recordOutput("Intent/Grants", lines.toArray(String[]::new));
+    }
   }
 }

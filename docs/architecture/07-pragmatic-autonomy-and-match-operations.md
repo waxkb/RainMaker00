@@ -147,15 +147,17 @@ detector is absent.
 
 ```text
 Perception/<source>/{heartbeat, restartCount, syncAge, timeValidity, droppedFrames}
-Perception/<source>/accepted, rejected, reasons
+Perception/<source>/{delivered, rejected, reasons}
 Task/<consumer>/<what it consumed>, selectionReason
 ```
 
 - Fault tests: disconnect, restart, heartbeat freeze, sync loss, duplicates/stale frames, non-finite
   payloads.
 - Precision consumers stop using a source within their declared deadline.
+- A source with no defensible robot timestamp contributes diagnostics only; nothing precision-critical
+  reads it, and replay treats its time validity as logged.
 - Queue use and per-cycle work stay bounded under pathological input.
-- Replaying the same logged observations reproduces the accepted set and the consumer decision.
+- Replaying the same logged observations reproduces the forwarded set and the consumer decision.
 
 Promotion needs a measured task result — acquiring a known game-piece class, for example — with the
 driver/path fallback retained. A camera demo or a high detector confidence is not evidence.

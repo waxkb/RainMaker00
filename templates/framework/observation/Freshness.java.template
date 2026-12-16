@@ -1,6 +1,13 @@
 package frc.robot.framework.observation;
 
-/** A consumer's freshness contract. Different consumers may need different limits. */
+/**
+ * A consumer's freshness contract. Different consumers may need different limits, and staleness is
+ * decided here, not by the producer: {@link #evaluate} turns a producer's {@link Validity} plus the
+ * configured limit into the consumer's verdict.
+ *
+ * <p>Read {@link Observation} for what the timestamp means. On a device-held refresh value the age
+ * is a link/refresh deadline; on a measured value it is measurement staleness.
+ */
 public record Freshness(double maxAgeSeconds, double futureToleranceSeconds) {
   public Freshness {
     if (!Double.isFinite(maxAgeSeconds) || maxAgeSeconds < 0.0) {
@@ -11,11 +18,23 @@ public record Freshness(double maxAgeSeconds, double futureToleranceSeconds) {
     }
   }
 
-  public boolean isFresh(Observation<?> observation, double decisionTimestampSeconds) {
+  /**
+   * The consumer's verdict. A producer-reported {@code VALID} whose age is outside the window becomes
+   * {@link Validity#STALE}; a producer-reported fault is passed through unchanged; nothing other than
+   * {@link Validity#VALID} is usable.
+   */
+  public Validity evaluate(Observation<?> observation, double decisionTimestampSeconds) {
     if (!observation.validity().usable()) {
-      return false;
+      return observation.validity();
+    }
+    if (Double.isNaN(observation.sourceTimestampSeconds())) {
+      return Validity.UNKNOWN;
     }
     double age = observation.ageSeconds(decisionTimestampSeconds);
-    return age >= -futureToleranceSeconds && age <= maxAgeSeconds;
+    return age >= -futureToleranceSeconds && age <= maxAgeSeconds ? Validity.VALID : Validity.STALE;
+  }
+
+  public boolean isFresh(Observation<?> observation, double decisionTimestampSeconds) {
+    return evaluate(observation, decisionTimestampSeconds) == Validity.VALID;
   }
 }

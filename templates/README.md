@@ -26,11 +26,16 @@ config and sim are shared without importing game code.
 
 ## The most important rules
 
-- `periodic()` on a `SubsystemBase` does not write outputs. The four-stage runtime commits.
+- `periodic()` on a `SubsystemBase` does not write outputs. The four-stage runtime commits through
+  `CommitGate`, which validates owner, resource and cycle ID before any participant touches IO.
 - Commands submit an `IntentRequest` every cycle they run; when one ends it simply stops submitting.
-- Cleanup never writes state: no `finallyDo`-installed default position, ever.
-- Every motor/sensor input has a timestamp and a `Validity`.
-- Disable applies the configured safe response, not a universal zero duty cycle.
+  A `Resource`-governed mechanism has one owner — the arbiter — so commands do not `requires()` it.
+- Cleanup never writes state: no `finallyDo`-installed default position, and no write in `onDisable`.
+- Every motor/sensor input has a timestamp and a `Validity`; `STALE` is derived by the consumer. For a
+  device-held value the timestamp is the refresh time (link liveness), not a measurement time.
+- Deadlines that can change a decision use the replay-aware clock, not `withTimeout`/`deadlineFor`.
+- Disable is committed like any other request: the configured safe response, not a universal zero duty
+  cycle.
 - Named goals are physical presets. Game rules map game intent to them.
 - Simulation is fixed-step with one battery model; no `Notifier` wall-clock physics.
 - Tuning is disabled in competition and logged as a replay input when enabled.
