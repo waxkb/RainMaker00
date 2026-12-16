@@ -21,20 +21,21 @@ this spec ([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
 
 ### 1.1 What is deliberately not required
 
-Cost scales with mechanisms × modes × hardware sessions; yield appears only in a failure nobody can
-rehearse, or — for the last four rows — in a quantity the hardware or vendor does not expose. Each keeps
-its cheap half; the expensive half is gated on an observation.
+Evidence cost scales with mechanisms × modes × hardware sessions; yield appears only in a failure
+nobody can rehearse. Full cross-product matrices, per-signal defended freshness budgets, per-request
+verification loops, vendor-internal acceptance logs, replay gates and the full hardware ladder on every
+robot are not part of this spec. Required instead is the cheap baseline:
 
-| Not required until the trigger | Cheap half that stays |
+| Area | Required baseline |
 | --- | --- |
-| Per-wheel force allocation against a friction envelope with heading-preserving scaling ([05 §4.2](05-performance-controls-and-autonomy.md#42-constraint-aware-motion-generation)) — trigger: a logged grip-limit run where configured limits lost path or heading | Configured per-wheel and chassis limits applied before commit, binding limit logged |
-| Liveness evidence as mechanisms × failure modes × low-energy sessions ([07 §2.3](07-pragmatic-autonomy-and-match-operations.md#23-livenesspreflight-evidence)) — trigger: stale-request or restart behavior still unclear after the configured response was seen once | Device timeout/neutral mode configured and checked, `Liveness/*` and `deviceTimeoutState` logged, one low-energy observation of the response |
-| OI and auto evidence as a press × mode × sensor × field cross-product ([03 §6.4](03-game-specific-guidelines.md#64-oi-verification)) — trigger: a binding or auto path changed a committed output outside the sampled set | Contending bindings and pairs, interruption/disable/boundary paths, one hardware pass over the selected autos |
-| A defended freshness budget per motor and sensor signal ([04 §4.1](04-deterministic-runtime-arbitration-and-safety.md#41-observation-envelope)) — trigger: a `consumerMaxAge` guess let a stale value decide an action | Timestamp and validity on every control-relevant input, three freshness classes with a default, an explicit number wherever the value gates motion or release |
-| A per-request write acknowledgement or applied-state verification loop ([04 §3](04-deterministic-runtime-arbitration-and-safety.md#3-the-per-cycle-data-contract)) — trigger: a fault the issued request plus the next snapshot's readback cannot explain | Issued request logged with owner/cycle, later readback logged with its cycle, never called applied from the write alone |
-| Vendor estimator acceptance/covariance logging ([04 §9](04-deterministic-runtime-arbitration-and-safety.md#9-required-decision-trace-and-acceptance-gates)) — trigger: a vendor estimator that exposes them | Delivered, forwarded and rejected counts with reasons and the filter's standard deviation |
-| Replay as a gate for decisions reading measured performance ([§2.1](#21-boundary)) — trigger: a divergence traced to a timing input | The measured number logged as a decision input |
-| The whole §4.4 ladder on every physical robot — trigger: a second robot differing mechanically, not just in CAN IDs | Full ladder on the development robot; on a copy, the config/calibration audit plus one full run of each selected auto |
+| Drive limits | Configured per-wheel and chassis limits applied before commit; binding limit logged |
+| Liveness evidence | Device timeout/neutral mode configured and checked, `Liveness/*` and `deviceTimeoutState` logged, one low-energy observation of the response per controller family |
+| OI and auto evidence | Contending bindings and pairs, interruption/disable/boundary paths, one hardware pass over the selected autos |
+| Freshness | Timestamp and validity on every control-relevant input, three freshness classes with a default, an explicit number wherever the value gates motion or release |
+| Request/readback | Issued request logged with owner/cycle, later readback logged with its cycle, never called applied from the write alone |
+| Vendor estimator counts | Delivered, forwarded and rejected counts with reasons and the filter's standard deviation |
+| Measured performance inputs | The measured number logged as a decision input |
+| Hardware ladder | Full ladder on the development robot; on a copy, the config/calibration audit plus one full run of each selected auto |
 
 §4.4's low-energy ladder is *not* on this list — it is the cheapest evidence in the corpus.
 
@@ -49,9 +50,9 @@ after arbitration recording original/final request and limiting constraint; `UNK
 data; one ownership system per authority
 ([04 §5.1](04-deterministic-runtime-arbitration-and-safety.md#5-intent-arbitration)).
 
-Add the rest as failures ask for it, via the deferred-with-trigger rows of §1.1: per-consumer freshness
-numbers, the replay gate, calibrated vision trust, interlock pairs, preflight phases, fault injection.
-A half-implemented invariant list is normal; an unenforced commit point or a stale-write path is not.
+Add the rest as failures ask for it: calibrated vision trust, interlock pairs, preflight phases, fault
+injection. A half-implemented invariant list is normal; an unenforced commit point or a stale-write
+path is not.
 
 ## 2. Deterministic decision core
 
@@ -177,10 +178,8 @@ Use progressive energy and explicit instrumentation:
 7. Full autos, full matches and endurance/fault recovery runs.
 
 Compare actual robot/config/calibration hashes and reject missing or placeholder transforms/gains. The
-development robot runs the whole ladder; a second robot differing only in CAN IDs gets the
-config/calibration audit plus one full run of each selected auto; one whose mechanics, gearing or mounts
-differ also gets the ladder for the changed mechanism and the interlock/brownout rungs. Whether any of
-it leaves a written record is the team's call.
+development robot runs the whole ladder; a copy gets the config/calibration audit plus one full run of
+each selected auto. Whether any of it leaves a written record is the team's call.
 
 ## 5. Fault injection
 
@@ -266,14 +265,12 @@ afternoon, and none of it needs a record anyone audits.
 
 - [ ] Build passes, the boundary script passes, no vendor import outside an IO adapter.
 - [ ] Decision code does not read `DriverStation`, wall clock, or dashboard state.
-- [ ] Unit/scenario/simulation tests pass; a replay of any log you keep reproduces its decisions
-      (grants, faults, issued requests), or the divergence is explained — one caused by an unlogged
-      wall-clock or performance input is a log defect, not a pass.
+- [ ] Unit/scenario/simulation tests pass.
 - [ ] The selected autos, and the OI conflict/interrupt/disable paths sampled by
       [03 §6.4](03-game-specific-guidelines.md#64-oi-verification), have run on hardware.
-- [ ] Each mechanism's configured disable response has been seen at low energy, and the failure cases in
-      [§1.1](#11-what-is-deliberately-not-required) have one observed representative per controller
-      family.
+- [ ] Each mechanism's configured disable response has been seen at low energy, and the liveness
+      evidence in [§1.1](#11-what-is-deliberately-not-required) has one observed representative per
+      controller family.
 - [ ] No placeholder calibration, no unknown-robot fallback, no test-only interlock relaxation in the
       competition build.
 - [ ] Preflight is `GREEN`, or `YELLOW` with the lost capability named and accepted by the drive team.

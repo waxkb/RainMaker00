@@ -19,14 +19,11 @@ selection, auto behavior graphs, phase deadlines and recovery.
   per cycle.
 - Vision time is converted FPGA→CTRE once, at the sink; `samplePoseAt` uses the same epoch.
 - BLine stays behind an adapter; the flip/mirror policy is single-source and part of the config hash.
-- Static paths are the default; a replanner needs a deterministic budget, a feasible fallback and
-  evidence it beats the static path.
+- Paths are static and precomputed; there is no local replanner.
 - Path-following and assists submit intents; the controller evaluates in `Constrain`, never a direct
   device write.
 - Auto phases finish on measured state with explicit soft/hard deadlines and a bounded recovery
   policy; a timeout is not success unless the phase contract says the fallback is valid.
-- Lead time (start the intake before arrival, spin up before the shot) goes in the command composition
-  you already have, before any scheduler.
 - Cleanup clears path-follower rotation overrides by stopping submission.
 
 ## Templates and tests

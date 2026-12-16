@@ -4,8 +4,9 @@
 
 A competitive architecture is a measured system that converts intent into fast, accurate, reliable
 physical action under latency, limited power, imperfect sensing and faults. Use vendor estimators,
-static optimized paths or simple controllers where measurements show they win: every advanced component
-must beat a simpler baseline on robot-relevant metrics.
+static optimized paths and simple controllers; every component must beat a simpler baseline on
+robot-relevant metrics. Local replanning, per-wheel force allocation, coupled-motion planning,
+adaptive autonomy and lead-time planning are not part of this architecture.
 
 ## 2. Performance contract
 
@@ -14,7 +15,7 @@ Every control feature specifies:
 ```text
 Input snapshot and freshness requirements
 Reference/goal and valid operating domain
-Control law or planner, constraints, and deterministic work bound
+Control law, constraints, and deterministic work bound
 Latency compensated and latency not compensated
 Readiness and completion criteria
 Fallback/degraded behavior
@@ -106,7 +107,7 @@ pose, chassis velocity, chassis acceleration, heading, angular velocity
 
 Discrete waypoint states are auto structure, not the control reference.
 
-### 4.2 Constraint-aware motion generation
+### 4.2 Motion constraints
 
 Drive controller and trajectory generator account jointly for wheel/robot velocity, acceleration and
 jerk limits; motor voltage, torque/current and thermal limits; steering rate and module optimization
@@ -115,10 +116,9 @@ collision regions; and configured per-motor limits with the brownout shed order
 ([04 §7.3](04-deterministic-runtime-arbitration-and-safety.md#73-power-as-a-shared-constraint)).
 
 Saturate the whole chassis request against the configured velocity, acceleration and current limits
-before commit and log which limit bound it. A per-wheel force request limited jointly by motor
-capability and a friction envelope is **not required** until a logged run at the grip limit shows the
-configured limits losing path or heading
-([06 §1.1](06-verification-replay-and-release.md#11-what-is-deliberately-not-required)).
+before commit and log which limit bound it. Configured per-wheel and chassis limits are applied before
+commit; per-wheel force/friction allocation against a friction envelope is not part of this
+architecture.
 
 Wheel-slip detection compares expected and measured module/chassis behavior with validity gating.
 Response is bounded torque/acceleration reduction and recovery, not an uncontrolled pose reset; slip
@@ -136,16 +136,13 @@ covariance or estimator trust may degrade while slip is detected.
   discontinuities, clear integrators and overrides on exit.
 - Expose predicted stopping distance and prohibited-zone approach where game geometry benefits.
 
-### 4.4 Path following versus replanning
+### 4.4 Static paths
 
-Static, optimized, well-characterized paths are the default; add local replanning only if measured
-state changes or game objects make it beneficial. Any replanner has a deterministic iteration/time
-budget, a last-known feasible trajectory policy, a continuity-limited start from the current
-measured/reference state, a hard completion deadline with no allocation or unbounded search in the
-control loop, and a logged reason plus regression scenarios proving improvement over the static
-fallback.
+Static, optimized, well-characterized paths are the path mechanism; there is no local replanner. A
+route change is a discrete choice among precomputed paths in the owning behavior or phase contract,
+not replanning inside the control loop.
 
-## 5. Mechanism and coupled-motion control
+## 5. Mechanism control and interference safety
 
 ### 5.1 Mechanism contracts
 
@@ -171,9 +168,9 @@ safe response and degraded capabilities
 - Define readiness over an expected future event window: a shooter is ready for the solution predicted
   at release, not merely close to a stale RPM target now.
 
-### 5.2 Coupled motion
+### 5.2 Interference safety
 
-Mechanisms that can physically interfere need a shared safety fact, not a shared planner.
+Mechanisms that can physically interfere share a safety interlock; there is no coupled-motion planner.
 
 - Derive the interlock from the validated geometry configuration safety already uses: one source of
   truth for "may these two positions coexist".
@@ -183,12 +180,11 @@ Mechanisms that can physically interfere need a shared safety fact, not a shared
   ([02 §4](02-subsystem-and-vision-blueprints.md#4-position-controlled-pivot-template)); that cheap
   half covers the common failure of a target outside the legal band.
 - Sequence long motions in the behavior that owns both
-  ([§8.2](#82-time-and-recovery-budgets), [§8.4](#84-lead-time-over-existing-skills)), so interference
-  is avoided by ordering rather than resolved inside a 20 ms loop.
+  ([§8.2](#82-time-and-recovery-budgets)), so interference is avoided by ordering rather than resolved
+  inside a 20 ms loop.
 
-A costmap or searched corridor planner, swept-volume acceptance evidence and "no feasible transition"
-rejection logic are **not required**: build them only after a measured near-miss the interlock table
-could not express.
+A costmap, corridor search, swept-volume acceptance evidence or coupled-motion planner is not part of
+this architecture.
 
 Unique mechanisms should have custom controllers: reuse logging, observation, intent, safety and test
 contracts, not inheritance that forces every mechanism into roller/pivot/flywheel behavior.
@@ -306,30 +302,6 @@ that a physical action succeeded.
 - Define `CONTINUE`, `SKIP`, `RETRY`, `SWITCH_ROUTE` and `ABORT_TO_SAFE` outcomes explicitly.
 - At auto end/disable, release owned tokens, clear global path overrides, and leave no latent
   persistent request.
-
-### 8.3 Adaptive autonomy
-
-Adapt only when expected value exceeds execution risk: route/target changes consume current pose
-integrity, measured piece availability, remaining time and route feasibility; replanning decisions are
-deterministic functions of logged inputs and configuration; keep a known feasible fallback route, and a
-planner failure follows it or aborts safely. Compare adaptive versus fixed versions on completion time
-and success across a few recorded runs before competition selection.
-
-### 8.4 Lead time over existing skills
-
-Before adding route adaptation, remove measured dead time between existing drive and mechanism actions:
-start the intake before arrival and spin up before the shot. That is a handful of lead-time constants
-inside the command composition that already exists (`alongWith`, `andThen`, and a replay-clock deadline
-for the bounded wait — see `03 §5`), not a new scheduler.
-
-- A predicted lead time schedules a request; it never becomes permission to fire, feed or declare
-  acquisition. Physical transitions still require measured readiness.
-- A background preparation request is an ordinary candidate: it cannot seize the driver's translation or
-  ignore a protective override, and it is cancelled when its phase ends.
-
-A whole-robot temporal scheduler across skills is a later, separately justified step with deterministic
-order and a sequential fallback; a scheduler search, plan-versioning system or general skill framework is
-not part of this architecture.
 
 ## 9. Required performance scorecard
 

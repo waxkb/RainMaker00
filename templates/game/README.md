@@ -9,8 +9,7 @@ hardware.
 - `GameOI`: mapping only.
 - `autos/`: stable metadata and filtering.
 
-Dead time between behaviors is removed with lead-time constants inside command composition
-(`alongWith`, `andThen`, and a replay-clock deadline for the bounded wait — never `withTimeout`/
-`deadlineFor`, which read wall time), not with a scheduler. `GameCommands` takes no `Subsystem`: the
-arbiter is the only owner of a resource-governed mechanism. The composition root constructs these with
-`GameServices`. Nothing below `game` imports it.
+Command composition uses `alongWith`, `andThen`, and a replay-clock deadline for a bounded wait —
+never `withTimeout`/`deadlineFor`, which read wall time — not a scheduler. `GameCommands` takes no
+`Subsystem`: the arbiter is the only owner of a resource-governed mechanism. The composition root
+constructs these with `GameServices`. Nothing below `game` imports it.

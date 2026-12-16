@@ -18,9 +18,7 @@ Each starts with a small vertical slice and keeps the existing simpler behavior 
 | External perception | One optional coprocessor, one observation type, full loss and replay handling | Object tracks, opponent prediction, learned control, or dependence on ML for basic driving |
 
 A temporal whole-robot scheduler and a bounded world model with track lifecycle are deliberately
-absent: lead time belongs inside command composition you already have
-([05 §8.4](05-performance-controls-and-autonomy.md#84-lead-time-over-existing-skills)), and a detector
-needs no track manager until something consumes tracks.
+absent: a detector needs no track manager until something consumes tracks.
 
 Both capabilities use the existing
 [cycle contract](04-deterministic-runtime-arbitration-and-safety.md): observations enter `Acquire`,

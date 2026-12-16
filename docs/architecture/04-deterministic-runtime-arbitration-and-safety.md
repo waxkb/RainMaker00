@@ -171,8 +171,8 @@ instead of defending a number per signal:
 | Logging, dashboard, presentation | Age reported, never used to permit or refuse an action |
 
 The envelope is not optional: a control-relevant value without timestamp and validity is `UNKNOWN` and
-unusable (invariant 5). What is not required is a defended deadline per signal
-([06 §1.1](06-verification-replay-and-release.md#11-what-is-deliberately-not-required)).
+unusable (invariant 5). The explicit number is required wherever the value gates motion or release,
+not as a defended deadline for every signal.
 
 ### 4.2 Time domains
 

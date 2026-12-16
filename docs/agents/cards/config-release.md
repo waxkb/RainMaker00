@@ -33,8 +33,7 @@ replay, release gates, or "where does this constant belong?".
   valid domain, fixed-step sim asserting physical outcomes, hardware bring-up ladder low-energy first.
 - Fault injection covers the rows someone has a reason to doubt; for each check detection, active
   behavior and clearing.
-- Before building an evidence requirement that looks expensive, check `06 §1.1` and build the cheap
-  half only.
+- Evidence requirements stop at the cheap baseline in `06 §1.1`; anything beyond it is not required.
 
 ## Templates and tests
 
@@ -46,5 +45,5 @@ replay, release gates, or "where does this constant belong?".
 - [ ] Config changed → validated at construction, hash/log reflects it; no test-only relaxation in a
       competition build.
 - [ ] `./templates/verify/check_boundaries.sh` passes; decision code has no unlogged input.
-- [ ] Tests and a replay (if a log matters) pass; divergence explained or trace regenerated.
+- [ ] Tests pass; replay is a diagnostic for a failure you actually hit, not a release gate.
 - [ ] Preflight `GREEN`, or `YELLOW` with the lost capability named and accepted.
