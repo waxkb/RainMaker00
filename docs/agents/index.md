@@ -46,13 +46,13 @@ If your change spans two rows, read both cards; they are each under ~1k tokens.
 | Keyword | Where it lives |
 | --- | --- |
 | `Validity`, `STALE`, `UNKNOWN`, `NaN`, freshness | `04#41-observation-envelope`, `04#42-time-domains` |
-| incumbency tie-break, commit gate, stale-write rejection | `04#53-conflicts-displacement-and-fallback`, `04#3-the-per-cycle-data-contract` |
+| incumbency tie-break, commit gate, stale-write rejection | `04#53-conflicts-and-fallback`, `04#3-the-per-cycle-data-contract` |
 | replay-clock deadline, `withTimeout` in decision code | `06#21-boundary` |
 | what is enforceable first, required evidence baseline | `06#12-compliance-in-stages`, `06#11-what-is-deliberately-not-required` |
 | stale write, displaced owner, cleanup that writes state | `04#52-ownership-and-releases`, `03#33-scoped-commands` |
-| two commands want one resource, `CONFLICT` | `04#53-conflicts-displacement-and-fallback` |
+| two commands want one resource, `CONFLICT` | `04#53-conflicts-and-fallback` |
 | `COAST`, `BRAKE`, `ACTIVE_HOLD`, `NO_OUTPUT` | `04#62-mechanism-specific-safe-responses` |
-| brownout, current limit, power reserve | `04#73-power-as-a-shared-constraint` |
+| brownout, current limit, power reserve | `04#73-power-reserves` |
 | jam, stall, retry cap | `02#2-rollerindexer-template` (mechanism), `03#3-intent-ownership-replaces-wanted-state-writes` (policy) |
 | single-tag ambiguity, std dev, distance trust | `02#74-filtering-policy`, `05#62-calibrated-trust` |
 | latency compensation, timestamp conversion | `04#42-time-domains`, `05#3-latency-is-part-of-the-controls-model` |
@@ -80,8 +80,8 @@ Line counts, not token guesses: `wc -l docs/architecture/*.md`. Read the section
 
 ## Resolving a citation
 
-`04#53-conflicts-displacement-and-fallback` means: file `04-*.md`, heading whose slug is
-`53-conflicts-displacement-and-fallback`.
+`04#53-conflicts-and-fallback` means: file `04-*.md`, heading whose slug is
+`53-conflicts-and-fallback`.
 
 ```bash
 f=$(ls docs/architecture/04-*.md)

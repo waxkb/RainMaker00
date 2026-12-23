@@ -1,19 +1,19 @@
 # Card — Runtime, safety, liveness
 
 **Load when:** the cycle order, frozen cycle inputs, observation/freshness plumbing, `IntentRequest`,
-ownership, fallback, `CommandScheduler` wiring, safety projection, faults/capabilities, power
-reserves, liveness, or readiness reporting is involved.
+ownership, fallback, `CommandScheduler` wiring, safety projection, faults/capabilities, power reserves,
+liveness, or readiness reporting is involved.
 **Governing spec:** [`04`](../../architecture/04-deterministic-runtime-arbitration-and-safety.md) whole;
 [07 §2](../../architecture/07-pragmatic-autonomy-and-match-operations.md); also `01 §6–7`, `03 §3`.
 
 ## Read in this order
 
-1. `04#1-purpose` — the nine invariants (normative only there).
+1. `04#1-purpose` — the two planes and the seven invariants (normative only there).
 2. `04#3-the-per-cycle-data-contract` — Acquire/Decide/Constrain/Commit, same-cycle semantics.
-3. `04#4-inputs-time-and-freshness` — observation envelope, time domains, frozen inputs, acquisition bounds.
-4. `04#5-intent-arbitration` — resources, ownership, conflicts, priority policy.
+3. `04#4-inputs-time-and-freshness` — observation envelope, time domains, frozen inputs.
+4. `04#5-intent-arbitration` — resources, ownership, conflicts, priority tiers.
 5. `04#6-safety-and-physical-constraint-resolution` — independent safety, four safe responses, layers.
-6. `04#7-fault-and-capability-management` — fault records, degraded limit table, power layers.
+6. `04#7-fault-and-capability-management` — fault records, degraded-operation limit table, power reserves.
 7. `04#8-lifecycle-and-failure-containment`, `04#9-required-decision-trace-and-acceptance-gates`.
 8. `07#2-independent-liveness-and-match-day-readiness` — device containment, readiness report
    (diagnostic, not a gate).

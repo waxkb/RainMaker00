@@ -109,7 +109,7 @@ Drive controller and trajectory generator account jointly for wheel/robot veloci
 jerk limits; motor voltage, torque/current and thermal limits; steering rate and module optimization
 while moving; friction/traction limits and measured wheel slip; robot footprint, field constraints and
 collision regions; and configured per-motor limits
-([04 §7.3](04-deterministic-runtime-arbitration-and-safety.md#73-power-as-a-shared-constraint)).
+([04 §7.3](04-deterministic-runtime-arbitration-and-safety.md#73-power-reserves)).
 
 Saturate the whole chassis request against the configured velocity, acceleration and current limits
 before commit and log which limit bound it. Configured per-wheel and chassis limits are applied before

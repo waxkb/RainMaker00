@@ -179,7 +179,7 @@ A composed action needs no separate documentation block: [§3.3](#33-scoped-comm
 measured-state finish conditions and timeout outcomes are in
 [05 §8.2](05-performance-controls-and-autonomy.md#82-time-and-recovery-budgets), and the resource set,
 priority and fallback are stated once in the season priority table
-([04 §5.4](04-deterministic-runtime-arbitration-and-safety.md#54-priority-is-policy-not-an-enum-substitute)),
+([04 §5.4](04-deterministic-runtime-arbitration-and-safety.md#54-priority-policy)),
 not re-declared per call site.
 
 ### Anti-patterns
@@ -214,7 +214,7 @@ configuration.
 
 ### 6.2 Define behavior before buttons
 
-Design order, derived from §6.1 and [04 §5.4](04-deterministic-runtime-arbitration-and-safety.md#54-priority-is-policy-not-an-enum-substitute):
+Design order, derived from §6.1 and [04 §5.4](04-deterministic-runtime-arbitration-and-safety.md#54-priority-policy):
 list driver and operator intents separately with each one's mode; then its resource set, priority,
 release/fallback, manual override, simultaneous-button behavior and recovery cancellation; then which
 actions require aim, pose integrity, piece confidence or readiness, and what each degraded mode leaves

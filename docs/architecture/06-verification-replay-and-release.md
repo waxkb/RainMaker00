@@ -43,14 +43,14 @@ robot are not part of this spec. Required instead is the cheap baseline:
 
 The [04 §1](04-deterministic-runtime-arbitration-and-safety.md#1-purpose) invariants are not a launch
 checklist; doing them all at once spends a season on infrastructure. Enforce these from the first commit
-— the rest builds on them, and retrofitting costs a rewrite: invariants 1 (one frozen snapshot per
-cycle), 2 (no write outside the commit path, including `periodic()` and cleanup), 3 (one committed
-request per actuator, ownership-checked), 4 (safety after arbitration), 5 (`UNKNOWN`/`NaN` for missing
-data) and 7 (ownership change checked), with the single ownership system of
+— the rest builds on them, and retrofitting costs a rewrite: invariants 1–5 (one frozen snapshot per
+cycle, no write outside the commit path, one ownership-checked committed request per actuator, safety
+after arbitration, `UNKNOWN`/`NaN` for missing data), with the single ownership system of
 [04 §5.1](04-deterministic-runtime-arbitration-and-safety.md#5-intent-arbitration).
 
-Add the rest (invariants 6, 8, 9 — logged time, degradation, independent containment) as failures ask
-for it: calibrated vision trust, interlock pairs, fault injection. A half-implemented
+Add the rest (invariants 6 and 7 — logged time, device-side containment, plus the degraded-operation
+table of 04 §7.2) as failures ask for it: calibrated vision trust, interlock pairs, fault injection. A
+half-implemented
 invariant list is normal; an unenforced commit point or a stale-write path is not.
 
 ## 2. Deterministic decision core

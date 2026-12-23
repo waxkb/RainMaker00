@@ -21,7 +21,7 @@ each other deliberately, and loading them all produces confident contradictions.
 
 ## 1. Non-negotiable runtime invariants
 
-The nine invariants that apply to every change are normative in
+The seven invariants that apply to every change are normative in
 `docs/architecture/04-deterministic-runtime-arbitration-and-safety.md` §1 ("Non-negotiable
 invariants"). Read them there before touching runtime, arbitration, safety or IO code; they have one
 home.

@@ -51,7 +51,7 @@ table. Do not read `docs/architecture/` wholesale."
 
 Exceeding a budget is a design signal: the content belongs in a spec section or another card. The
 script also fails on broken `NN#anchor` citations and on restated cycle-pipeline or safe-response
-names drifting from `04 §3` / `04 §6.2`. The nine invariants are not duplicated here: `AGENTS.md §1`
+names drifting from `04 §3` / `04 §6.2`. The seven invariants are not duplicated here: `AGENTS.md §1`
 is a pointer to `04 §1`.
 
 ## Maintenance rules
@@ -63,7 +63,7 @@ is a pointer to `04 §1`.
    cited. Re-run the checker; that is what catches renames.
 3. **Changing a spec heading:** run the checker. It resolves the slug, so a renamed heading shows up
    as a broken citation in the exact card that needs updating.
-4. **Changing the nine invariants:** edit `04 §1`; nothing here needs syncing because the kit only
+4. **Changing the seven invariants:** edit `04 §1`; nothing here needs syncing because the kit only
    points at it.
 5. **Never** commit a "summary of the spec". A summary rots silently and produces agents that quote
    the summary instead of the requirement. Pointers and checklists only.
