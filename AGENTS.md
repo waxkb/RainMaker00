@@ -49,17 +49,19 @@ relearn or re-litigate them. `architecture#3-v1-v2-terminology` maps each V1 con
 
 | Task | Card | Minimum spec sections |
 | --- | --- | --- |
-| Robot config, serial selection, `Feature`, `CanMap`, IO adapters, Noop/Sim, geometry, `FieldConstants`, flipping | `config-io` | `architecture#6-layer-0-robot-configuration-is-data`, `architecture#7-layer-1-io-layer-hardened`, `architecture#16-geometry-one-source-of-truth` |
-| State machine, `StateSpec`, transition events, tick order, `Tickable`, clock, logging, alerts | `framework-runtime` | `architecture#8-layer-2-state-machine-framework`, `architecture#9-layer-3-explicit-tick-orchestration`, `architecture#15-layer-9-observability` |
-| Coordinator, `SuperStructure`, hub/shift logic, shot math, grants, `ControlBus`, commands, bindings, named commands | `coordination-commands` | `architecture#10-layer-4-coordination`, `architecture#11-layer-5-commands-and-bindings` |
-| Drivetrain IO, swerve constants, vision, pose estimator, heading trust, BLine autos, chooser | `drive-vision-autos` | `architecture#12-layer-6-drivetrain-vision-pose`, `architecture#13-layer-7-autonomous`, `architecture#16-geometry-one-source-of-truth` |
+| Robot config, serial selection, `Feature`, `CanMap`, robot data records, IO adapters, Noop/Sim, strategy variants, geometry, `FieldConstants`, flipping | `config-io` | `architecture#6-layer-0-robot-configuration-is-data`, `architecture#robot-data-records`, `architecture#7-layer-1-io-layer-hardened`, `architecture#mechanism-capability-contracts`, `architecture#16-geometry-one-source-of-truth` |
+| State machine, `StateSpec`, transition events, tick order and the scheduler frame, `Tickable`, clock, logging, alerts | `framework-runtime` | `architecture#8-layer-2-state-machine-framework`, `architecture#9-layer-3-explicit-tick-orchestration`, `architecture#15-layer-9-observability` |
+| Coordinator, `SuperStructure`, `GameState` hub/shift lookahead, shot math, grants, `ControlBus`, commands, bindings, named commands | `coordination-commands` | `architecture#10-layer-4-coordination`, `architecture#gamestate`, `architecture#shot-math-contract`, `architecture#11-layer-5-commands-and-bindings` |
+| Drivetrain IO, swerve constants, vision acceptance policy, pose estimator, heading trust, BLine autos, chooser | `drive-vision-autos` | `architecture#12-layer-6-drivetrain-vision-pose`, `architecture#vision-acceptance-policy`, `architecture#13-layer-7-autonomous`, `architecture#16-geometry-one-source-of-truth` |
 | Maple-sim simulation, `SimulatedArena`, `DrivetrainIOSim`, `SimConfig`, intake/projectiles, sim test | `drive-vision-autos` | `architecture#simulation-with-maple-sim`, `architecture#12-layer-6-drivetrain-vision-pose` |
-| Tests, golden scenarios, SystemCheck baselines, named-command finiteness, CI gates, architecture tests, definition of done | `verification` | `architecture#14-layer-8-verification`, `architecture#20-definition-of-done` |
+| Tests, golden scenarios, SystemCheck baselines, named-command finiteness, CI gates, architecture tests, definition of done | `verification` | `architecture#14-layer-8-verification`, `architecture#143-systemcheck-gates`, `architecture#20-definition-of-done` |
 
 ## 4. Cross-cutting rules that bite in every change
 
-- **One source of truth.** Execution order is only `TickOrder.ORDER`; geometry is only
-  `FieldConstants` + `AllianceFlipUtil`; robot differences are only `RobotConfig` + `Feature`; state
+- **One source of truth.** Execution order is only `TickOrder.ORDER` inside the fixed frame
+  `beforeScheduler()` → `CommandScheduler.run()` → `afterScheduler()`; geometry is only
+  `FieldConstants` + `AllianceFlipUtil` (+ the zone predicates in `PositionUtils`); robot differences
+  are only `RobotConfig` + `Feature`; per-robot numbers are only that robot's data records; state
   transitions are only `StateMachine`/`StateSpec`.
 - **No `getRobotType()` outside `frc.robot.config`.** Shared code asks
   `features().contains(Feature.X)`. Likewise no `WoodBotDrivetrain`/`CompBotDrivetrain`/
@@ -67,7 +69,12 @@ relearn or re-litigate them. `architecture#3-v1-v2-terminology` maps each V1 con
 - **`periodic()` is input refresh and logging only.** No state resolution, no output writes. The
   coordinator tick is the only place a mechanism's state machine ticks.
 - **No `switch` on a state enum outside `framework/`.** Transitions are `StateSpec` data.
-- **Every motion-commanding state declares a `timeout(...)`.** The builder enforces it.
+- **Every motion-commanding state declares a `timeout(...)`** — or `hold()` when it intentionally
+  holds a setpoint/steady duty (the builder requires exactly one).
+- **Numbers are data, behavior is contract.** Per-robot numbers live in the robot's data records
+  (`RobotConfig.data()`); a control-strategy variant is data-selected; mechanism safety (jam, stall,
+  debounce, fail-safe, soft limit) and vision acceptance are declared, tested policies; `GameState`
+  and shot math are written contracts (§10, §12), never "unchanged" footnotes.
 - **IO contains no logic.** `updateInputs` reads hardware/physics into `inputs`; `applyOutputs` only
   writes hardware. `updateInputs` is abstract on every `XxxIO`; `isNoop()` is not on IO.
 - **Fail loud, never default.** Unknown serial, duplicate CAN ID, missing path, missing baseline set:
@@ -98,7 +105,11 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 
 - [ ] Build, tests, format and the architecture tests pass (`architecture#145-ci-gates`).
 - [ ] Every `Tickable` appears exactly once in `TickOrder.ORDER`; `TickOrderTest` passes.
-- [ ] New states are `StateSpec`s, motion states have a timeout, and a golden scenario covers them.
+- [ ] New states are `StateSpec`s with exactly one of `timeout(...)`/`hold()`, and a golden scenario
+      covers them.
+- [ ] Per-robot numbers came from that robot's data record; no setpoint literal entered a coordinator.
+- [ ] The scheduler frame and per-cycle cache invalidation are unchanged; no cache outlives its cycle.
+- [ ] A new log root is in `docs/LoggingOrganization.md`; a new baseline came from the generator script.
 - [ ] New IO implementations have a `*IONoop` and a `*IOSim`, and no logic.
 - [ ] New CAN IDs/features go through `CanMap`/`validate()`; no `getRobotType()` outside `config/`.
 - [ ] New named commands are registered in the manifest and pass the finiteness test.

@@ -13,7 +13,7 @@ import java.util.function.Predicate;
 
 /**
  * Declarative description of one state: entry/tick/exit actions, a stay guard, legal transitions and
- * a mandatory timeout for any state that commands motion.
+ * exactly one of a timeout (motion states) or hold() (deliberate indefinite hold states).
  */
 public final class StateSpec<S extends Enum<S>> {
 
@@ -24,6 +24,7 @@ public final class StateSpec<S extends Enum<S>> {
   private final Predicate<TransitionContext> requires;
   private final List<Transition<S>> transitions;
   private final Timeout<S> timeout;
+  private final boolean hold;
 
   private StateSpec(Builder<S> b) {
     this.state = b.state;
@@ -33,6 +34,7 @@ public final class StateSpec<S extends Enum<S>> {
     this.requires = b.requires;
     this.transitions = List.copyOf(b.transitions);
     this.timeout = b.timeout;
+    this.hold = b.hold;
   }
 
   public static <S extends Enum<S>> Builder<S> of(S state) {
@@ -47,6 +49,8 @@ public final class StateSpec<S extends Enum<S>> {
   List<Transition<S>> transitions() { return transitions; }
   Optional<Timeout<S>> timeout() { return Optional.ofNullable(timeout); }
 
+  boolean hold() { return hold; }
+
   record Transition<S extends Enum<S>>(S to, Predicate<TransitionContext> when) {}
 
   record Timeout<S extends Enum<S>>(Duration after, S safeState) {}
@@ -59,6 +63,7 @@ public final class StateSpec<S extends Enum<S>> {
     private Predicate<TransitionContext> requires = c -> true;
     private final List<Transition<S>> transitions = new ArrayList<>();
     private Timeout<S> timeout;
+    private boolean hold;
 
     private Builder(S state) {
       this.state = Objects.requireNonNull(state, "state");
@@ -97,12 +102,25 @@ public final class StateSpec<S extends Enum<S>> {
       return this;
     }
 
+    /**
+     * Declares a deliberate indefinite hold state (flywheel at setpoint, roller at steady duty). The
+     * builder requires exactly one of timeout(...) or hold() — hold() is reviewed like a timeout.
+     */
+    public Builder<S> hold() {
+      this.hold = true;
+      return this;
+    }
+
     public StateSpec<S> build() {
       // GUIDE: validate here and fail loud (architecture#framework-requirements):
-      //   * motion-commanding state must have declared timeout(...)
+      //   * exactly one of timeout(...) / hold() is declared (architecture#8-layer-2-state-machine-framework)
       //   * timeout duration must be positive and finite; safeState != state
       //   * transitions must be non-empty? (a terminal state is allowed only if genuinely terminal)
       //   * reject duplicate transition targets or a transition to self
+      if ((timeout != null) == hold) {
+        throw new IllegalStateException(
+            state + " must declare exactly one of timeout(...) or hold()");
+      }
       return new StateSpec<>(this);
     }
   }

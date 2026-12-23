@@ -29,6 +29,20 @@ also §17 (folder layout) and §18 (conventions).
   declared mechanism constructed, every named command registered.
 - **`CanMap` owns every CAN ID.** Declare IDs through `CanMap.of(bus, id)`; `CanMap.validate()` throws
   on a duplicate `(bus, id)`.
+- **Per-robot numbers live in that robot's data records** (`RobotConfig.data()` — `DrivetrainData`,
+  `ShootingData`; §6 `Robot data records`): swerve limits, shot/pass tables, `robotToShooter`,
+  tolerances. No nested `Constants.<Robot>Constants` classes, no `getMaxSpeed()` switch; each consumer
+  takes only the record it needs; an uncalibrated value fails `validate()`.
+- **A control-strategy variant is data.** One `XxxIO` interface per mechanism; a second implementation
+  (e.g. bang-bang flywheel) is selected by a `Feature` or a data-record field, never by an `if` inside
+  the mechanism/FSM, and unselected variants are deleted. Strategy facts the FSM needs (`bangBang`)
+  come through the injected record.
+- **Mechanism safety is a declared contract** (§7 `Mechanism capability contracts`): jam detection with
+  bounded retries, stall backoff, debounced edges and latching sensors, disconnect fail-safe to the
+  safe direction, soft-limit smoothing, fixed-size multi-motor inputs, sensor wanted states commanded
+  only by the coordinator. Each is a `StateSpec`/data fact with a test.
+- **Live tuning is `/Tuning/<Mechanism>/<Knob>`** (`LoggedNetworkNumber`, bounded, replayable); it is
+  not a second config path — settled values move into the data record.
 - **Generated swerve constants are data only**, in one neutral package. Nothing extends another
   robot's generated class.
 - **IO contains no logic.** `updateInputs` reads hardware (or a physics model) into `inputs`;
@@ -41,10 +55,13 @@ also §17 (folder layout) and §18 (conventions).
   once from neutral swerve data, and `DrivetrainIOSim` for simulation builds. Maple-sim is imported
   only by `*IOSim`, `config/SimConfig`, and tests — never by hardware IO or shared code. Absent
   hardware in `SimConfig` still gets a Noop IO, same as every other config.
-- **Geometry has one source:** field dimensions derive from the AprilTag layout where possible; there
-  is one `hubCenter(Alliance)`; `AllianceFlipUtil` is the only flip; tag poses come from
-  `requireTagPose(id)`; shift/hub logic lives in one `GameState`; alliance is cached per cycle; the
-  shift schedule is one table in `RobotUtils`.
+- **Geometry has one source:** field dimensions derive from the AprilTag layout where possible;
+  `FieldConstants` owns the season element geometry (hub, bump, trench, tower, passing points) and
+  `PositionUtils` the zone predicates (`isInAllianceZone`, `isInPassingZone`, `isInDuckZone`, …);
+  there is one `hubCenter(Alliance)`; `AllianceFlipUtil` is the only flip; tag poses come from
+  `requireTagPose(id)`; `robotToShooter` is one transform in that robot's `ShootingData`; shift/hub
+  logic lives in one `GameState`; alliance is cached per cycle; the shift schedule is one table in
+  `RobotUtils`.
 
 ## Tests and evidence
 
@@ -60,6 +77,11 @@ season layout, and hand-typed geometry needs a consistency test against the layo
 - [ ] A new robot is one `*Config.java` plus one registry line, and `validate()` covers it.
 - [ ] Every new CAN ID goes through `CanMap`; no duplicate `(bus, id)`.
 - [ ] A new IO interface has an abstract `updateInputs`, a `*IONoop`, and a `*IOSim`.
+- [ ] Per-robot numbers are records reached through `RobotConfig.data()`; a consumer takes only the
+      record it needs; an uncalibrated value fails `validate()`.
+- [ ] A control-strategy variant is `Feature`/data-selected, not branched on inside the mechanism.
+- [ ] New safety behavior (jam, stall, debounce, disconnect fail-safe, soft-limit smoothing) is a
+      declared contract with a test.
 - [ ] A new robot/config has a `SimConfig`/`DrivetrainIOSim` path whose maple-sim import stays out of
       hardware IO and shared code, and whose arena tick lives only in `Robot.simulationPeriodic()`.
 - [ ] No logic, state or decision lives in an IO implementation.

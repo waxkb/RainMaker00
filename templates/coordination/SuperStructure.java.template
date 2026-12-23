@@ -32,7 +32,8 @@ public final class SuperStructure extends SubsystemBase implements Tickable {
   private final GameState gameState;
   private final DrivetrainIO drivetrain;
   private final XxxFSM xxxFSM;
-  private final ShotCalculator shotCalculator;
+  private final ShotCalculator hubCalculator;
+  private final ShotCalculator passCalculator;
   private final ControlBus controlBus;
   private final String logKey = "Superstructure";
 
@@ -40,12 +41,14 @@ public final class SuperStructure extends SubsystemBase implements Tickable {
       GameState gameState,
       DrivetrainIO drivetrain,
       XxxFSM xxxFSM,
-      ShotCalculator shotCalculator,
+      ShotCalculator hubCalculator,
+      ShotCalculator passCalculator,
       ControlBus controlBus) {
     this.gameState = gameState;
     this.drivetrain = drivetrain;
     this.xxxFSM = xxxFSM;
-    this.shotCalculator = shotCalculator;
+    this.hubCalculator = hubCalculator;
+    this.passCalculator = passCalculator;
     this.controlBus = controlBus;
     this.fsm =
         new StateMachine<>(
@@ -60,8 +63,9 @@ public final class SuperStructure extends SubsystemBase implements Tickable {
                     .build(),
                 StateSpec.of(SuperState.AUTO_CYCLE_SHOOTING)
                     .onEnter(c -> xxxFSM.setWanted(XxxFSM.XxxFSMState.ACTIVE))
-                    // Hub gating applies to every firing state; cachedHubActive defaults false.
-                    .requires(c -> gameState.hubActive())
+                    // Hub gating applies to every firing state and is a LOOKAHEAD: the shot must
+                    // land in an active window, not just leave while the hub is open (spec §10).
+                    .requires(c -> gameState.hubActiveAtShotLanding())
                     .transitionsTo(
                         SuperState.IDLE, c -> fsm.wanted() == SuperState.IDLE)
                     .timeout(Duration.ofSeconds(/* configured timeout */ 0.1), SuperState.SAFE)
@@ -88,8 +92,10 @@ public final class SuperStructure extends SubsystemBase implements Tickable {
   @Override
   public void tick(double nowSeconds) {
     // Resolve the setpoint source before mechanism ticks so grants are deterministic one cycle.
-    // GUIDE: refresh gameState.update(...) from the injected clock/GameState owner, resolve
-    // shotCalculator -> setpoint source, then tick this superstate machine and its FSMs.
+    // GUIDE: refresh gameState.update(...) from the injected clock/GameState owner (with the
+    // active shot's time of flight and the robot's indexer-to-flywheel delay), resolve the active
+    // calculator's Shot -> setpoint source, then tick this superstate machine and its FSMs.
+    // No setpoint literal here: forced-shot values come from the robot's ShootingData record.
     fsm.tick(nowSeconds, new SuperStructureContext(nowSeconds, gameState.phase()));
     xxxFSM.tick(nowSeconds, new XxxFSM.Context(
         nowSeconds, gameState.phase(), drivetrain.isAlignedToTarget(), true, true));

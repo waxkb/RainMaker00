@@ -1,0 +1,95 @@
+// TEMPLATE — config/RobotData.java
+// Copy to: src/main/java/frc/robot/config/RobotData.java  (once)
+// Governing spec: docs/architecture/architecture.md §6 ("Robot data records"), §10, §12, §16
+// GUIDE: one file holding the immutable data records this robot owns. Every concrete number comes
+// from THIS robot's calibration record — never copied from another robot or a template default.
+// Each consumer receives only the record it needs (ShootingData into the calculators,
+// DrivetrainData into the drivetrain and SimConfig); nothing reaches for a whole-config bag.
+package frc.robot.config;
+
+import edu.wpi.first.math.geometry.Transform2d;
+import edu.wpi.first.math.interpolation.InterpolatingDoubleTreeMap;
+import java.util.Objects;
+
+/** The robot's calibration records, reached through RobotConfig.data(). */
+public record RobotData(DrivetrainData drivetrain, ShootingData shooting) {
+
+  public RobotData {
+    Objects.requireNonNull(drivetrain, "drivetrain");
+    Objects.requireNonNull(shooting, "shooting");
+  }
+
+  /**
+   * Swerve limits and neutral swerve data. The same record feeds DrivetrainIOTalonFX, SimConfig and
+   * the shot calculators, so the drivetrain and the shot math agree on max speed.
+   */
+  public record DrivetrainData(
+      double maxSpeedMetersPerSecond,
+      double maxAngularVelocityRadPerSec,
+      /* neutral swerve geometry/gains record — data only, never a generated superclass */
+      SwerveData swerve) {
+
+    public DrivetrainData {
+      if (!(maxSpeedMetersPerSecond > 0.0) || !(maxAngularVelocityRadPerSec > 0.0)) {
+        throw new IllegalArgumentException(
+            "Drivetrain limits must be positive: maxSpeed=" + maxSpeedMetersPerSecond
+                + " maxAngular=" + maxAngularVelocityRadPerSec);
+      }
+      Objects.requireNonNull(swerve, "swerve");
+    }
+  }
+
+  /** Placeholder for the robot's neutral swerve data record (wheel radius, gearing, gains, offsets). */
+  public record SwerveData(
+      double wheelRadiusMeters,
+      double driveGearRatio,
+      double steerGearRatio,
+      double wheelbaseMeters,
+      double trackWidthMeters,
+      double driveKp,
+      double driveKd,
+      double driveKs,
+      double maxDriveCurrentAmps) {}
+
+  /**
+   * The shooting solution's data. Both calculators (hub and pass) are constructed from this record;
+   * the coordinator never holds a setpoint literal (architecture#shot-math-contract).
+   */
+  public record ShootingData(
+      Transform2d robotToShooter,
+      InterpolatingDoubleTreeMap shotHoodAngleMap,
+      InterpolatingDoubleTreeMap shotFlywheelSpeedMap,
+      InterpolatingDoubleTreeMap shotTimeOfFlightMap,
+      InterpolatingDoubleTreeMap passHoodAngleMap,
+      InterpolatingDoubleTreeMap passFlywheelSpeedMap,
+      InterpolatingDoubleTreeMap passTimeOfFlightMap,
+      double minShotDistanceMeters,
+      double maxShotDistanceMeters,
+      double minPassDistanceMeters,
+      double maxPassDistanceMeters,
+      double velocityCompensationFactor,
+      double indexerToFlywheelSeconds,
+      double preShotUnjamSeconds) {
+
+    public ShootingData {
+      Objects.requireNonNull(robotToShooter, "robotToShooter");
+      Objects.requireNonNull(shotHoodAngleMap, "shotHoodAngleMap");
+      Objects.requireNonNull(shotFlywheelSpeedMap, "shotFlywheelSpeedMap");
+      Objects.requireNonNull(shotTimeOfFlightMap, "shotTimeOfFlightMap");
+      Objects.requireNonNull(passHoodAngleMap, "passHoodAngleMap");
+      Objects.requireNonNull(passFlywheelSpeedMap, "passFlywheelSpeedMap");
+      Objects.requireNonNull(passTimeOfFlightMap, "passTimeOfFlightMap");
+      if (shotHoodAngleMap.size() == 0 || shotFlywheelSpeedMap.size() == 0
+          || shotTimeOfFlightMap.size() == 0) {
+        throw new IllegalStateException(
+            "ShootingData for this robot has an empty shot table — load this robot's calibration");
+      }
+      if (!(minShotDistanceMeters < maxShotDistanceMeters)) {
+        throw new IllegalArgumentException("Shot distance band must be min < max");
+      }
+      if (!(minPassDistanceMeters < maxPassDistanceMeters)) {
+        throw new IllegalArgumentException("Pass distance band must be min < max");
+      }
+    }
+  }
+}

@@ -7,6 +7,8 @@
 // this robot owns, so every config constructs every mechanism.
 package frc.robot.config;
 
+import frc.robot.config.RobotData.DrivetrainData;
+import frc.robot.config.RobotData.ShootingData;
 import frc.robot.coordination.GameState;
 import frc.robot.coordination.ShotCalculator;
 import frc.robot.coordination.SuperStructure;
@@ -46,7 +48,33 @@ public final class XxxConfig implements RobotConfig {
   @Override
   public Set<Feature> features() {
     // GUIDE: only flags shared code asks about; absent mechanical hardware is a Noop below.
+    // A control-strategy difference (e.g. a bang-bang flywheel) is a flag here or a field on the
+    // robot's data record — never an `if` inside the mechanism or its FSM (§7).
     return EnumSet.of(Feature.KICKER);
+  }
+
+  @Override
+  public RobotData data() {
+    // GUIDE: this robot's calibration records — swerve limits, shot/pass tables, transforms.
+    // Every number comes from this robot's calibration record; empty tables must fail here (§6).
+    RobotData.DrivetrainData drivetrain =
+        new RobotData.DrivetrainData(
+            /* maxSpeed m/s */ 0.0, /* maxAngular rps */ 0.0, /* neutral swerve data */ null);
+    RobotData.ShootingData shooting =
+        new RobotData.ShootingData(
+            /* robotToShooter */ null,
+            /* shotHoodAngleMap */ null,
+            /* shotFlywheelSpeedMap */ null,
+            /* shotTimeOfFlightMap */ null,
+            /* passHoodAngleMap */ null,
+            /* passFlywheelSpeedMap */ null,
+            /* passTimeOfFlightMap */ null,
+            /* minShotDist */ 0.0, /* maxShotDist */ 0.0,
+            /* minPassDist */ 0.0, /* maxPassDist */ 0.0,
+            /* velocityCompensationFactor */ 0.0,
+            /* indexerToFlywheelSeconds */ 0.0,
+            /* preShotUnjamSeconds */ 0.0);
+    return new RobotData(drivetrain, shooting);
   }
 
   @Override
@@ -58,12 +86,20 @@ public final class XxxConfig implements RobotConfig {
             ? new MechanismIOHardware(
                 CanMap.of(CanMap.Bus.RIO, /* configured CAN ID */ 0), CanMap.Bus.RIO)
             : new MechanismIONoop();
+    // Strategy variant (architecture#7-layer-1-io-layer-hardened): one XxxIO interface, a second
+    // implementation selected by data — for example a PID and a bang-bang flywheel chosen by a
+    // Feature flag or a record field. Never an `if` inside the mechanism or FSM, and delete a
+    // variant nothing selects.
     Mechanism mechanism = new Mechanism(mechanismIO, this::gamePhase, present);
     GameState gameState = new GameState();
     XxxFSM fsm = new XxxFSM(mechanism);
-    ShotCalculator shotCalculator = new ShotCalculator(/* this robot's shooting config record */);
+    ShootingData shooting = data().shooting();
+    ShotCalculator hubCalculator =
+        new ShotCalculator("hub", posSupplier, targetSupplier, commandedVelocitySupplier, shooting);
+    ShotCalculator passCalculator =
+        new ShotCalculator("pass", posSupplier, targetSupplier, commandedVelocitySupplier, shooting);
     ControlBus controlBus = new ControlBus(List.of(mechanism));
-    return new SuperStructure(gameState, createDrivetrain(), fsm, shotCalculator, controlBus);
+    return new SuperStructure(gameState, createDrivetrain(), fsm, hubCalculator, passCalculator, controlBus);
   }
 
   @Override
@@ -86,6 +122,6 @@ public final class XxxConfig implements RobotConfig {
     return GamePhase.DISABLED;
   }
 
-  // GUIDE: keep setpoint tables/config records next to the robot that owns them, or in a neutral
-  // constants package; never branch on getRobotType() in shared code.
+  // GUIDE: no setpoint literals in the coordinator or the mechanisms — values come from data()
+  // records, injected into the classes that own them.
 }

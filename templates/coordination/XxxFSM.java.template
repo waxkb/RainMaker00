@@ -62,6 +62,7 @@ public final class XxxFSM {
                         XxxFSMState.IDLE, c -> fsm.wanted() == XxxFSMState.IDLE)
                     // Motion-commanding state: timeout is mandatory (spec §8).
                     .timeout(Duration.ofSeconds(/* configured timeout */ 0.1), XxxFSMState.SAFE)
+                    // (or .hold() for a deliberate indefinite hold state — exactly one of the two)
                     .build(),
                 StateSpec.of(XxxFSMState.SAFE)
                     .onEnter(c -> mechanism.setWanted(XxxState.IDLE))

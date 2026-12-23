@@ -18,7 +18,14 @@ poses are involved.
 ## Rules that bite
 
 - **Generated swerve constants are data**, in one neutral package. `CommandSwerveDrivetrain` extends
-  the CTRE base class directly and takes a config record; `TunerConstants.java` is deleted.
+  the CTRE base class directly and takes a config record; `TunerConstants.java` is deleted. Speed and
+  angular-rate limits come from `RobotConfig.data().drivetrain()`, not a robot-type switch.
+- **Vision acceptance is a declared, tested policy** (§12 `Vision acceptance policy`): robot-heading-seeded
+  (MegaTag2-class) estimate required; reject no-estimate / zero-tags / over-rate / heading-disagrees-
+  with-gyro / out-of-field poses using **named thresholds**; count and log rejections; std devs from
+  distance and heading tables (robot/season data). Camera capability (`hasIMU`, `setThrottle`, IMU
+  assist) is on `VisionIO`, never a cast to a vendor class; vendor helpers stay inside the camera
+  adapter; a placeholder sim camera config fails loud.
 - **`DrivetrainIO` exposes only what the coordinator needs:** pose, velocity, `addVisionMeasurement`,
   alignment.
 - **`SuperStructure` depends on `DrivetrainIO` (or a `PoseSource`)**, never on
@@ -26,12 +33,15 @@ poses are involved.
 - **Vision fusion stays in the drivetrain.** `Vision` produces `VisionMeasurement`s; the drivetrain
   owns the estimator.
 - **Rotation std dev is real:** a measured heading and per-camera yaw residual with a table analogous
-  to the translation table. An unreliable camera gets a large deviation, but not infinite.
+  to the translation table. An unreliable camera gets a large deviation, but not infinite; no
+  hard-coded `999999.0` at the call site.
 - **Vision health is visible:** a camera that emits zero measurements for `N` seconds raises an
   `Alert`.
 - **`VisionIONoop` exists**, so a vision-less config is expressible without nulls.
 - **`FieldConstants` lookups are checked:** `requireTagPose(int id)` throws with a clear message at
-  class-init, and a test asserts every referenced tag ID exists in the season layout.
+  class-init, and a test asserts every referenced tag ID exists in the season layout. `FieldConstants`
+  also owns the season element geometry (hub, bump, trench, tower, passing points); zone predicates
+  live only in `PositionUtils` (§16).
 - **`AllianceFlipUtil` is the only flip implementation.** Hand-rolled flips are deleted;
   `FieldMirroringUtils` is only an arena-boundary conversion of already-flipped poses, never a second
   flip implementation.
@@ -58,6 +68,13 @@ poses are involved.
 - **Path names come from a manifest:** `PathManifest.get(name)` returns a fresh BLine `Path` or
   throws at init; never concatenate strings.
 - **A broken auto is excluded from the chooser with an `Alert`.** `"!!!NO PATH!!!"` is never an entry.
+- **The chooser is filtered by alliance and starting zone** (`AutoZone`: `LEFT_TRENCH`, `LEFT_BUMP`,
+  `HUB`, `RIGHT_BUMP`, `RIGHT_TRENCH`) derived from the starting pose against `FieldConstants` (Y
+  mirrored for Red) — never from an auto name string; selection survives rebuilds.
+- **Variants are generated, not hand-authored:** `MASTER Red Right <name>` is the only hand-edited
+  routine; `scripts/generate_bline_variants.py` produces `MIRRORED`, `FLIPPED`, `FLIPPED MIRRORED`
+  for path JSON and routine name, unit-tested in `scripts/tests/` (a Python CI gate). The PathPlanner
+  flip/mirror/audit scripts go with PathPlanner and `PathProvider` — no dual-stack period.
 - **`shootAtHub()` is called once per builder**; do not double the shoot time.
 - **`AutoChooser` mutates options in place** and preserves selection by name across rebuilds.
 - **`autoStartingPoses` derives only from `NamedAutoWithPose.startingPose`.**
@@ -81,8 +98,12 @@ if it does not. `AutoChooserTest` is retained as the model for chooser tests.
 
 - [ ] New swerve data is a neutral constant class; nothing extends another robot's generated class.
 - [ ] The coordinator uses `DrivetrainIO`/`PoseSource`, not a concrete drivetrain.
-- [ ] A new camera has health alerting and a `VisionIONoop` path exists.
+- [ ] A new camera has health alerting, an acceptance-policy entry with a named threshold, and a
+      `VisionIONoop` path exists.
 - [ ] Heading/yaw trust is table-driven, not a hard-coded infinite deviation.
+- [ ] A new auto is in the manifest, reachable from the zone/alliance filter, and any derived variant
+      came from the script; a broken auto is excluded with an `Alert`.
+- [ ] A new zone predicate lives in `PositionUtils`, derived from `FieldConstants` geometry.
 - [ ] A referenced tag ID is in the layout and covered by the test.
 - [ ] A new BLine path is in the manifest; a broken auto is excluded with an `Alert`.
 - [ ] Chooser selection survives a rebuild; `hasAutoRun` is reset.

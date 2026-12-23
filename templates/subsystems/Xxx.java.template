@@ -52,6 +52,7 @@ public class Xxx extends SubsystemBase implements Tickable, Controllable {
                     .transitionsTo(XxxState.IDLE, c -> fsm.wanted() == XxxState.IDLE)
                     // Mandatory for any state that commands motion (spec §8).
                     .timeout(Duration.ofSeconds(/* configured timeout */ 0.1), XxxState.IDLE)
+                    // (or .hold() for a deliberate indefinite hold state — exactly one of the two)
                     .build()));
   }
 

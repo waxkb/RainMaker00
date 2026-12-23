@@ -1,8 +1,9 @@
 // TEMPLATE — coordination/GameState.java
 // Copy to: src/main/java/frc/robot/coordination/GameState.java
-// Governing spec: docs/architecture/architecture.md §10, §16
-// GUIDE: one implementation of hub/shift/alliance facts. Pure functions of (time, alliance,
-// gameSpecificMessage); fully unit-tested; dashboard and shooter read the same cached fields.
+// Governing spec: docs/architecture/architecture.md §10 ("GameState"), §16
+// GUIDE: the one implementation of hub/shift/alliance facts. The shooter gate and the dashboard
+// BOTH read this object, so they cannot disagree. Hub gating is a LOOKAHEAD: the shooter asks
+// hubActiveAtShotLanding(), the dashboard asks shiftPhase()/secondsLeftInPhase().
 package frc.robot.coordination;
 
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
@@ -11,42 +12,64 @@ import java.util.Optional;
 
 public final class GameState {
 
+  /** Shift phase with the season's boundaries from the one schedule table in RobotUtils. */
+  public enum ShiftPhase {
+    AUTO,
+    TRANSITION,
+    SHIFT_1,
+    SHIFT_2,
+    SHIFT_3,
+    SHIFT_4,
+    ENDGAME,
+    DISABLED
+  }
+
   private GamePhase phase = GamePhase.DISABLED;
   private Optional<Alliance> alliance = Optional.empty();
-  private double matchTimeSeconds = 0.0;
   private Optional<Alliance> autoWinner = Optional.empty();
-  private boolean hubActive = false; // fail-safe default is false, never true
+  private double matchTimeSeconds = 0.0;
+  private double landingTimeSeconds = 0.0;
+  private boolean hubActiveNow = false; // fail-safe default is false, never true
+  private boolean hubActiveAtShotLanding = false;
 
-  /** Refreshes the per-cycle cache. The only place DriverStation alliance is read this cycle. */
+  /**
+   * Refreshes the per-cycle cache. The only place DriverStation.alliance and the game-specific
+   * message are read this cycle. tofSeconds is the active shot's time of flight; feedDelaySeconds is
+   * the configured indexer-to-flywheel delay (robot ShootingData).
+   */
   public void update(
       GamePhase phase,
       Optional<Alliance> alliance,
       double matchTimeSeconds,
-      String gameSpecificMessage) {
+      String gameSpecificMessage,
+      double tofSeconds,
+      double feedDelaySeconds) {
     this.phase = phase;
     this.alliance = alliance;
     this.matchTimeSeconds = matchTimeSeconds;
-    this.autoWinner = parseAutoWinner(gameSpecificMessage);
-    this.hubActive =
-        computeHubActive(phase, matchTimeSeconds, alliance, autoWinner);
+    this.autoWinner = autoWinnerFrom(gameSpecificMessage);
+    this.hubActiveNow = computeHubActive(matchTimeSeconds, alliance, autoWinner);
+    this.landingTimeSeconds = matchTimeSeconds - tofSeconds - feedDelaySeconds;
+    this.hubActiveAtShotLanding = computeHubActive(landingTimeSeconds, alliance, autoWinner);
   }
 
-  /** Pure function: no I/O, no DriverStation reads, safe to table-test with a fake clock. */
+  /** Pure: hub active for our alliance at the given (possibly past/future) match time. */
   public static boolean computeHubActive(
-      GamePhase phase,
-      double matchTimeSeconds,
+      double matchTimeAtSeconds,
       Optional<Alliance> alliance,
       Optional<Alliance> autoWinner) {
-    if (phase == GamePhase.DISABLED || alliance.isEmpty() || autoWinner.isEmpty()) {
-      return false; // unknown or disabled ⇒ hub inactive (fail-safe)
+    if (alliance.isEmpty() || autoWinner.isEmpty()) {
+      return false; // unknown ⇒ inactive (fail-safe)
     }
-    // GUIDE: implement the shift schedule once here (shift boundaries from the one table in
-    // RobotUtils; no second copy in a dashboard tracker).
-    return false; // TODO: pure hub/shift math
+    // GUIDE: consume the one shift schedule table (boundaries + grace windows) in RobotUtils:
+    //   auto / transition / endgame ⇒ both hubs active
+    //   shifts alternate between auto-winner and auto-loser, derived from autoWinner
+    //   within a grace window of a boundary ⇒ both hubs count as active
+    return false; // TODO: pure hub/shift math, table-tested from the schedule table
   }
 
   /** Parses "R"/"B" from the game-specific message without touching hardware. */
-  public static Optional<Alliance> parseAutoWinner(String gameSpecificMessage) {
+  public static Optional<Alliance> autoWinnerFrom(String gameSpecificMessage) {
     if (gameSpecificMessage == null || gameSpecificMessage.isEmpty()) {
       return Optional.empty();
     }
@@ -55,6 +78,19 @@ public final class GameState {
       case 'B' -> Optional.of(Alliance.Blue);
       default -> Optional.empty();
     };
+  }
+
+  public boolean hubActiveNow() {
+    return hubActiveNow;
+  }
+
+  /** True when our hub is active at the moment the queued shot lands. The shooter gates on this. */
+  public boolean hubActiveAtShotLanding() {
+    return hubActiveAtShotLanding;
+  }
+
+  public Optional<Alliance> autoWinner() {
+    return autoWinner;
   }
 
   public GamePhase phase() {
@@ -69,11 +105,18 @@ public final class GameState {
     return matchTimeSeconds;
   }
 
-  public Optional<Alliance> autoWinner() {
-    return autoWinner;
+  public double landingTimeSeconds() {
+    return landingTimeSeconds;
   }
 
-  public boolean hubActive() {
-    return hubActive;
+  /** Phase and countdown for the dashboard — derived here, never recomputed by a tracker. */
+  public ShiftPhase shiftPhase() {
+    // TODO: pure function of (phase, matchTimeSeconds) against the RobotUtils schedule table.
+    return phase == GamePhase.DISABLED ? ShiftPhase.DISABLED : ShiftPhase.AUTO;
+  }
+
+  public double secondsLeftInPhase() {
+    // TODO: seconds to the next boundary in the schedule table (dashboard countdown).
+    return 0.0;
   }
 }

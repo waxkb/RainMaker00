@@ -78,7 +78,7 @@ class StateMachineTest {
         IllegalStateException.class,
         () ->
             StateSpec.of(TestState.A)
-                // TODO: invoke the motion-commanding action then build() without timeout()
+                // TODO: build() a state with neither timeout() nor hold(), and one with both — both must throw
                 .build());
   }
 }

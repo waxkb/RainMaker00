@@ -22,7 +22,14 @@ involved.
 - **`StateMachine<S>` is a plain object**, not a subsystem, and there is exactly one implementation.
 - **`tick` is pure:** no hardware, no I/O, no scheduler, no allocation. It resolves `current` toward
   `wanted`, runs entry/exit actions, and enforces timeouts.
-- **Every motion-commanding state declares `timeout(Duration, safeState)`.** The builder enforces it.
+- **Every motion-commanding state declares `timeout(Duration, safeState)`**; an intentional
+  indefinite hold (flywheel at setpoint, roller at steady duty) declares `hold()` instead. The builder
+  requires **exactly one** of the two — no state builds without one.
+- **The scheduler frame is part of the tick contract:** `Robot.robotPeriodic()` is
+  `beforeScheduler()` → `CommandScheduler.run()` → `afterScheduler()`. Per-cycle caches (shot math,
+  drivetrain state) are invalidated **once** at the top of `beforeScheduler()`; transition-event drain,
+  deferred NetworkTables flushes (`_NoFlush` during the tick) and loop timing live in `afterScheduler()`.
+  The scheduler boundary is not a `TickLayer`.
 - **A stay condition is a declared `requires(Predicate)`**, not an `if` buried in an action.
 - **Adding a state is adding one `StateSpec`.** The builder rejects unreachable states.
 - **No `switch` on a state enum outside `framework/`.**
@@ -36,7 +43,10 @@ involved.
 - **`SubsystemBase` is retained** for `requires()` semantics and scheduler interrupts, but does no
   state work in `periodic()`.
 - **Logging has one prefix:** `logKey`. Keys derive from it; `Logger.processInputs(mech.logKey(),
-  inputs)`; never hand-type a key prefix.
+  inputs)`; never hand-type a key prefix. The key hierarchy is documented once in
+  `docs/LoggingOrganization.md` and updated by the change that adds a root; units in the key name;
+  `Commands/<name>/Running` for decorated commands; vision logs rejection counts and rate; camera
+  orientation writes use the non-flushing form during the tick and flush in `afterScheduler()`.
 - **Silent failures alert:** unknown robot serial, unevaluated SystemCheck metrics, a vision camera
   dead for the configured window, loop overrun count, CAN utilization / brownout.
 - **The clock and game phase are injected** through `RobotClock`/`GamePhase`, not read from
@@ -56,9 +66,14 @@ assert every `Tickable` is in the order and that no state-enum `switch` exists o
 
 ## Checklist
 
-- [ ] A new state is a `StateSpec`; a motion state has a timeout.
+- [ ] A new state is a `StateSpec` with exactly one of `timeout(...)` or `hold()`.
 - [ ] No state resolution or output write was added to `periodic()`.
 - [ ] A new `Tickable` is added to `TickOrder.ORDER` and covered by `TickOrderTest`.
+- [ ] No per-cycle cache survives the cycle; it is cleared once at the top of `beforeScheduler()`, not
+      in a mechanism or command.
+- [ ] Deferred NetworkTables writes (`_NoFlush`) were flushed in `afterScheduler()`.
+- [ ] A new log root was added to `docs/LoggingOrganization.md`; tunables are `/Tuning/...`, bounded
+      and replayable.
 - [ ] The arena tick was not added to `periodic()`, `robotPeriodic()`, or a `Tickable`; it stays in
       `Robot.simulationPeriodic()` only.
 - [ ] No `switch` on a state enum was added outside `framework/`.

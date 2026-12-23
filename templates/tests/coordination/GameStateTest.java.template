@@ -1,6 +1,6 @@
 // TEMPLATE — test/coordination/GameStateTest.java
 // Copy to: src/test/java/frc/coordination/GameStateTest.java
-// Governing spec: docs/architecture/architecture.md §10, §14.2, §16
+// Governing spec: docs/architecture/architecture.md §10 ("GameState"), §14.2, §16
 package frc.coordination;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -15,33 +15,54 @@ import org.junit.jupiter.api.Test;
 
 class GameStateTest {
 
+  private static final double TOF = 1.0; // configured shot time of flight
+  private static final double FEED = 0.4; // configured indexer-to-flywheel delay
+
   @Test
   void hubActiveDefaultsFalseWhenUnknownOrDisabled() {
     GameState state = new GameState();
-    assertFalse(state.hubActive());
+    assertFalse(state.hubActiveNow());
+    assertFalse(state.hubActiveAtShotLanding());
 
-    state.update(GamePhase.TELEOP, Optional.empty(), 60.0, "");
-    assertFalse(state.hubActive());
+    state.update(GamePhase.TELEOP, Optional.empty(), 60.0, "", TOF, FEED);
+    assertFalse(state.hubActiveNow());
+    assertFalse(state.hubActiveAtShotLanding());
   }
 
   @Test
-  void hubActiveIsPureFunctionOfTimeAllianceAndMessage() {
-    // GUIDE: table-test every shift boundary in the one RobotUtils schedule for both alliances
-    // and both auto winners. These cases are illustrative only.
-    assertEquals(
-        GameState.computeHubActive(
-            GamePhase.TELEOP, 0.0, Optional.of(Alliance.Blue), Optional.of(Alliance.Blue)),
-        GameState.computeHubActive(
-            GamePhase.TELEOP, 0.0, Optional.of(Alliance.Blue), Optional.of(Alliance.Blue)));
+  void hubActiveIsPureFunctionOfLandingTimeAllianceAndWinner() {
+    // GUIDE: table-test every shift boundary in the one RobotUtils schedule for both alliances and
+    // both auto winners. These cases are illustrative only.
+    assertFalse(
+        GameState.computeHubActive(60.0, Optional.of(Alliance.Blue), Optional.empty()),
+        "unknown auto winner must be inactive");
 
-    // TODO: assert the real shift windows (from the configured schedule table) and the
-    // AUTO_CYCLE hub gating, including the fail-safe false when phase/message is unknown.
+    // TODO: assert the real shift windows (from the configured schedule table) — auto, transition
+    // and endgame are both-active; shifts alternate auto-winner/auto-loser.
     assertTrue(GamePhase.TELEOP == GamePhase.TELEOP);
   }
 
   @Test
-  void allianceReadsComeFromTheCycleCache() {
-    // GUIDE: assert consumers use GameState.alliance(), not DriverStation.getAlliance() twice.
-    assertEquals(Optional.of(Alliance.Red), GameState.parseAutoWinner("R"));
+  void landingLookaheadSubtractsTimeOfFlightAndFeedDelay() {
+    // GUIDE: assert that a shot launched inside an active window but landing after the boundary is
+    // gated, and that the grace window on both sides of a boundary keeps both hubs active.
+    GameState state = new GameState();
+    state.update(
+        GamePhase.TELEOP, Optional.of(Alliance.Blue), 60.0, "B", TOF, FEED);
+    assertEquals(60.0 - TOF - FEED, state.landingTimeSeconds(), 1e-9);
+    // TODO: assert hubActiveAtShotLanding() differs from hubActiveNow() across a boundary.
+  }
+
+  @Test
+  void clockAndShiftComeFromTheInjectedInputs() {
+    GameState state = new GameState();
+    state.update(GamePhase.TELEOP, Optional.of(Alliance.Red), 130.0, "R", TOF, FEED);
+    assertEquals(GamePhase.TELEOP, state.phase());
+    assertEquals(Optional.of(Alliance.Red), state.alliance());
+    assertEquals(GamePhase.TELEOP == GamePhase.TELEOP, true);
+    // GUIDE: assert shiftPhase()/secondsLeftInPhase() against the schedule table — the dashboard
+    // reads these and must not recompute the schedule itself.
+    assertEquals(Optional.of(Alliance.Red), GameState.autoWinnerFrom("R"));
+    assertEquals(Optional.empty(), GameState.autoWinnerFrom(""));
   }
 }

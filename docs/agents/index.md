@@ -53,8 +53,16 @@ If your change spans two rows, read both cards; they are each under 900 words.
 | state machine, `StateSpec`, guard, timeout, unreachable state | `architecture#framework-requirements` |
 | `TransitionContext`, typed snapshot, golden replay | `architecture#transitioncontext` |
 | tick order, one-cycle latency, `periodic()` scope | `architecture#9-layer-3-explicit-tick-orchestration` |
+| scheduler frame, `beforeScheduler`/`afterScheduler`, per-cycle cache, NT flush | `architecture#9-layer-3-explicit-tick-orchestration` |
 | `SuperStructure` size, coordinator read-back | `architecture#10-layer-4-coordination` |
 | `cachedHubActive`, `DISTURBED`, `INDEPENDENT`, `ControlBus` | `architecture#10-layer-4-coordination` |
+| hub lookahead, hub active at shot landing, shift phase, grace window | `architecture#gamestate` |
+| shot math, `ShootingData`, `isValid`, shoot-on-the-move, shot cache | `architecture#shot-math-contract` |
+| per-robot data records, shot tables, swerve limits, transforms | `architecture#robot-data-records` |
+| control-strategy variant, bang-bang flywheel, one IO interface | `architecture#7-layer-1-io-layer-hardened` |
+| jam, stall backoff, debounce, hysteresis, soft limit, disconnect fail-safe | `architecture#mechanism-capability-contracts` |
+| live tuning, `LoggedNetworkNumber`, `/Tuning` | `architecture#live-tuning` |
+| vision rejection, MegaTag2, camera capability, std-dev tables | `architecture#vision-acceptance-policy` |
 | binding lambda, `RobotContainer` size, one stop path | `architecture#11-layer-5-commands-and-bindings` |
 | named command that never finishes | `architecture#named-command-finiteness-contract` |
 | swerve constants, `TunerConstants`, `DrivetrainIO` | `architecture#12-layer-6-drivetrain-vision-pose` |

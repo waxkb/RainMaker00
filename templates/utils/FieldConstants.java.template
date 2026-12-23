@@ -3,6 +3,8 @@
 // Governing spec: docs/architecture/architecture.md §12, §16
 // GUIDE: season-specific geometry from the AprilTag layout where possible. Hand-typed dimensions
 // need a comment and a consistency test against the layout. Delegate all flips to AllianceFlipUtil.
+// This file also owns the season element geometry (hub, bump, trench, tower, passing points) that
+// PositionUtils' zone predicates are derived from — consumers never re-type a dimension.
 package frc.robot.utils;
 
 import edu.wpi.first.apriltag.AprilTagFieldLayout;
@@ -41,4 +43,14 @@ public final class FieldConstants {
     // AllianceFlipUtil.apply(...) for Red. Single implementation, no duplicated expressions.
     throw new UnsupportedOperationException("TODO: derive hub center from layout geometry");
   }
+
+  // GUIDE: season element geometry — rectangle/point constants with a unit test per value:
+  //   public static final class Hub { … }
+  //   public static final class Bump { … }
+  //   public static final class Trench { … }
+  //   public static final class Tower { … }        // rung heights, if the season uses them
+  //   public static final Translation2d[] BLUE_PASSING_POINTS = { … };
+  // Zone predicates built from these live ONLY in PositionUtils (isInAllianceZone,
+  // isInOppAllianceZone, isInPassingZone, isInDuckZone), unit-tested on both alliances (§16).
+  // Robot-to-shooter geometry belongs to the robot's ShootingData, not here.
 }
