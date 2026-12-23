@@ -15,7 +15,7 @@ in `docs/architecture/`, and the card only tells you which section to read.
 | Watchdogs, liveness, preflight `GREEN/YELLOW/RED` | `runtime-safety` | `07#2-independent-liveness-and-match-day-preflight` |
 | New motor/sensor mechanism, IO adapter, sim, readiness | `mechanisms-vision` | `02#1-standard-mechanism-anatomy` |
 | Vendor adapter (Phoenix/REV) | `mechanisms-vision` | `01#33-phoenix-6-adapter-pattern`, `01#34-revlib-adapter-pattern` |
-| Camera source, filtering, distance trust, pose fusion | `mechanisms-vision` | `02#84-filtering-policy`, `05#6-localization-and-estimator-integrity` |
+| Camera source, filtering, distance trust, pose fusion | `mechanisms-vision` | `02#74-filtering-policy`, `05#6-localization-and-estimator-integrity` |
 | Swerve config, odometry, drive commands/assists | `drive-autos` | `01#4-swerve-odometry-and-pose-fusion-pipeline` |
 | BLine paths, auto selection, path deploy assets | `drive-autos` | `01#5-bline-integration-pipeline` |
 | Game rules, targeting, zones | `game-oi` | `03#4-pure-game-model-and-targeting` |
@@ -54,7 +54,7 @@ If your change spans two rows, read both cards; they are each under ~1k tokens.
 | `COAST`, `BRAKE`, `ACTIVE_HOLD`, `NO_OUTPUT` | `04#62-mechanism-specific-safe-responses` |
 | brownout, current limit, shed order | `04#73-power-as-a-shared-constraint` |
 | jam, stall, retry cap | `02#2-rollerindexer-template` (mechanism), `03#3-intent-ownership-replaces-wanted-state-writes` (policy) |
-| single-tag ambiguity, std dev, distance trust | `02#84-filtering-policy`, `05#62-calibrated-trust` |
+| single-tag ambiguity, std dev, distance trust | `02#74-filtering-policy`, `05#62-calibrated-trust` |
 | latency compensation, timestamp conversion | `04#42-time-domains`, `05#3-latency-is-part-of-the-controls-model` |
 | loop time, overrun, GC, allocation (measured, not gated) | `05#2-performance-contract` |
 | pinhole: placeholder calibration, unknown robot | `06#7-release-gates-and-provenance`, `07#22-preflight-is-a-capability-and-output-arming-decision` |

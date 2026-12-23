@@ -2,8 +2,11 @@
 
 The reusable value here is the physical contract: units, timestamped validity, control/readiness
 semantics, independent safety and verification. Copyable Java skeletons live under
-[`../../templates/`](../../templates/); they are secondary to this specification. Cross-cutting
-requirements are in [04](04-deterministic-runtime-arbitration-and-safety.md) and
+[`../../templates/`](../../templates/); they are secondary to this specification. Mechanism simulation,
+visualizer and sim-test expectations are the [01 §3.5](01-core-framework-spec.md#35-simulation-contract)
+simulation contract plus the simulation assertions of
+[06 §4.3](06-verification-replay-and-release.md#43-simulation-assertions). Cross-cutting requirements
+are in [04](04-deterministic-runtime-arbitration-and-safety.md) and
 [05](05-performance-controls-and-autonomy.md).
 
 Do not force a unique mechanism into a generic state machine: use a custom controller with the same
@@ -66,8 +69,7 @@ Coordinated and independent tuning modes make ownership explicit:
 | Disabled | Lifecycle clears ordinary ownership | Mechanism-specific safe response | Disabled |
 
 - A higher-priority owner displaces a lower-priority one next cycle; stale cleanup cannot change the
-  new owner, because cleanup only stops submitting
-  ([04 §5.2](04-deterministic-runtime-arbitration-and-safety.md#52-ownership-and-releases)).
+  new owner ([04 §5.2](04-deterministic-runtime-arbitration-and-safety.md#52-ownership-and-releases)).
 - Independent mode revokes coordinated ownership on entry and direct-control ownership on exit, and
   cannot bypass hard travel, collision, validity or electrical safety.
 - Direct-output requests have finite scope and validated exit responses; a persistent device-side
@@ -80,25 +82,11 @@ Coordinated and independent tuning modes make ownership explicit:
 **Use for:** intake rollers, hopper rollers, indexers, conveyors, simple feeders.
 
 **Contract:** inputs extend the shared contract in
-[01 §3.2](01-core-framework-spec.md#32-minimum-motor-input-contract); only the multi-motor delta is
-shown:
-
-```java
-public interface RollerIO extends StateMachineSubsystemIO<RollerIOInputsAutoLogged> {
-  @AutoLog
-  public static class RollerIOInputs {
-    // Delta from 01 §3.2: connected and the measured fields are per-motor
-    // arrays (velocityRPM in RPM units); sequence/timestamp/validity still
-    // required on every update.
-    public boolean[] connected = new boolean[] {false};
-    public double[] velocityRPM = new double[] {Double.NaN};
-  }
-
-  void setDutyCycle(double dutyCycle);
-  void setVelocityRPM(double rpm);
-  void applySafeResponse(SafeResponse response); // explicit coast/brake/hold semantics
-}
-```
+[01 §3.2](01-core-framework-spec.md#32-minimum-motor-input-contract); the multi-motor delta is that
+`connected` and the measured fields are per-motor arrays (velocity in RPM), with sequence, timestamp
+and validity still required on every update. Outputs: duty cycle, velocity in RPM, and
+`applySafeResponse` with explicit coast/brake/hold semantics. The compiled shape is
+`templates/framework/mechanism/RollerMechanism.java.template` over `MotorIO`.
 
 **Subsystem responsibilities:**
 
@@ -122,13 +110,9 @@ duration, jam recovery, retry cap in game policy, no-op safety, real/sim units.
 
 **Use for:** shooter flywheels and other high-inertia velocity mechanisms.
 
-`FlywheelIO` provides the three-mode contract plus direct test control:
-
-- `setSpinupVelocityControl(rpm)` — aggressive acceleration;
-- `setHoldVelocityControl(rpm)` — bounded/smooth holding;
-- `setCoastVelocityControl(rpm)` — low-power or PID hold;
-- `setDutyCycle(duty)` — restricted direct test control; shutdown uses an explicit configured safe
-  response.
+`FlywheelIO` provides three velocity modes — spinup (aggressive acceleration), hold
+(bounded/smooth) and coast (low-power or PID hold) — plus restricted direct `setDutyCycle` test
+control; shutdown uses an explicit configured safe response.
 
 Retain the state shape when appropriate:
 
@@ -158,30 +142,14 @@ from motor hardware.
 
 ### IO contract
 
-Inputs extend [01 §3.2](01-core-framework-spec.md#32-minimum-motor-input-contract); only the
-mechanism-specific delta is shown:
+Inputs extend [01 §3.2](01-core-framework-spec.md#32-minimum-motor-input-contract) with physical
+`present` (distinct from connectivity) and `brakeMode`. Outputs: set position in degrees with a
+profile (`NORMAL`, `SMOOTH`, `AGGRESSIVE`), duty cycle, zero at current position, brake mode, and a
+gravity/feedback-loss-validated safe response. The compiled shape is
+`templates/framework/mechanism/PositionMechanism.java.template` over `MotorIO`.
 
-```java
-public interface PivotIO extends StateMachineSubsystemIO<PivotIOInputsAutoLogged> {
-  @AutoLog
-  public static class PivotIOInputs {
-    // Delta from 01 §3.2:
-    public boolean present = false; // physical presence, distinct from connectivity
-    public boolean brakeMode = true;
-  }
-
-  void setPositionDegrees(double degrees, PositionProfile profile);
-  void setDutyCycle(double dutyCycle);
-  void zeroAtCurrentPosition();
-  void setBrakeMode(boolean brake);
-  void applySafeResponse(SafeResponse response); // validated for gravity and feedback loss
-
-  enum PositionProfile { NORMAL, SMOOTH, AGGRESSIVE }
-}
-```
-
-The profile enum simplifies separate set-position methods; keep separate methods if call-site profiling
-is clearer, but never leak CTRE request types.
+Keep separate set-position methods if call-site profiling is clearer than one profiled method; never
+leak vendor request types.
 
 ### Pivot configuration record
 
@@ -214,27 +182,11 @@ machines above it.
 ## 5. Linear actuator/elevator template
 
 The linear actuator is a sibling of the pivot template, not a renamed pivot. Inputs extend
-[01 §3.2](01-core-framework-spec.md#32-minimum-motor-input-contract) with position/velocity in meters:
-
-```java
-public interface LinearActuatorIO
-    extends StateMachineSubsystemIO<LinearActuatorIOInputsAutoLogged> {
-  @AutoLog
-  public static class LinearActuatorIOInputs {
-    // Delta from 01 §3.2:
-    public double positionMeters = Double.NaN;       // meters, not degrees
-    public double velocityMetersPerSec = Double.NaN;
-    public boolean lowerLimitSwitch = false;
-    public boolean upperLimitSwitch = false;
-    public boolean limitSwitchesValid = false;
-  }
-
-  void setPositionMeters(double meters, MotionProfile profile);
-  void setDutyCycle(double dutyCycle);
-  void zeroAtCurrentPosition();
-  void applySafeResponse(SafeResponse response); // no universal zero-duty assumption
-}
-```
+[01 §3.2](01-core-framework-spec.md#32-minimum-motor-input-contract) with position and velocity in
+meters (not degrees), `lowerLimitSwitch`, `upperLimitSwitch` and a `limitSwitchesValid` flag; outputs
+are set position in meters with a profile, duty cycle, zero at current position and a safe response
+with no universal zero-duty assumption. The compiled shape is
+`templates/framework/mechanism/LinearActuatorMechanism.java.template` over `MotorIO`.
 
 - Config: drum radius, gearing, carriage mass, min/max height, tolerance, gravity feedforward, safe
   height, limit-switch polarity.
@@ -251,21 +203,10 @@ public interface LinearActuatorIO
 **Use for:** CANrange, beam breaks, limit switches, distance/proximity sensors.
 
 Inputs carry the shared timestamp/validity/sequence fields of
-[01 §3.2](01-core-framework-spec.md#32-minimum-motor-input-contract) (no current fields):
-
-```java
-public interface SensorIO extends StateMachineSubsystemIO<SensorIOInputsAutoLogged> {
-  @AutoLog
-  public static class SensorIOInputs {
-    public boolean present = false;
-    public boolean connected = false;
-    public boolean rawActivated = false;
-    public boolean activatedAvailable = false;
-    public double distanceMeters = Double.NaN;
-    public double signalStrength = Double.NaN;
-  }
-}
-```
+[01 §3.2](01-core-framework-spec.md#32-minimum-motor-input-contract) (no current fields) plus
+`present`, `connected`, `rawActivated`, `activatedAvailable`, `distanceMeters` and `signalStrength`;
+`templates/framework/mechanism/SensorIO.java.template` and `DebouncedSensor.java.template` are the
+compiled shape.
 
 - IO performs hardware threshold/hysteresis only if using a hardware feature such as CANrange;
   otherwise the subsystem does it.
@@ -278,19 +219,13 @@ public interface SensorIO extends StateMachineSubsystemIO<SensorIOInputsAutoLogg
   capability/game policy, never disguised as a valid sensor measurement.
 - Latching is game policy above the sensor, not part of a generic distance sensor.
 
-## 7. Mechanism simulation and visualization checklist
-
-The simulation contract is [01 §3.5](01-core-framework-spec.md#35-simulation-contract); mechanism sim,
-visualizer and sim-test expectations are that contract plus the simulation assertions of
-[06 §4.3](06-verification-replay-and-release.md#43-simulation-assertions). No second list is kept here.
-
-## 8. Standard vision integration blueprint
+## 7. Standard vision integration blueprint
 
 Start with **one** camera source. Multi-source fusion, per-source trust policies, tagless tracking and
 quarantine logic are estimator science: add them when a measured accuracy or reliability problem
 requires it ([05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-trust)).
 
-### 8.1 Source-neutral seam
+### 7.1 Source-neutral seam
 
 The localization boundary has four parts, the same for one source or five:
 
@@ -305,7 +240,7 @@ One real adapter (PhotonVision is the reference; Limelight 3G/4 MegaTag2 is the 
 simulation adapter covers the shooting and alignment value. A second source — including a QuestNav
 tagless source — is optional and reuses this seam.
 
-### 8.2 Injected configuration
+### 7.2 Injected configuration
 
 Constructor configuration replaces static game and global constants:
 
@@ -323,7 +258,7 @@ public record VisionConfig(
     int enabledThrottleSkipFrames) {}
 ```
 
-Standard deviations are a distance curve computed in one place from the calibrated sweep (§8.4,
+Standard deviations are a distance curve computed in one place from the calibrated sweep (§7.4,
 [05 §6.2](05-performance-controls-and-autonomy.md#62-calibrated-trust)). An interface for trust is
 optional, added only when several sources need different models.
 
@@ -331,7 +266,7 @@ optional, added only when several sources need different models.
 config. Simulation camera config must be validated: a placeholder camera name, transform or zero value
 is not calibrated hardware config.
 
-### 8.3 Source-neutral records
+### 7.3 Source-neutral records
 
 ```java
 public record PoseObservation(
@@ -354,7 +289,7 @@ Add `receivedTimestampSeconds` and `sequence` when the source can deliver out-of
 frames; a camera drained in order does not need them. Keep raw observations in AutoLogged inputs;
 accepted measurements are outputs.
 
-### 8.4 Filtering policy
+### 7.4 Filtering policy
 
 Apply in this order and log a reason for every rejection:
 
@@ -373,7 +308,7 @@ gyro-constrained MegaTag2 solve, and a source is retuned after a mount change.
 Log your filter's accept/reject with its reason and delivered/forwarded/rejected counts; estimator
 acceptance is vendor-internal (`05 §6.1`), never a count CTRE does not expose.
 
-### 8.5 Pose-consumer integration
+### 7.5 Pose-consumer integration
 
 Pose fusion is an always-running `Acquire` service, not a game command or an unordered subsystem
 `periodic()` side effect; camera control cannot interrupt it.
@@ -389,7 +324,7 @@ Pose fusion is an always-running `Acquire` service, not a game command or an uno
 
 A default-command consumer and retained mutable list are not part of the target architecture.
 
-### 8.6 Camera adapter contract
+### 7.6 Camera adapter contract
 
 A real camera adapter owns:
 
@@ -409,7 +344,7 @@ The simulation adapter uses true drivetrain pose, `VisionSystemSim`, real camera
 FPS and sight range, and the same field layout. Never feed the estimate back as the simulated true
 pose.
 
-### 8.7 Vision verification matrix
+### 7.7 Vision verification matrix
 
 | Test | Required assertion |
 | --- | --- |
@@ -418,7 +353,7 @@ pose.
 | Trust tests | Standard deviation rises with distance and matches measured error at the ranges held out of the fit |
 | Simulation | Camera produces measurements with the expected timestamp, validity and fusion effect |
 
-## 9. Telemetry/dashboard blueprint
+## 8. Telemetry/dashboard blueprint
 
 The log hierarchy is defined once in
 [01 §7.2](01-core-framework-spec.md#72-log-namespaces); publish each value once to AdvantageKit under it

@@ -14,7 +14,7 @@ readiness, commands; or a camera source, filtering/trust, pose fusion.
 3. The matching blueprint only: `02#2-rollerindexer-template`, `02#3-velocity-flywheel-template`,
    `02#4-position-controlled-pivot-template`, `02#5-linear-actuatorelevator-template`,
    `02#6-sensor-template`.
-4. `02#8-standard-vision-integration-blueprint`, `05#6-localization-and-estimator-integrity`.
+4. `02#7-standard-vision-integration-blueprint`, `05#6-localization-and-estimator-integrity`.
 5. `05#5-mechanism-control-and-interference-safety`.
 
 ## Rules that bite

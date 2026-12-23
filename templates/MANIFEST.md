@@ -16,7 +16,7 @@
 | Drive | `drive/*` | Per-robot drive config, game-facing contracts, and the BLine path follower | 01 §4-5 |
 | Autos | `autos/*` | BLine path chooser, deploy config, and "just add paths" setup | 01 §5, 03 §7 |
 | Vendordeps | `vendordeps/*` | Required third-party library descriptors (BLine-Lib, REVLib) | 01 §1, §5 |
-| Vision | `vision/*` | Config/filter/trust/service/sink, one source, deterministic batch | 02 §8, 05 §6 |
+| Vision | `vision/*` | Config/filter/trust/service/sink, one source, deterministic batch | 02 §7, 05 §6 |
 | Game | `game/*` | Model, rules, services, behaviors, coordinator, OI, autos | 03 §1-7 |
 | Migration | `migration/*` | Explicit temporary bridge | 04 §3 |
 | Tests | `tests/*` | Fake clock/IO/cycle inputs, arbiter properties, vision filter, sim smoke, config controller-family, REV sim | 06 §4 |

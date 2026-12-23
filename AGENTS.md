@@ -35,18 +35,13 @@ game        → framework, drive, vision, mechanisms   (one-way, never reversed)
 IO adapters → vendor libraries                        (only layer that may)
 ```
 
-- A class belongs in the **lowest tier** that can own it without game or mechanical knowledge. A class
-  that mixes tiers is split — never made conditional on the current game.
-- Forbidden: framework/drive/vision/generic mechanism → game, field landmarks, shot maps, match rules,
-  OI. Subsystem logic → `TalonFX`/`SparkMax`/`CANrange`/camera objects. IO → state machines. Autos → a
-  specific scoring sequence.
+- Lowest-tier placement, allowed/forbidden imports, the reuse acceptance rule and the configuration
+  ownership matrix are in `00#1-architectural-objective`, `00#2-tier-definitions`,
+  `00#4-reuse-acceptance-rule-for-every-component` and `00#3-configuration-ownership-matrix`; this file
+  does not restate them. IDs/geometry/gains/camera transforms/setpoints are constructor-injected
+  configuration, never constants inside generic code or game logic.
 - **Build test:** delete the `game`, OI and game-auto packages; drive, vision, framework, mechanisms,
   simulation and their tests must still compile.
-- Reusable code needs a demonstrably stable contract; otherwise reuse interfaces, decision traces,
-  safety rules, tests and logging conventions only. A unique mechanism gets a custom controller.
-- Configuration ownership is fixed by the matrix in `00#3-configuration-ownership-matrix`.
-  IDs/geometry/gains/camera transforms/setpoints are constructor-injected configuration, never constants
-  inside generic code or game logic.
 
 ## 3. Rules that bite in every change
 

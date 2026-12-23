@@ -13,7 +13,7 @@ mechanics.
 2. `03#3-intent-ownership-replaces-wanted-state-writes`.
 3. `03#4-pure-game-model-and-targeting`, `05#7-targeting-and-shottask-solutions`.
 4. `03#5-command-composition-contract`, `03#6-operator-interface`.
-5. `03#73-auto-setup-and-release-checklist`, `03#8-volatile-layer-definition-of-done`.
+5. `03#73-auto-setup-and-release-checklist`.
 
 ## Rules that bite
 

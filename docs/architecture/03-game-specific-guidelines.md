@@ -110,8 +110,8 @@ guarantees of [04 §5](04-deterministic-runtime-arbitration-and-safety.md#5-inte
 
 - On initialize/execute the command submits its intent candidate and owns the resource while
   arbitration grants it.
-- On normal end/interruption it simply stops submitting: no release call is required, and stale
-  cleanup cannot overwrite the new grant.
+- On normal end/interruption it simply stops submitting; the resource is re-arbitrated next cycle
+  ([04 §5.2](04-deterministic-runtime-arbitration-and-safety.md#52-ownership-and-releases)).
 - The commit path verifies granted owner and cycle, so a displaced or stale command can never install
   `DEFAULT`, overwrite the current owner or keep writing outputs; it ends or re-submits per its policy.
 - A persistent auto mode has an explicit mode-manager owner that submits candidates every cycle — never
@@ -131,7 +131,8 @@ snippet is not a complete arbiter implementation.
 
 ### 3.4 Default and manual behavior
 
-- Fallback applies when no request owns a resource; it is not an old command's cleanup write.
+- Fallback applies when no request owns a resource
+  ([04 §5.2](04-deterministic-runtime-arbitration-and-safety.md#52-ownership-and-releases)).
 - Driver release normally ends the command; the resulting fallback or still-active higher-priority
   owner wins by policy.
 - Manual protective override has explicit resource scope and priority: it can cancel automatic
@@ -289,11 +290,9 @@ they have no hidden write authority.
 - [ ] Record the full-speed run count and what failed in each, with a cause; an explained failure is
       worth more than a run count ([06 §6.3](06-verification-replay-and-release.md#63-does-it-actually-work)).
 
-## 8. Volatile-layer definition of done
-
-The build test and tier rules of [00 §1](00-codebase-tier-map.md#1-architectural-objective) and §2 are
-that definition: replacing `game` needs no edits below composition/config, pure policies run against
-fake snapshots with no hardware/DS/clock access, all OI/auto/background/recovery actions use the same
-arbitration and safety planes, and drive-only configs construct without dummy game objects. Stale-write,
-phase-timeout, replay and degraded-mode criteria are the shared gates in
-[06 §7.2](06-verification-replay-and-release.md#72-required-gates).
+The volatile-layer definition of done is the build test and tier rules of
+[00 §1](00-codebase-tier-map.md#1-architectural-objective) and §2: replacing `game` needs no edits
+below composition/config, pure policies run against fake snapshots with no hardware/DS/clock access,
+all OI/auto/background/recovery actions use the same arbitration and safety planes, and drive-only
+configs construct without dummy game objects. Stale-write, phase-timeout, replay and degraded-mode
+criteria are the shared gates in [06 §7.2](06-verification-replay-and-release.md#72-required-gates).

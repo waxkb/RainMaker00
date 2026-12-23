@@ -160,8 +160,6 @@ Task/<consumer>/<what it consumed>, selectionReason
 Promotion needs a measured task result — acquiring a known game-piece class, for example — with the
 driver/path fallback retained. A camera demo or a high detector confidence is not evidence.
 
-## 4. Definition of done
-
 The additions deliver value when a failed main loop or optional compute device has a demonstrated,
 contained hardware outcome; a technician can explain match eligibility and degraded capabilities from one
 preflight report; and external observations have defensible time/health metadata, bounded per-cycle work,

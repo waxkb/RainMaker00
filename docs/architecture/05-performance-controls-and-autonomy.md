@@ -26,19 +26,15 @@ Characterization data and validation scenario IDs
 A boolean `atSetpoint` is not a complete readiness contract: readiness exposes measured error,
 tolerance, stable time, predicted time-to-ready, confidence and limiting reason.
 
-### The runtime numbers worth writing down
+### Measure and report, do not target
 
-For a 20 ms loop on a real roboRIO two numbers are worth tracking; an unmeasured gate is worse than no
-gate ([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
-
-| Metric | Starting value | Measurement boundary |
-| --- | --- | --- |
-| Main-loop CPU duration | p50 ≤ 6 ms; p95 ≤ 10 ms; p99 ≤ 18 ms | BeginCycle through Publish |
-| Main-loop overruns | < 0.5% of enabled cycles; no unexplained repeated bursts | Nominal 20 ms deadline |
-
-These are starting values, not measurements: replace them with what this robot shows, and treat a
-loosening as a decision you can explain to a teammate in one sentence. Both are reported, not gated
-([06 §7.3](06-verification-replay-and-release.md#73-measured-numbers-are-reported-not-gated)).
+Two numbers are worth tracking for the configured loop period; an unmeasured gate is worse than no gate
+([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)). Measure main-loop CPU duration from
+`BeginCycle` through `Publish` and the enabled-cycle overrun rate against the configured period, then
+publish p50/p95/p99/max and any unexplained repeated bursts rather than gating on them
+([06 §7.3](06-verification-replay-and-release.md#73-measured-numbers-are-reported-not-gated)). A
+loosening is a decision you can explain to a teammate in one sentence; there is no universal threshold
+to copy from another robot.
 
 **Read the p99 carefully.** It includes that cycle's logging, NT publication and GC; a Java GC pause of
 tens of milliseconds on a roboRIO is normal JVM behavior, not a defect to design away. Report

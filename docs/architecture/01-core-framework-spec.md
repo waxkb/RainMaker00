@@ -10,16 +10,8 @@ adapters. It knows no game, field landmark, scoring piece or button binding.
 [06](06-verification-replay-and-release.md) are normative parts of this foundation; without them this
 is a skeleton, not the robot architecture.
 
-| Dependency | Baseline version |
-| --- | --- |
-| Java | 17 |
-| GradleRIO / WPILib | 2026.2.1 |
-| AdvantageKit | 26.0.2 |
-| Phoenix 6 | 26.1.3 |
-| REVLib | 2026.0.5 |
-| PhotonLib | 2026.3.3 |
-| QuestNavLib | 2026-2.2.0 (optional tagless source) |
-| BLine-Lib | 0.8.4 |
+Version baselines live in the robot project's build file and `vendordeps/*.json`, not here: the
+versions a release runs are whatever that bundle pins.
 
 Preserve the annotation processor, `BuildConstants` generation, desktop simulation, JUnit 5, the
 simulation smoke-test entry point, format/static-analysis tasks and CI build/test/sim gates. Review
@@ -110,31 +102,31 @@ and `validity`, adding `sequence` only for a source that can deliver out-of-orde
 
 ### 3.3 Phoenix 6 adapter pattern
 
-- Cached `DutyCycleOut`, `PositionVoltage`, `MotionMagicVoltage`, `VelocityVoltage`,
-  `VelocityDutyCycle` and `VelocityTorqueCurrentFOC` requests.
-- `TalonFXConfiguration` for gains, current limits, inversion, feedback ratio, gravity type, neutral
-  mode and soft limits.
-- Cached `StatusSignal<?>` fields with per-signal update frequencies, `BaseStatusSignal.refreshAll(...)`
-  and `isAllGood(...)` for connectivity.
-- `optimizeBusUtilization()` only after every signal followers, control and telemetry need is enabled.
-- Closed-loop control on the controller where appropriate; mechanism logic selects control mode and
-  setpoint, not vendor PID.
-- Explicit leader/follower alignment, independent telemetry per motor, and configuration/`setControl`
-  status checked at bring-up with persistent failures exposed as alerts.
-- Prefer `kNoPersistParameters` for runtime tuning; persist known-good config only deliberately.
+Implementation skeleton: `templates/framework/mechanism/MotorIOTalonFX.java.template`.
+
+- Closed-loop control on the controller where appropriate; mechanism logic selects the control mode
+  and setpoint, not vendor PID.
+- Gains, current limits, inversion, feedback ratio, gravity type, neutral mode and soft limits are
+  applied through controller configuration, and the configuration and control status is checked at
+  bring-up with persistent failures exposed as alerts.
+- Connectivity comes from refreshed status signals, never from a `connected` flag set once at
+  construction.
 - One hardware config object shared by real and sim adapters so gains, ratios and limits cannot
-  diverge; control-critical frequencies chosen deliberately and documented per signal group.
+  diverge; control-critical signal frequencies chosen deliberately and documented per signal group.
+- Bus optimization happens only after every signal followers, control and telemetry need is enabled.
+- Explicit leader/follower alignment and independent telemetry per motor.
+- Prefer non-persisting parameters for runtime tuning; persist known-good config only deliberately.
 
 ### 3.4 REVLib adapter pattern
 
-REV uses `SparkMax`/`SparkFlex`, relative encoders, `SparkClosedLoopController`,
-`SparkMaxConfig`/`SparkFlexConfig`, encoder conversion factors, smart current limits, PID/feedforward,
-leader/followers, and `ResetMode`/`PersistMode` at configuration time.
+Implementation skeleton: `templates/framework/mechanism/MotorIORev.java.template`; the per-family
+concerns are compared in `templates/framework/mechanism/README.md`. A REV mechanism uses the same
+`MotorIO` contract, mechanism units and validity semantics as the Phoenix adapter.
 
 - Consistent `connected`/fault policy; inputs support meaningful disconnect alerts.
 - Configure leader and follower separately before applying follow/inversion; validate actual mechanism
   direction.
-- No repeated persistent-flash writes from tuning commands.
+- Never rewrite persistent flash from a tuning command.
 - Use the same controller family in simulation as on the real mechanism where practical.
 - Never report unavailable current, temperature or connection data as a measured zero.
 
@@ -237,7 +229,7 @@ run only after their intent wins arbitration.
 
 The canonical pipeline — camera adapters → `PoseObservation` → filtering and distance-based standard
 deviations → `VisionMeasurement` → `VisionMeasurementSink` → CTRE `addVisionMeasurement` — is in
-[02 §8](02-subsystem-and-vision-blueprints.md#8-standard-vision-integration-blueprint). Drive-facing
+[02 §7](02-subsystem-and-vision-blueprints.md#7-standard-vision-integration-blueprint). Drive-facing
 rules on top of it:
 
 - The estimator consumes the cycle's post-fusion pose; drive and control code never read camera or
@@ -316,8 +308,8 @@ specified here: once the split is complete the runtime has no compatibility path
 
 - `disabledInit`: clear ordinary intent ownership, auto rotation and controller state, enable IMU
   seeding/throttling; **write no actuator**. With the frozen environment reporting disabled, the next
-  cycle commits each mechanism's configured disabled response. "Zero duty cycle" is not universally
-  safe, and a cleanup write is still a write.
+  cycle commits each mechanism's configured disabled response — not universally zero duty cycle
+  ([04 §6.2](04-deterministic-runtime-arbitration-and-safety.md#62-mechanism-specific-safe-responses)).
 - `autonomousInit`/`teleopInit`: fresh arbitration pass, enable services, select/cancel auto as
   appropriate; fallback intents apply only until a new owner acquires resources.
 - `testInit`: cancel coordinated commands and enter restricted independent mode without disabling hard
@@ -327,8 +319,9 @@ specified here: once the split is complete the runtime has no compatibility path
 
 A lifecycle interface may delegate ordered service transitions, but output safety does not depend on
 every service remembering a cleanup callback: the runtime owns global ownership clearing and final
-output enforcement. A transition callback clears state only — never installs a default position, writes
-a setpoint or applies a motor response, which would be an actuator path outside the commit gate.
+output enforcement. A transition callback clears state only; installing a default position, writing a
+setpoint or applying a motor response is the write
+[04 §5.2](04-deterministic-runtime-arbitration-and-safety.md#52-ownership-and-releases) forbids.
 
 ## 7. Logging, telemetry, and replay specification
 
@@ -424,11 +417,7 @@ live. Do not write every value to both `Logger` and `SmartDashboard`.
 
 Game tabs are volatile and belong to the game dashboard package.
 
-## 9. Permanent code review checklist
-
-No separate checklist: review against §3–§7; the per-change checklist is `AGENTS.md` §6.
-
-## 10. Foundation definition of done
+## 9. Foundation definition of done
 
 A new project is ready for mechanism work when it can:
 
@@ -445,3 +434,6 @@ A new project is ready for mechanism work when it can:
    recovery.
 9. Pass build, unit/scenario tests, simulation assertions, replay of a stored scenario, target-hardware
    loop-timing measurement and a real-robot drive/vision checkout.
+
+No separate code-review checklist exists: review against §3–§7; the per-change checklist is
+`AGENTS.md` §6.

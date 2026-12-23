@@ -43,16 +43,15 @@ robot are not part of this spec. Required instead is the cheap baseline:
 
 The [04 §1](04-deterministic-runtime-arbitration-and-safety.md#1-purpose) invariants are not a launch
 checklist; doing them all at once spends a season on infrastructure. Enforce these from the first commit
-— the rest builds on them, and retrofitting costs a rewrite: one frozen snapshot per cycle with
-timestamp and validity on every control-relevant value; one commit point validating owner, resource and
-cycle ID, with no write from `periodic()`, a callback, cleanup handler or mode-transition hook; safety
-after arbitration recording original/final request and limiting constraint; `UNKNOWN`/`NaN` for missing
-data; one ownership system per authority
-([04 §5.1](04-deterministic-runtime-arbitration-and-safety.md#5-intent-arbitration)).
+— the rest builds on them, and retrofitting costs a rewrite: invariants 1 (one frozen snapshot per
+cycle), 2 (no write outside the commit path, including `periodic()` and cleanup), 3 (one committed
+request per actuator, ownership-checked), 4 (safety after arbitration), 5 (`UNKNOWN`/`NaN` for missing
+data) and 7 (ownership change checked), with the single ownership system of
+[04 §5.1](04-deterministic-runtime-arbitration-and-safety.md#5-intent-arbitration).
 
-Add the rest as failures ask for it: calibrated vision trust, interlock pairs, preflight phases, fault
-injection. A half-implemented invariant list is normal; an unenforced commit point or a stale-write
-path is not.
+Add the rest (invariants 6, 8, 9 — logged time, degradation, independent containment) as failures ask
+for it: calibrated vision trust, interlock pairs, preflight phases, fault injection. A half-implemented
+invariant list is normal; an unenforced commit point or a stale-write path is not.
 
 ## 2. Deterministic decision core
 
@@ -266,11 +265,8 @@ afternoon, and none of it needs a record anyone audits.
 - [ ] Build passes, the boundary script passes, no vendor import outside an IO adapter.
 - [ ] Decision code does not read `DriverStation`, wall clock, or dashboard state.
 - [ ] Unit/scenario/simulation tests pass.
-- [ ] The selected autos, and the OI conflict/interrupt/disable paths sampled by
-      [03 §6.4](03-game-specific-guidelines.md#64-oi-verification), have run on hardware.
-- [ ] Each mechanism's configured disable response has been seen at low energy, and the liveness
-      evidence in [§1.1](#11-what-is-deliberately-not-required) has one observed representative per
-      controller family.
+- [ ] Every row of the [§1.1](#11-what-is-deliberately-not-required) baseline holds for this
+      release.
 - [ ] No placeholder calibration, no unknown-robot fallback, no test-only interlock relaxation in the
       competition build.
 - [ ] Preflight is `GREEN`, or `YELLOW` with the lost capability named and accepted by the drive team.
@@ -282,9 +278,7 @@ do not block a deploy, and there is no waiver form — if something is bad enoug
 §7.2 as a fact someone can check. Re-measure before the next competition
 ([00 §5](00-codebase-tier-map.md#5-expiry-and-retirement-rule)).
 
-## 8. Definition of done
-
 A surprising match decision localizes to a cycle with its inputs, owner, safety state and outputs; the
 failures this team has actually had run again on demand; faults produce tested capability-specific
 degradation; and engineering time goes into characterization, control quality, recovery and driver
-assistance. §7.2 is the release gate; this section adds no further list.
+assistance. §7.2 is the release gate; no further list exists.
