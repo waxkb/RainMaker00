@@ -1,0 +1,26 @@
+// TEMPLATE — drivetrain/DrivetrainIONoop.java
+// Copy to: src/main/java/frc/robot/drivetrain/DrivetrainIONoop.java
+// Governing spec: docs/architecture/architecture.md §12
+package frc.robot.drivetrain;
+
+import edu.wpi.first.math.geometry.Pose2d;
+
+/** A config with no drivetrain (SystemCheck / test robot). Presence is a config fact. */
+public final class DrivetrainIONoop implements DrivetrainIO {
+
+  @Override
+  public void updateInputs(DrivetrainIOInputs inputs) {
+    // Explicit empty body; leave inputs at defaults.
+  }
+
+  @Override
+  public void addVisionMeasurement(double timestampSeconds, Pose2d pose, double rotationStdDev) {}
+
+  @Override
+  public boolean isAlignedToTarget() {
+    return false;
+  }
+
+  @Override
+  public void resetPose(Pose2d pose) {}
+}

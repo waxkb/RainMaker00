@@ -1,124 +1,123 @@
-# AGENTS.md — FRC robot work under the RainMaker architecture
+# AGENTS.md — FRC robot work under the RainMaker V2 architecture
 
-This file is a **router, not a spec**: rules that apply to *every* change, plus where to read the rest.
-The normative specifications are in `docs/architecture/`. Do not read them wholesale; read the named
-sections.
+This file is a **router, not a spec**: the rules that apply to every change, plus where to read the
+rest. The one normative specification is `docs/architecture/architecture.md`. Do not read it
+wholesale; read the named sections.
 
 ## How to use this file
 
-1. Classify the task with the routing table in §4 or with `docs/agents/index.md`.
+1. Classify the task with the routing table in §3 or with `docs/agents/index.md`.
 2. Read that area's card: `docs/agents/cards/<area>.md` (300–900 words).
 3. Open **only** the spec sections the card cites. Get anchors with
-   `rg -n '^#{1,4} ' docs/architecture/04-*.md`.
+   `rg -n '^#{1,4} ' docs/architecture/architecture.md`.
 4. Stop when the card + cited sections answer the question. If they do not, say what is missing instead
    of inventing a requirement, limit or number.
-5. Concrete numbers (gains, CAN IDs, travel limits, budgets, thresholds) come from this robot's
-   configuration records and calibration. Never copy one from another robot, a template default or a
-   spec example without a cited source.
+5. Concrete numbers (gains, CAN IDs, travel limits, budgets, thresholds, tolerances) come from this
+   robot's configuration records and calibration. Never copy one from another robot, a template
+   default or a spec example without a cited source.
 
-Reading the whole `docs/` or `templates/` tree is a failure mode, not thoroughness: the specs duplicate
-each other deliberately, and loading them all produces confident contradictions.
+Reading the whole `docs/` or `templates/` tree is a failure mode, not thoroughness: the spec repeats
+itself deliberately, and loading it all produces confident contradictions.
 
-## 1. Non-negotiable runtime invariants
+## 1. Design constitution
 
-The seven invariants that apply to every change are normative in
-`docs/architecture/04-deterministic-runtime-arbitration-and-safety.md` §1 ("Non-negotiable
-invariants"). Read them there before touching runtime, arbitration, safety or IO code; they have one
-home.
+`architecture#4-design-constitution` defines six rules; every change is judged against them and
+§14.6 tests enforce them. In short:
 
-## 2. Tier and dependency rules (`docs/architecture/00-codebase-tier-map.md`)
+1. **One source of truth per fact** — ordering, geometry, robot configuration, state transitions are
+   declared once and derived, never re-implemented.
+2. **Data over branching** — a robot difference is a `Feature`, a `RobotConfig` or a table entry,
+   never an `if (getRobotType() == …)` in shared code.
+3. **No work where it cannot be tested** — anything computable from inputs and time must be
+   computable without hardware or a scheduler.
+4. **Fail loud, at startup** — unknown serial, duplicate CAN ID, missing baseline or path throws at
+   init; never a silent fallback.
+5. **Every declared thing is checked by something** — a state, baseline key, named command or log key
+   has a test or assertion that fails when it drifts.
+6. **Boring inside the loop** — no allocation, blocking, unbounded waiting, recursion or dynamic
+   dispatch surprises in `periodic()`.
 
-```text
-Robot / RobotContainer / RobotConfig        composition only
-framework  ← drive, vision, mechanisms, tests
-game        → framework, drive, vision, mechanisms   (one-way, never reversed)
-IO adapters → vendor libraries                        (only layer that may)
-```
+## 2. Retained baseline
 
-- Lowest-tier placement, allowed/forbidden imports, the reuse acceptance rule and the configuration
-  ownership matrix are in `00#1-architectural-objective`, `00#2-tier-definitions`,
-  `00#4-reuse-acceptance-rule-for-every-component` and `00#3-configuration-ownership-matrix`; this file
-  does not restate them. IDs/geometry/gains/camera transforms/setpoints are constructor-injected
-  configuration, never constants inside generic code or game logic.
-- **Build test:** delete the `game`, OI and game-auto packages; drive, vision, framework, mechanisms,
-  simulation and their tests must still compile.
+`architecture#2-retained-baseline-contracts` lists what V2 does **not** change: the IO pattern
+(`XxxIO` + `XxxIOInputs` + per-robot/Sim/Noop), the two-layer wanted/internal state system,
+`ControlState.SUPERSTRUCTURE`/`INDEPENDENT`, `SuperStructure` as coordinator, subsystems owning
+hardware, the command style, AdvantageKit logging/replay, simulation, and naming conventions. Do not
+relearn or re-litigate them. `architecture#3-v1-v2-terminology` maps each V1 concept to V2.
 
-## 3. Rules that bite in every change
-
-- Subsystem `periodic()` is not a control path. The deterministic runtime commits outputs; a command
-  submits an `IntentRequest` every cycle and, when it ends, simply stops submitting.
-- Nothing outside `Commit` writes an actuator — not a command, callback, vision thread or dashboard.
-- **Cleanup never writes state.** `finallyDo`, `onEnd`, an interrupted auto phase or an emergency
-  handler may only stop submitting an intent; it may not set a wanted state, install a default position
-  or write a mechanism. This rule is what makes the ownership model safe.
-- Every input carries a timestamp and a `Validity`. Missing data is `UNKNOWN`/`NaN`, never a plausible
-  `0`, `EMPTY`, `FULL` or last-known-good value without an explicit freshness policy.
-- Freshness limits belong to the **consumer**, not one global timeout.
-- `stop()` is not a safety specification: disable/fault behavior is a configured, validated
-  `SafeResponse` per mechanism (`04#62-mechanism-specific-safe-responses`).
-- Decision code never reads `DriverStation`, `Timer`, `SmartDashboard`, NetworkTables, filesystem, wall
-  clock or unseeded randomness. Use the replay-aware clock and logged environment inputs.
-- Safety is not an intent. It runs after arbitration and may modify, defer or reject a request; every
-  modification logs original request, final request and limiting constraint.
-- Readiness is not a boolean: expose measured error, tolerance, stable time and limiting reason.
-- Tuning is competition-gated and logged as a replay input when enabled.
-- No placeholder calibration, unknown-robot fallback or test-only interlock relaxation in a release
-  bundle.
-
-## 4. Routing table
+## 3. Routing table
 
 | Task | Card | Minimum spec sections |
 | --- | --- | --- |
-| Cycle order, frozen inputs, freshness, ownership, arbitration, safety, faults, power, liveness, readiness | `runtime-safety` | 04 §2–9, 07 §2 |
-| Mechanism (motor, sensor, IO, sim, readiness, command), vision sources, trust, pose fusion | `mechanisms-vision` | 02 §1–8, 01 §3, 05 §5–6 |
-| Drive, odometry, path following, autos | `drive-autos` | 01 §4–5, 05 §4, §7–8, 03 §7 |
-| Game model, OI, behaviors, coordinator | `game-oi` | 03, 05 §7–8 |
-| Config records, identity, tuning gate, release bundle, tests, replay, release gates | `config-release` | 00 §3–5, 01 §2/§7, 06 |
+| Robot config, serial selection, `Feature`, `CanMap`, IO adapters, Noop/Sim, geometry, `FieldConstants`, flipping | `config-io` | `architecture#6-layer-0-robot-configuration-is-data`, `architecture#7-layer-1-io-layer-hardened`, `architecture#16-geometry-one-source-of-truth` |
+| State machine, `StateSpec`, transition events, tick order, `Tickable`, clock, logging, alerts | `framework-runtime` | `architecture#8-layer-2-state-machine-framework`, `architecture#9-layer-3-explicit-tick-orchestration`, `architecture#15-layer-9-observability` |
+| Coordinator, `SuperStructure`, hub/shift logic, shot math, grants, `ControlBus`, commands, bindings, named commands | `coordination-commands` | `architecture#10-layer-4-coordination`, `architecture#11-layer-5-commands-and-bindings` |
+| Drivetrain IO, swerve constants, vision, pose estimator, heading trust, PathPlanner/BLine autos, chooser | `drive-vision-autos` | `architecture#12-layer-6-drivetrain-vision-pose`, `architecture#13-layer-7-autonomous`, `architecture#16-geometry-one-source-of-truth` |
+| Maple-sim simulation, `SimulatedArena`, `DrivetrainIOSim`, `SimConfig`, intake/projectiles, sim test | `drive-vision-autos` | `architecture#simulation-with-maple-sim`, `architecture#12-layer-6-drivetrain-vision-pose` |
+| Tests, golden scenarios, SystemCheck baselines, named-command finiteness, CI gates, architecture tests, definition of done | `verification` | `architecture#14-layer-8-verification`, `architecture#21-definition-of-done` |
 
-Cross-cutting per-change checklist: §6. Full path/keyword map: `docs/agents/index.md`.
+## 4. Cross-cutting rules that bite in every change
+
+- **One source of truth.** Execution order is only `TickOrder.ORDER`; geometry is only
+  `FieldConstants` + `AllianceFlipUtil`; robot differences are only `RobotConfig` + `Feature`; state
+  transitions are only `StateMachine`/`StateSpec`.
+- **No `getRobotType()` outside `frc.robot.config`.** Shared code asks
+  `features().contains(Feature.X)`. Likewise no `WoodBotDrivetrain`/`CompBotDrivetrain`/
+  `PracticeBotDrivetrain` import outside `config/`, and no `subsystems.*` import of `generated.*`.
+- **`periodic()` is input refresh and logging only.** No state resolution, no output writes. The
+  coordinator tick is the only place a mechanism's state machine ticks.
+- **No `switch` on a state enum outside `framework/`.** Transitions are `StateSpec` data.
+- **Every motion-commanding state declares a `timeout(...)`.** The builder enforces it.
+- **IO contains no logic.** `updateInputs` reads hardware/physics into `inputs`; `applyOutputs` only
+  writes hardware. `updateInputs` is abstract on every `XxxIO`; `isNoop()` is not on IO.
+- **Fail loud, never default.** Unknown serial, duplicate CAN ID, missing path, missing baseline set:
+  throw or raise an `Alert` at startup.
+- **Business logic never lives in a binding lambda.** It lives in `commands/XxxCommands`.
+- **Every declared thing is checked.** A new state, command, log key or baseline needs its test or
+  manifest assertion.
+- **Maple-sim lives in simulation code only.** Imports belong in `*IOSim`, `config/SimConfig` and
+  tests; `SimulatedArena` ticks once from `Robot.simulationPeriodic()`, never from `periodic()` or
+  on a real robot. Keep WPILib mechanism physics, PhotonVision and AdvantageKit.
 
 ## 5. Small-change protocol (bugfixes, tuning, one-file patches)
 
 Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 
 1. Read the governing card's *Rules that bite* and *Checklist* only.
-2. Reproduce with a test at the same layer: pure test for a policy/arbitration/safety decision, sim
-   test for control or mechanism behavior, a replay of the log that showed the divergence.
-3. Fix the input, the policy or the configuration — **never** relax validity, freshness, limits,
-   arbitration or safety to make a test or a robot pass. If the fix genuinely requires changing an
-   invariant, stop and ask; that is an architecture change.
-4. Do not alter a decision trace silently: if a logged name, unit or ordering changes, update the spec
-   section and the card citation in the same change.
+2. Reproduce with a test at the same layer: a pure test for a state-machine/coordinator decision, a
+   sim test for control or mechanism behavior, a golden trace for an FSM divergence.
+3. Fix the input, the policy or the configuration — **never** relax limits, guards, timeouts,
+   validation or a test to make the robot pass. If the fix genuinely requires changing a spec
+   invariant, stop and escalate; that is an architecture change.
+4. Do not alter a logged name, unit or ordering silently: update the owning code, test and card
+   citation in the same change.
 
 ## 6. Before you call it done
 
-- [ ] `./templates/verify/check_boundaries.sh` passes (dependency direction).
-- [ ] Build plus the layer-appropriate tests pass; simulation asserts outcomes, not just no-throw.
-- [ ] No new vendor import outside an IO adapter; no game import below `game`.
-- [ ] One committed request per actuator per cycle, with owner/cycle/safety provenance.
-- [ ] Fault, stale-input and disable behavior for anything touched has a tested response.
-- [ ] Log/debug names still emitted; no new control-path read of DS/NT/wall clock.
-- [ ] If a component became permanent, it passes the boundary gate in
-      `00#4-reuse-acceptance-rule-for-every-component` (`templates/verify/check_boundaries.sh`).
-- [ ] Nothing added to the docs can rot silently: no unmeasured budget presented as a gate, no status
-      markers, no waiver records (`00#5-expiry-and-retirement-rule`).
+- [ ] Build, tests, format and the architecture tests pass (`architecture#145-ci-gates`).
+- [ ] Every `Tickable` appears exactly once in `TickOrder.ORDER`; `TickOrderTest` passes.
+- [ ] New states are `StateSpec`s, motion states have a timeout, and a golden scenario covers them.
+- [ ] New IO implementations have a `*IONoop` and a `*IOSim`, and no logic.
+- [ ] New CAN IDs/features go through `CanMap`/`validate()`; no `getRobotType()` outside `config/`.
+- [ ] New named commands are registered in the manifest and pass the finiteness test.
+- [ ] Maple-sim simulation: vendordep installed, arena ticked only from `Robot.simulationPeriodic()`,
+      no maple-sim imports outside sim IO/config/tests, and the sim auto test passes.
+- [ ] Log keys derive from `logKey`; transitions are logged as events, not every cycle.
+- [ ] No placeholder calibration, dead code or unused Noop/IO implementation is left behind.
+- [ ] `./scripts/check_agents_docs.sh` passes.
+
+The authoritative completion list is `architecture#21-definition-of-done`.
 
 ## 7. Where things are
 
 | Path | Contents |
 | --- | --- |
-| `docs/architecture/00–07` | Normative target architecture (read by section) |
-| `templates/` | `.java.template` skeletons implementing the specs; copy order in `templates/README.md` |
-| `templates/MANIFEST.md` | Area → files → purpose → governing spec section |
-| `templates/verify/` | Boundary and template-sync scripts |
-| `docs/agents/` | This router, its index and the area cards |
-
-## 8. If you are working in the spec source repository
-
-- `docs/architecture/` is normative and self-contained; history lives in git, not a second doc tree.
-- `templates/` is secondary to the spec. Keep them consistent; `templates/MANIFEST.md` is the link.
-- `docs/agents/*` is a router, not a second spec: no new requirements, paraphrased thresholds or
-  duplicated tables. Add pointers, not content.
-- After editing a heading in `docs/architecture/`, run `./scripts/check_agents_docs.sh` — it fails on
-  broken anchors, over-budget files, and duplication drift of the cycle pipeline and safe-response
-  names.
+| `docs/architecture/architecture.md` | The one normative V2 spec, read by section |
+| `docs/agents/index.md` | Task / path / keyword → card map |
+| `docs/agents/cards/` | Five area cards (300–900 words each) |
+| `docs/agents/README.md` | How the kit is maintained |
+| `templates/` | `.java.template` skeletons; copy order in `templates/README.md` |
+| `scripts/check_agents_docs.sh` | Validates budgets, citations, links and card coverage |
+| `vendordeps/maple-sim.json` | Simulation-only vendordep (maple-sim); keep alongside WPILib/AdvantageKit vendordeps |
+| `src/main/java/frc/robot/` | Robot code; folder layout is `architecture#17-folder-layout` |
+| `src/test/java/frc/` | Tests; verification layout is `architecture#14-layer-8-verification` |

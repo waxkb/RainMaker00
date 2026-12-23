@@ -1,0 +1,44 @@
+// TEMPLATE — utils/FieldConstants.java
+// Copy to: src/main/java/frc/robot/utils/FieldConstants.java
+// Governing spec: docs/architecture/architecture.md §12, §16
+// GUIDE: season-specific geometry from the AprilTag layout where possible. Hand-typed dimensions
+// need a comment and a consistency test against the layout. Delegate all flips to AllianceFlipUtil.
+package frc.robot.utils;
+
+import edu.wpi.first.apriltag.AprilTagFieldLayout;
+import edu.wpi.first.apriltag.AprilTagFields;
+import edu.wpi.first.math.geometry.Pose3d;
+import edu.wpi.first.math.geometry.Translation2d;
+import edu.wpi.first.wpilibj.DriverStation.Alliance;
+
+public final class FieldConstants {
+
+  /** Season layout — the one instance loaded at class init. */
+  public static final AprilTagFieldLayout LAYOUT =
+      AprilTagFieldLayout.loadField(AprilTagFields.k2026RebuiltWelded); // GUIDE: season field
+
+  public static final double FIELD_LENGTH = LAYOUT.getFieldLength();
+  public static final double FIELD_WIDTH = LAYOUT.getFieldWidth();
+
+  private FieldConstants() {}
+
+  /** Checked tag lookup: a missing tag fails at class init with the requested id in the message. */
+  public static Pose3d requireTagPose(int tagId) {
+    return LAYOUT.getTagPose(tagId)
+        .orElseThrow(
+            () ->
+                new IllegalStateException(
+                    "AprilTag id " + tagId + " is not in the season field layout ("
+                        + LAYOUT.getTags().size() + " tags loaded). Fix the reference or the layout."));
+  }
+
+  /**
+   * The one hub centre expression. Blue is derived from layout geometry; red comes through the one
+   * flip implementation (AllianceFlipUtil) — never duplicate blueHubCenter/redHubCenter here.
+   */
+  public static Translation2d hubCenter(Alliance alliance) {
+    // GUIDE: derive the blue hub centre from requireTagPose(...) geometry; return it for Blue and
+    // AllianceFlipUtil.apply(...) for Red. Single implementation, no duplicated expressions.
+    throw new UnsupportedOperationException("TODO: derive hub center from layout geometry");
+  }
+}

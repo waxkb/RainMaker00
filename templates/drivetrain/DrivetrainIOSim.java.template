@@ -1,0 +1,83 @@
+// TEMPLATE — drivetrain/DrivetrainIOSim.java
+// Copy to: src/main/java/frc/robot/drivetrain/DrivetrainIOSim.java
+// Governing spec: docs/architecture/architecture.md §2, §12 ("Simulation with maple-sim"), §16
+// GUIDE: this is the one place the simulated swerve drivetrain meets the maple-sim arena.
+// maple-sim is a simulation-only dependency: never import org.ironmaple from hardware IO,
+// shared coordination, commands, or non-simulation config.
+package frc.robot.drivetrain;
+
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Translation2d;
+import edu.wpi.first.math.kinematics.ChassisSpeeds;
+import edu.wpi.first.math.kinematics.SwerveModuleState;
+import org.ironmaple.simulation.SimulatedArena;
+import org.ironmaple.simulation.drivesims.SelfControlledSwerveDriveSimulation;
+import org.ironmaple.simulation.drivesims.SwerveDriveSimulation;
+import org.ironmaple.simulation.drivesims.configs.DriveTrainSimulationConfig;
+
+public final class DrivetrainIOSim implements DrivetrainIO {
+
+  private final SelfControlledSwerveDriveSimulation simulatedDrive;
+
+  /**
+   * @param config this robot's neutral swerve simulation data, built once in config/SimConfig
+   * @param startingPose this robot's simulation starting pose (FieldConstants + AllianceFlipUtil)
+   */
+  public DrivetrainIOSim(DriveTrainSimulationConfig config, Pose2d startingPose) {
+    this.simulatedDrive =
+        new SelfControlledSwerveDriveSimulation(new SwerveDriveSimulation(config, startingPose));
+    // Register exactly once with the arena; the arena owns the physics world and is ticked only
+    // from Robot.simulationPeriodic().
+    SimulatedArena.getInstance()
+        .addDriveTrainSimulation(simulatedDrive.getDriveTrainSimulation());
+  }
+
+  /** Simulation control hook matching the hardware drive command path. */
+  public void runChassisSpeeds(
+      ChassisSpeeds speeds, Translation2d centerOfRotation, boolean fieldRelative) {
+    simulatedDrive.runChassisSpeeds(speeds, centerOfRotation, fieldRelative, true);
+  }
+
+  /** Simulation control hook for module-state commands. */
+  public void runSwerveStates(SwerveModuleState[] setPoints) {
+    simulatedDrive.runSwerveStates(setPoints);
+  }
+
+  @Override
+  public void updateInputs(DrivetrainIOInputs inputs) {
+    // GUIDE: advance the simulated closed loops and pose estimator, then read inputs only.
+    simulatedDrive.periodic();
+    inputs.connected = true;
+    inputs.pose = simulatedDrive.getOdometryEstimatedPose();
+    inputs.xMeters = inputs.pose.getX();
+    inputs.yMeters = inputs.pose.getY();
+    inputs.heading = simulatedDrive.getRawGyroAngle();
+    ChassisSpeeds measured = simulatedDrive.getMeasuredSpeedsFieldRelative(true);
+    inputs.fieldVelocityMetersPerSecond =
+        new Translation2d(measured.vxMetersPerSecond, measured.vyMetersPerSecond);
+    inputs.angularVelocityRadPerSec = measured.omegaRadiansPerSecond;
+    // GUIDE: use the same alignment criterion as the hardware IO — never hard-code true.
+    inputs.alignedToTarget = false;
+  }
+
+  @Override
+  public void addVisionMeasurement(double timestampSeconds, Pose2d pose, double rotationStdDev) {
+    // GUIDE: feed the simulated estimator through the same DrivetrainIO call as hardware. Use the
+    // per-camera rotation std dev from the table (§12) — never an infinite deviation. If the
+    // three-value std dev overload is needed, pass non-negative translation std devs and
+    // rotationStdDev here.
+    simulatedDrive.addVisionEstimation(pose, timestampSeconds);
+  }
+
+  @Override
+  public boolean isAlignedToTarget() {
+    // GUIDE: share the alignment predicate with hardware; this TODO is a placeholder.
+    return false; // TODO: simulation alignment criterion
+  }
+
+  @Override
+  public void resetPose(Pose2d pose) {
+    simulatedDrive.setSimulationWorldPose(pose);
+    simulatedDrive.resetOdometry(pose);
+  }
+}

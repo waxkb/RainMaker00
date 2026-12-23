@@ -1,0 +1,43 @@
+// TEMPLATE — config/RobotConfigs.java
+// Copy to: src/main/java/frc/robot/config/RobotConfigs.java
+// Governing spec: docs/architecture/architecture.md §6
+package frc.robot.config;
+
+import java.util.List;
+import java.util.Optional;
+
+/** The one place a robot is selected. Adding a robot is a new *Config file + one line here. */
+public final class RobotConfigs {
+
+  private static final List<RobotConfig> CONFIGS =
+      List.of(
+          new CompBotConfig(),
+          new PracticeBotConfig(),
+          new WoodBotConfig());
+
+  /** Selected only when the caller is a simulation; never a silent real-robot fallback. */
+  private static final RobotConfig SIM = new SimConfig();
+
+  private RobotConfigs() {}
+
+  /**
+   * Selects a config by observed serial. Unknown serial throws with the observed serial and the
+   * registered set — never falls back to another robot's CAN IDs/inversions.
+   */
+  public static RobotConfig select(Optional<String> serial) {
+    if (serial.isEmpty()) {
+      // GUIDE: the caller passes Optional.empty() only when running in simulation.
+      return SIM;
+    }
+    String observed = serial.get();
+    for (RobotConfig config : CONFIGS) {
+      if (config.serialAddress().equals(Optional.of(observed))) {
+        return config;
+      }
+    }
+    throw new IllegalStateException(
+        "Unknown robot serial '" + observed + "'. Registered serials: "
+            + CONFIGS.stream().map(RobotConfig::serialAddress).toList()
+            + ". Add a *Config.java in frc.robot.config and register it here.");
+  }
+}

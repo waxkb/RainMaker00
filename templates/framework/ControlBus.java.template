@@ -1,0 +1,35 @@
+// TEMPLATE — framework/ControlBus.java  (bootstrap once, migration Phase 0)
+// Copy to: src/main/java/frc/robot/framework/ControlBus.java
+// Governing spec: docs/architecture/architecture.md §10 (ControlBusTest asserts completeness)
+package frc.robot.framework;
+
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Propagates ControlState to every mechanism from one list. A new mechanism is registered here
+ * (in the config assembly) and ControlBusTest fails if it is forgotten.
+ */
+public final class ControlBus {
+
+  private final List<Controllable> members;
+
+  public ControlBus(List<Controllable> members) {
+    this.members = List.copyOf(Objects.requireNonNull(members, "members"));
+    for (Controllable member : this.members) {
+      Objects.requireNonNull(member, "member");
+    }
+  }
+
+  public void setControlState(ControlState state) {
+    Objects.requireNonNull(state, "state");
+    for (Controllable member : members) {
+      member.setControlState(state);
+    }
+  }
+
+  /** Exposed for ControlBusTest's completeness assertion. */
+  public List<Controllable> members() {
+    return members;
+  }
+}

@@ -1,0 +1,52 @@
+// TEMPLATE — framework/TickOrder.java  (bootstrap once, migration Phase 0)
+// Copy to: src/main/java/frc/robot/framework/TickOrder.java
+// Governing spec: docs/architecture/architecture.md §9, §14 (TickOrderTest)
+package frc.robot.framework;
+
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The one declaration of execution order. RobotContainer.update() asks this class for the ordered
+ * list and executes it; RobotContainer's constructor line order has no meaning.
+ */
+public final class TickOrder {
+
+  /** Single list literal — changing the order is changing this line and its test. */
+  public static final List<TickLayer> ORDER =
+      List.of(
+          TickLayer.DRIVETRAIN,
+          TickLayer.VISION_FUSION,
+          TickLayer.COORDINATION,
+          TickLayer.MECHANISMS,
+          TickLayer.LOGGING);
+
+  private TickOrder() {}
+
+  /**
+   * Builds the executable order from the constructed tickables, grouped by {@link #ORDER}.
+   * Fails loud on a duplicate registration or a Tickable whose layer is not in ORDER.
+   */
+  public static List<Tickable> sort(List<Tickable> tickables) {
+    Map<Tickable, Boolean> seen = new IdentityHashMap<>();
+    for (Tickable t : tickables) {
+      if (seen.put(t, Boolean.TRUE) != null) {
+        throw new IllegalStateException("Tickable registered more than once: " + t.getClass().getName());
+      }
+    }
+    List<Tickable> ordered = new ArrayList<>(tickables.size());
+    for (TickLayer layer : ORDER) {
+      for (Tickable t : tickables) {
+        if (t.layer() == layer) {
+          ordered.add(t);
+        }
+      }
+    }
+    if (ordered.size() != tickables.size()) {
+      throw new IllegalStateException("Tickable has a layer missing from TickOrder.ORDER");
+    }
+    return ordered;
+  }
+}

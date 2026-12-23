@@ -1,0 +1,25 @@
+// TEMPLATE — subsystems/Xxx/XxxContext.java
+// Copy to: src/main/java/frc/robot/subsystems/Xxx/XxxContext.java
+// Governing spec: docs/architecture/architecture.md §8 ("TransitionContext")
+package frc.robot.subsystems.Xxx;
+
+import frc.robot.framework.GamePhase;
+import frc.robot.framework.TransitionContext;
+
+/**
+ * Small, typed snapshot handed to the StateSpecs of one mechanism. A golden test can construct it
+ * directly, so the machine never needs hardware to tick.
+ */
+public record XxxContext(double nowSeconds, GamePhase gamePhase, XxxIO.XxxIOInputs inputs)
+    implements TransitionContext {
+
+  public static XxxContext from(XxxIO.XxxIOInputs inputs, GamePhase gamePhase, double nowSeconds) {
+    return new XxxContext(nowSeconds, gamePhase, inputs);
+  }
+
+  // GUIDE: add typed convenience predicates/accessors the specs read, for example a setpoint
+  // tolerance check derived from `inputs` and this robot's configured tolerance.
+  public boolean atSetpoint() {
+    return false; // TODO: derive from inputs + configured tolerance
+  }
+}

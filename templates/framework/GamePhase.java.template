@@ -1,0 +1,11 @@
+// TEMPLATE — framework/GamePhase.java  (bootstrap once, migration Phase 0)
+// Copy to: src/main/java/frc/robot/framework/GamePhase.java
+// Governing spec: docs/architecture/architecture.md §8, §15
+package frc.robot.framework;
+
+/** Injected game phase. Robot updates it per mode; tests inject it directly. */
+public enum GamePhase {
+  AUTO,
+  TELEOP,
+  DISABLED
+}

@@ -1,0 +1,16 @@
+// TEMPLATE — framework/TransitionContext.java  (bootstrap once, migration Phase 0)
+// Copy to: src/main/java/frc/robot/framework/TransitionContext.java
+// Governing spec: docs/architecture/architecture.md §8 ("TransitionContext")
+package frc.robot.framework;
+
+/**
+ * Base contract for a small, typed snapshot passed to every StateSpec action and predicate.
+ * Mechanism-specific contexts live with the mechanism (XxxContext) and expose typed input views.
+ */
+public interface TransitionContext {
+
+  double nowSeconds();
+
+  /** AUTO / TELEOP / DISABLED from the injected clock/game phase, never a DriverStation read. */
+  GamePhase gamePhase();
+}

@@ -1,0 +1,13 @@
+// TEMPLATE — autos/NamedAutoWithPose.java
+// Copy to: src/main/java/frc/robot/autos/NamedAutoWithPose.java
+// Governing spec: docs/architecture/architecture.md §13
+package frc.robot.autos;
+
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.wpilibj2.command.Command;
+
+/**
+ * The single source of an auto's name, command and starting pose. AutoChooser/PoseService derive
+ * starting poses only from startingPose(); nothing else stores a copy.
+ */
+public record NamedAutoWithPose(String name, Command command, Pose2d startingPose) {}

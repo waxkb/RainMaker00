@@ -1,0 +1,34 @@
+// TEMPLATE — subsystems/XxxIO.java
+// Copy to: src/main/java/frc/robot/subsystems/Xxx/XxxIO.java
+// Governing spec: docs/architecture/architecture.md §7, §18 ("The IO invariant")
+// GUIDE: Xxx = mechanism name (e.g. HopperRoller). Ellipsis-free: substitute all Xxx, then add the
+// mechanism's real input fields and output setters.
+package frc.robot.subsystems.Xxx;
+
+import org.littletonrobotics.junction.AutoLog;
+
+/**
+ * Hardware boundary for one mechanism. updateInputs is abstract on purpose: an implementation that
+ * forgets it must not compile. There is no isNoop() — presence is a config fact.
+ */
+public interface XxxIO {
+
+  /** Nested @AutoLog inputs, like every other subsystem. Fields are public and mutable. */
+  @AutoLog
+  public static class XxxIOInputs {
+    public boolean connected = false;
+    public double positionRad = 0.0;
+    public double velocityRadPerSec = 0.0;
+    public double appliedVolts = 0.0;
+    public double statorCurrentAmps = 0.0;
+    // GUIDE: add the fields the specification/StateSpec predicates read.
+  }
+
+  /** Reads hardware (or the physics model) into inputs. No logic, no state, no decisions. */
+  void updateInputs(XxxIOInputs inputs);
+
+  // Outputs (applyOutputs): only write hardware. No logic, no state, no decisions.
+  void setDutyCycle(double dutyCycle);
+
+  void setVelocityRadPerSec(double velocityRadPerSec);
+}

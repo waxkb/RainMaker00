@@ -1,0 +1,109 @@
+// TEMPLATE — framework/StateSpec.java  (bootstrap once, migration Phase 0)
+// Copy to: src/main/java/frc/robot/framework/StateSpec.java
+// Governing spec: docs/architecture/architecture.md §8 (framework requirements), §14.1
+package frc.robot.framework;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+
+/**
+ * Declarative description of one state: entry/tick/exit actions, a stay guard, legal transitions and
+ * a mandatory timeout for any state that commands motion.
+ */
+public final class StateSpec<S extends Enum<S>> {
+
+  private final S state;
+  private final Consumer<TransitionContext> onEnter;
+  private final Consumer<TransitionContext> onTick;
+  private final Consumer<TransitionContext> onExit;
+  private final Predicate<TransitionContext> requires;
+  private final List<Transition<S>> transitions;
+  private final Timeout<S> timeout;
+
+  private StateSpec(Builder<S> b) {
+    this.state = b.state;
+    this.onEnter = b.onEnter;
+    this.onTick = b.onTick;
+    this.onExit = b.onExit;
+    this.requires = b.requires;
+    this.transitions = List.copyOf(b.transitions);
+    this.timeout = b.timeout;
+  }
+
+  public static <S extends Enum<S>> Builder<S> of(S state) {
+    return new Builder<>(state);
+  }
+
+  S state() { return state; }
+  Consumer<TransitionContext> onEnter() { return onEnter; }
+  Consumer<TransitionContext> onTick() { return onTick; }
+  Consumer<TransitionContext> onExit() { return onExit; }
+  Predicate<TransitionContext> requires() { return requires; }
+  List<Transition<S>> transitions() { return transitions; }
+  Optional<Timeout<S>> timeout() { return Optional.ofNullable(timeout); }
+
+  record Transition<S extends Enum<S>>(S to, Predicate<TransitionContext> when) {}
+
+  record Timeout<S extends Enum<S>>(Duration after, S safeState) {}
+
+  public static final class Builder<S extends Enum<S>> {
+    private final S state;
+    private Consumer<TransitionContext> onEnter = c -> {};
+    private Consumer<TransitionContext> onTick = c -> {};
+    private Consumer<TransitionContext> onExit = c -> {};
+    private Predicate<TransitionContext> requires = c -> true;
+    private final List<Transition<S>> transitions = new ArrayList<>();
+    private Timeout<S> timeout;
+
+    private Builder(S state) {
+      this.state = Objects.requireNonNull(state, "state");
+    }
+
+    public Builder<S> onEnter(Consumer<TransitionContext> action) {
+      this.onEnter = Objects.requireNonNull(action, "action");
+      return this;
+    }
+
+    public Builder<S> onTick(Consumer<TransitionContext> action) {
+      this.onTick = Objects.requireNonNull(action, "action");
+      return this;
+    }
+
+    public Builder<S> onExit(Consumer<TransitionContext> action) {
+      this.onExit = Objects.requireNonNull(action, "action");
+      return this;
+    }
+
+    /** Stay condition for this state — declared here, never an if buried in an action. */
+    public Builder<S> requires(Predicate<TransitionContext> guard) {
+      this.requires = Objects.requireNonNull(guard, "guard");
+      return this;
+    }
+
+    /** Declares a legal transition to {@code next} when {@code when} holds. */
+    public Builder<S> transitionsTo(S next, Predicate<TransitionContext> when) {
+      transitions.add(new Transition<>(Objects.requireNonNull(next, "next"), Objects.requireNonNull(when, "when")));
+      return this;
+    }
+
+    /** Mandatory for any state that commands motion; the builder must enforce this. */
+    public Builder<S> timeout(Duration after, S safeState) {
+      this.timeout = new Timeout<>(Objects.requireNonNull(after, "after"), Objects.requireNonNull(safeState, "safeState"));
+      return this;
+    }
+
+    public StateSpec<S> build() {
+      // GUIDE: validate here and fail loud (architecture#framework-requirements):
+      //   * motion-commanding state must have declared timeout(...)
+      //   * timeout duration must be positive and finite; safeState != state
+      //   * transitions must be non-empty? (a terminal state is allowed only if genuinely terminal)
+      //   * reject duplicate transition targets or a transition to self
+      return new StateSpec<>(this);
+    }
+  }
+}

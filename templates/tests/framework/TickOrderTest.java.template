@@ -1,0 +1,43 @@
+// TEMPLATE — test/framework/TickOrderTest.java
+// Copy to: src/test/java/frc/framework/TickOrderTest.java
+// Governing spec: docs/architecture/architecture.md §9, §14.6
+package frc.framework;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import frc.robot.framework.TickLayer;
+import frc.robot.framework.TickOrder;
+import frc.robot.framework.Tickable;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class TickOrderTest {
+
+  @Test
+  void orderEqualsTheDeclaredSequence() {
+    assertEquals(
+        List.of(
+            TickLayer.DRIVETRAIN,
+            TickLayer.VISION_FUSION,
+            TickLayer.COORDINATION,
+            TickLayer.MECHANISMS,
+            TickLayer.LOGGING),
+        TickOrder.ORDER);
+  }
+
+  @Test
+  void everyConstructedTickableAppearsExactlyOnce() {
+    // GUIDE: build the real container's tickable list (or a representative set) and assert
+    // TickOrder.sort(...) includes each instance once and in layer order; a duplicate throws.
+    Tickable a = new FakeTickable(TickLayer.MECHANISMS);
+    Tickable b = new FakeTickable(TickLayer.COORDINATION);
+    assertEquals(List.of(b, a), TickOrder.sort(List.of(a, b)));
+    assertThrows(IllegalStateException.class, () -> TickOrder.sort(List.of(a, a)));
+  }
+
+  private record FakeTickable(TickLayer layer) implements Tickable {
+    @Override
+    public void tick(double nowSeconds) {}
+  }
+}

@@ -1,0 +1,110 @@
+// TEMPLATE — coordination/SuperStructure.java
+// Copy to: src/main/java/frc/robot/coordination/SuperStructure.java
+// Governing spec: docs/architecture/architecture.md §2, §9, §10, §15, §21
+// GUIDE: target ≤150 lines. No switch. Never reads a child's internal state (read inputs() or
+// settled() only). No concrete `subsystems.*.Xxx` imports — hold the coordination FSMs/IO types
+// (architecture#146-architecture-tests).
+package frc.robot.coordination;
+
+import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import frc.robot.drivetrain.DrivetrainIO;
+import frc.robot.framework.ControlBus;
+import frc.robot.framework.StateMachine;
+import frc.robot.framework.StateSpec;
+import frc.robot.framework.Tickable;
+import frc.robot.framework.TickLayer;
+import frc.robot.framework.TransitionContext;
+import frc.robot.framework.TransitionEvent;
+import java.time.Duration;
+import java.util.List;
+import org.littletonrobotics.junction.Logger;
+
+public final class SuperStructure extends SubsystemBase implements Tickable {
+
+  public enum SuperState {
+    IDLE,
+    AUTO_CYCLE_SHOOTING,
+    // GUIDE: only states backed by a StateSpec; delete shadow states instead of listing them.
+    SAFE
+  }
+
+  private final StateMachine<SuperState> fsm;
+  private final GameState gameState;
+  private final DrivetrainIO drivetrain;
+  private final XxxFSM xxxFSM;
+  private final ShotCalculator shotCalculator;
+  private final ControlBus controlBus;
+  private final String logKey = "Superstructure";
+
+  public SuperStructure(
+      GameState gameState,
+      DrivetrainIO drivetrain,
+      XxxFSM xxxFSM,
+      ShotCalculator shotCalculator,
+      ControlBus controlBus) {
+    this.gameState = gameState;
+    this.drivetrain = drivetrain;
+    this.xxxFSM = xxxFSM;
+    this.shotCalculator = shotCalculator;
+    this.controlBus = controlBus;
+    this.fsm =
+        new StateMachine<>(
+            SuperState.class,
+            SuperState.IDLE,
+            List.of(
+                StateSpec.of(SuperState.IDLE)
+                    .onEnter(c -> xxxFSM.setWanted(XxxFSM.XxxFSMState.IDLE))
+                    .transitionsTo(
+                        SuperState.AUTO_CYCLE_SHOOTING,
+                        c -> fsm.wanted() == SuperState.AUTO_CYCLE_SHOOTING)
+                    .build(),
+                StateSpec.of(SuperState.AUTO_CYCLE_SHOOTING)
+                    .onEnter(c -> xxxFSM.setWanted(XxxFSM.XxxFSMState.ACTIVE))
+                    // Hub gating applies to every firing state; cachedHubActive defaults false.
+                    .requires(c -> gameState.hubActive())
+                    .transitionsTo(
+                        SuperState.IDLE, c -> fsm.wanted() == SuperState.IDLE)
+                    .timeout(Duration.ofSeconds(/* configured timeout */ 0.1), SuperState.SAFE)
+                    .build(),
+                StateSpec.of(SuperState.SAFE)
+                    .onEnter(c -> xxxFSM.setWanted(XxxFSM.XxxFSMState.SAFE))
+                    .transitionsTo(SuperState.IDLE, c -> fsm.wanted() == SuperState.IDLE)
+                    .build()));
+  }
+
+  public void setWantedSuperState(SuperState state) {
+    fsm.setWanted(state);
+  }
+
+  public SuperState getCurrentSuperState() {
+    return fsm.current();
+  }
+
+  @Override
+  public TickLayer layer() {
+    return TickLayer.COORDINATION;
+  }
+
+  @Override
+  public void tick(double nowSeconds) {
+    // Resolve the setpoint source before mechanism ticks so grants are deterministic one cycle.
+    // GUIDE: refresh gameState.update(...) from the injected clock/GameState owner, resolve
+    // shotCalculator -> setpoint source, then tick this superstate machine and its FSMs.
+    fsm.tick(nowSeconds, new SuperStructureContext(nowSeconds, gameState.phase()));
+    xxxFSM.tick(nowSeconds, new XxxFSM.Context(
+        nowSeconds, gameState.phase(), drivetrain.isAlignedToTarget(), true, true));
+    List<TransitionEvent<SuperState>> events = fsm.drainEvents();
+    if (!events.isEmpty()) {
+      Logger.recordOutput(logKey + "/Transitions", events.toArray(TransitionEvent[]::new));
+    }
+  }
+
+  /** The single stop path: Robot.onDisable and SystemCheck both call this (spec §11). */
+  public void stopAll() {
+    xxxFSM.setWanted(XxxFSM.XxxFSMState.SAFE);
+    // GUIDE: grant every mechanism its stopped/safe wanted state here; no second stop path.
+  }
+
+  private record SuperStructureContext(double nowSeconds, frc.robot.framework.GamePhase gamePhase)
+      implements TransitionContext {}
+}

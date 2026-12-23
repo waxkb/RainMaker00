@@ -1,0 +1,92 @@
+// TEMPLATE — coordination/XxxFSM.java  (table-driven coordinator state machine)
+// Copy to: src/main/java/frc/robot/coordination/XxxFSM.java
+// Governing spec: docs/architecture/architecture.md §8, §10, §11, §15
+// GUIDE: Xxx = coordinator machine name (e.g. ShooterFSM, IntakeFSM, TargetFSM). No switch on a
+// state enum anywhere in this file; every transition is a StateSpec row.
+package frc.robot.coordination;
+
+import frc.robot.framework.GamePhase;
+import frc.robot.framework.StateMachine;
+import frc.robot.framework.StateSpec;
+import frc.robot.framework.TransitionContext;
+import frc.robot.framework.TransitionEvent;
+import frc.robot.subsystems.Xxx.Xxx;
+import frc.robot.subsystems.Xxx.Xxx.XxxState;
+import java.time.Duration;
+import java.util.List;
+import java.util.function.Predicate;
+import org.littletonrobotics.junction.Logger;
+
+public final class XxxFSM {
+
+  public enum XxxFSMState {
+    IDLE,
+    ACTIVE,
+    SAFE
+  }
+
+  /** Coordinator snapshot: game facts + drivetrain/target readiness only. */
+  public record Context(
+      double nowSeconds,
+      GamePhase gamePhase,
+      boolean alignedToTarget,
+      boolean targetReady,
+      boolean present)
+      implements TransitionContext {}
+
+  private final StateMachine<XxxFSMState> fsm;
+  private final Xxx mechanism;
+  private final String logKey = "Coordination/XxxFSM";
+
+  // Named predicate on the shooting StateSpec — not a callback passed down to a child.
+  private final Predicate<Context> canShootToTarget =
+      c -> c.present() && c.alignedToTarget() && c.targetReady();
+
+  public XxxFSM(Xxx mechanism) {
+    this.mechanism = mechanism;
+    this.fsm =
+        new StateMachine<>(
+            XxxFSMState.class,
+            XxxFSMState.IDLE,
+            List.of(
+                StateSpec.of(XxxFSMState.IDLE)
+                    .onEnter(c -> mechanism.setWanted(XxxState.IDLE))
+                    .transitionsTo(
+                        XxxFSMState.ACTIVE, c -> fsm.wanted() == XxxFSMState.ACTIVE)
+                    .build(),
+                StateSpec.of(XxxFSMState.ACTIVE)
+                    .onEnter(c -> mechanism.setWanted(XxxState.ACTIVE))
+                    // Stay condition declared on the StateSpec, not an if inside an action.
+                    .requires(c -> canShootToTarget.test((Context) c))
+                    .transitionsTo(
+                        XxxFSMState.IDLE, c -> fsm.wanted() == XxxFSMState.IDLE)
+                    // Motion-commanding state: timeout is mandatory (spec §8).
+                    .timeout(Duration.ofSeconds(/* configured timeout */ 0.1), XxxFSMState.SAFE)
+                    .build(),
+                StateSpec.of(XxxFSMState.SAFE)
+                    .onEnter(c -> mechanism.setWanted(XxxState.IDLE))
+                    .transitionsTo(
+                        XxxFSMState.IDLE, c -> fsm.wanted() == XxxFSMState.IDLE)
+                    .build()));
+  }
+
+  public void setWanted(XxxFSMState state) {
+    fsm.setWanted(state);
+  }
+
+  public void tick(double nowSeconds, Context ctx) {
+    fsm.tick(nowSeconds, ctx);
+    List<TransitionEvent<XxxFSMState>> events = fsm.drainEvents();
+    if (!events.isEmpty()) {
+      Logger.recordOutput(logKey + "/Transitions", events.toArray(TransitionEvent[]::new));
+    }
+  }
+
+  public XxxFSMState current() {
+    return fsm.current();
+  }
+
+  public boolean settled() {
+    return fsm.settled();
+  }
+}

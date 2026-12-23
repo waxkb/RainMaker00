@@ -1,0 +1,55 @@
+// TEMPLATE — config/CanMap.java
+// Copy to: src/main/java/frc/robot/config/CanMap.java
+// Governing spec: docs/architecture/architecture.md §6 ("CanMap")
+package frc.robot.config;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Every CAN ID is declared through CanMap.of(bus, id); validate() fails loud at startup on a
+ * duplicate (bus, id) instead of mis-addressing a device during a match.
+ */
+public final class CanMap {
+
+  /** Buses this robot actually has. */
+  public enum Bus {
+    RIO,
+    CANIVORE
+  }
+
+  private record Entry(Bus bus, int id) {}
+
+  private static final List<Entry> DECLARED = new ArrayList<>();
+
+  private CanMap() {}
+
+  /** Registers and returns the id so call sites can pass it straight to an IO constructor. */
+  public static int of(Bus bus, int id) {
+    Objects.requireNonNull(bus, "bus");
+    if (id < 0) {
+      throw new IllegalArgumentException("CAN ID must be non-negative, observed " + id);
+    }
+    DECLARED.add(new Entry(bus, id));
+    return id;
+  }
+
+  /** Throws on any duplicate (bus, id). Called from RobotConfig.validate() at startup. */
+  public static void validate() {
+    Set<Entry> seen = new HashSet<>();
+    List<Entry> duplicates = new ArrayList<>();
+    for (Entry entry : DECLARED) {
+      if (!seen.add(entry)) {
+        duplicates.add(entry);
+      }
+    }
+    if (!duplicates.isEmpty()) {
+      throw new IllegalStateException(
+          "Duplicate CAN ID(s) declared in CanMap: " + duplicates
+              + ". Each (bus, id) pair must be unique — see architecture#canmap.");
+    }
+  }
+}

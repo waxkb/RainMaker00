@@ -1,0 +1,11 @@
+// TEMPLATE — SystemCheck/StepId.java
+// Copy to: src/main/java/frc/robot/SystemCheck/StepId.java
+// Governing spec: docs/architecture/architecture.md §14.3
+// GUIDE: baseline step keys are enum values, never raw strings. Add one value per SystemCheck step;
+// SystemCheckKeySetTest asserts this set matches the generated baselines' set.
+package frc.robot.SystemCheck;
+
+public enum StepId {
+  // GUIDE: one constant per executable SystemCheck step, e.g. INTAKE_PIVOT_DEPLOY.
+  EXAMPLE_STEP
+}

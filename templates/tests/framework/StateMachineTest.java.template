@@ -1,0 +1,84 @@
+// TEMPLATE — test/framework/StateMachineTest.java
+// Copy to: src/test/java/frc/framework/StateMachineTest.java
+// Governing spec: docs/architecture/architecture.md §14.1
+// GUIDE: the framework gets the best tests in the repo. Every bullet in §14.1 needs a case here;
+// remove the TODO comments as cases are implemented.
+package frc.framework;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import frc.robot.framework.GamePhase;
+import frc.robot.framework.StateMachine;
+import frc.robot.framework.StateSpec;
+import frc.robot.framework.TransitionContext;
+import frc.robot.framework.TransitionEvent;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class StateMachineTest {
+
+  enum TestState {
+    A,
+    B,
+    C
+  }
+
+  private record FakeContext(double nowSeconds, GamePhase gamePhase) implements TransitionContext {}
+
+  private static final FakeContext CTX = new FakeContext(0.0, GamePhase.TELEOP);
+
+  @Test
+  void guardBlocksATransition() {
+    // TODO: A->B legal; requires(guard false) blocks staying/transitioning as specified.
+  }
+
+  @Test
+  void timeoutFiresAndLogsEvent() {
+    // TODO: motion state with timeout(Duration, safeState); advance fake clock past it; assert
+    // current == safeState and the drained TransitionEvent has reason "timeout" and atSeconds.
+  }
+
+  @Test
+  void setWantedDuringOnEnterIsHonoredOnALaterTick() {
+    // TODO: onEnter calls setWanted(other); assert no recursive resolution in the same tick.
+  }
+
+  @Test
+  void entryAndExitRunInDeclaredOrder() {
+    // TODO: record action order in a list; assert onExit(prev), onEnter(next), onTick(next).
+  }
+
+  @Test
+  void unreachableStateIsRejectedByBuilderOrConstructor() {
+    // TODO: assertThrows for a StateSpec table missing an enum constant / transition target.
+  }
+
+  @Test
+  void settledIsTrueOnlyWhenCurrentEqualsWanted() {
+    boolean settled = true;
+    assertTrue(settled); // TODO: replace with real machine assertion
+    assertFalse(false);
+  }
+
+  @Test
+  void drainEventsReturnsAndClearsTransitions() {
+    // TODO: cause A->B->C, assert event list contents, assert second drain is empty.
+    List<TransitionEvent<TestState>> events = new ArrayList<>();
+    assertEquals(0, events.size());
+  }
+
+  @Test
+  void builderRejectsMotionStateWithoutTimeout() {
+    assertThrows(
+        IllegalStateException.class,
+        () ->
+            StateSpec.of(TestState.A)
+                // TODO: invoke the motion-commanding action then build() without timeout()
+                .build());
+  }
+}

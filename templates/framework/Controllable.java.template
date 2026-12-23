@@ -1,0 +1,15 @@
+// TEMPLATE — framework/Controllable.java  (bootstrap once, migration Phase 0)
+// Copy to: src/main/java/frc/robot/framework/Controllable.java
+// Governing spec: docs/architecture/architecture.md §10
+package frc.robot.framework;
+
+/** A mechanism that participates in ControlState propagation through the ControlBus. */
+public interface Controllable {
+
+  void setControlState(ControlState state);
+
+  ControlState controlState();
+
+  /** One log prefix per mechanism; keys derive from it. */
+  String logKey();
+}

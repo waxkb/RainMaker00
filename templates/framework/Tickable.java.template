@@ -1,0 +1,13 @@
+// TEMPLATE — framework/Tickable.java  (bootstrap once, migration Phase 0)
+// Copy to: src/main/java/frc/robot/framework/Tickable.java
+// Governing spec: docs/architecture/architecture.md §9
+package frc.robot.framework;
+
+/** A unit of explicit per-cycle work. Registered exactly once in the TickOrder list. */
+public interface Tickable {
+
+  TickLayer layer();
+
+  /** Reads inputs and applies IO for this layer. Must be allocation-free. */
+  void tick(double nowSeconds);
+}

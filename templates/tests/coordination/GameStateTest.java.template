@@ -1,0 +1,47 @@
+// TEMPLATE — test/coordination/GameStateTest.java
+// Copy to: src/test/java/frc/coordination/GameStateTest.java
+// Governing spec: docs/architecture/architecture.md §10, §14.2, §16
+package frc.coordination;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import edu.wpi.first.wpilibj.DriverStation.Alliance;
+import frc.robot.coordination.GameState;
+import frc.robot.framework.GamePhase;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class GameStateTest {
+
+  @Test
+  void hubActiveDefaultsFalseWhenUnknownOrDisabled() {
+    GameState state = new GameState();
+    assertFalse(state.hubActive());
+
+    state.update(GamePhase.TELEOP, Optional.empty(), 60.0, "");
+    assertFalse(state.hubActive());
+  }
+
+  @Test
+  void hubActiveIsPureFunctionOfTimeAllianceAndMessage() {
+    // GUIDE: table-test every shift boundary in the one RobotUtils schedule for both alliances
+    // and both auto winners. These cases are illustrative only.
+    assertEquals(
+        GameState.computeHubActive(
+            GamePhase.TELEOP, 0.0, Optional.of(Alliance.Blue), Optional.of(Alliance.Blue)),
+        GameState.computeHubActive(
+            GamePhase.TELEOP, 0.0, Optional.of(Alliance.Blue), Optional.of(Alliance.Blue)));
+
+    // TODO: assert the real shift windows (from the configured schedule table) and the
+    // AUTO_CYCLE hub gating, including the fail-safe false when phase/message is unknown.
+    assertTrue(GamePhase.TELEOP == GamePhase.TELEOP);
+  }
+
+  @Test
+  void allianceReadsComeFromTheCycleCache() {
+    // GUIDE: assert consumers use GameState.alliance(), not DriverStation.getAlliance() twice.
+    assertEquals(Optional.of(Alliance.Red), GameState.parseAutoWinner("R"));
+  }
+}

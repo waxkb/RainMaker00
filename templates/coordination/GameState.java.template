@@ -1,0 +1,79 @@
+// TEMPLATE — coordination/GameState.java
+// Copy to: src/main/java/frc/robot/coordination/GameState.java
+// Governing spec: docs/architecture/architecture.md §10, §16
+// GUIDE: one implementation of hub/shift/alliance facts. Pure functions of (time, alliance,
+// gameSpecificMessage); fully unit-tested; dashboard and shooter read the same cached fields.
+package frc.robot.coordination;
+
+import edu.wpi.first.wpilibj.DriverStation.Alliance;
+import frc.robot.framework.GamePhase;
+import java.util.Optional;
+
+public final class GameState {
+
+  private GamePhase phase = GamePhase.DISABLED;
+  private Optional<Alliance> alliance = Optional.empty();
+  private double matchTimeSeconds = 0.0;
+  private Optional<Alliance> autoWinner = Optional.empty();
+  private boolean hubActive = false; // fail-safe default is false, never true
+
+  /** Refreshes the per-cycle cache. The only place DriverStation alliance is read this cycle. */
+  public void update(
+      GamePhase phase,
+      Optional<Alliance> alliance,
+      double matchTimeSeconds,
+      String gameSpecificMessage) {
+    this.phase = phase;
+    this.alliance = alliance;
+    this.matchTimeSeconds = matchTimeSeconds;
+    this.autoWinner = parseAutoWinner(gameSpecificMessage);
+    this.hubActive =
+        computeHubActive(phase, matchTimeSeconds, alliance, autoWinner);
+  }
+
+  /** Pure function: no I/O, no DriverStation reads, safe to table-test with a fake clock. */
+  public static boolean computeHubActive(
+      GamePhase phase,
+      double matchTimeSeconds,
+      Optional<Alliance> alliance,
+      Optional<Alliance> autoWinner) {
+    if (phase == GamePhase.DISABLED || alliance.isEmpty() || autoWinner.isEmpty()) {
+      return false; // unknown or disabled ⇒ hub inactive (fail-safe)
+    }
+    // GUIDE: implement the shift schedule once here (shift boundaries from the one table in
+    // RobotUtils; no second copy in a dashboard tracker).
+    return false; // TODO: pure hub/shift math
+  }
+
+  /** Parses "R"/"B" from the game-specific message without touching hardware. */
+  public static Optional<Alliance> parseAutoWinner(String gameSpecificMessage) {
+    if (gameSpecificMessage == null || gameSpecificMessage.isEmpty()) {
+      return Optional.empty();
+    }
+    return switch (Character.toUpperCase(gameSpecificMessage.charAt(0))) {
+      case 'R' -> Optional.of(Alliance.Red);
+      case 'B' -> Optional.of(Alliance.Blue);
+      default -> Optional.empty();
+    };
+  }
+
+  public GamePhase phase() {
+    return phase;
+  }
+
+  public Optional<Alliance> alliance() {
+    return alliance;
+  }
+
+  public double matchTimeSeconds() {
+    return matchTimeSeconds;
+  }
+
+  public Optional<Alliance> autoWinner() {
+    return autoWinner;
+  }
+
+  public boolean hubActive() {
+    return hubActive;
+  }
+}

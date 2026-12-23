@@ -1,0 +1,71 @@
+// TEMPLATE — autos/NamedCommandManifest.java
+// Copy to: src/main/java/frc/robot/autos/NamedCommandManifest.java
+// Governing spec: docs/architecture/architecture.md §11, §14.4
+// GUIDE: every command PathPlanner can invoke is registered here through
+// registerNamedCommand(name, cmd); validateAll() is called from the finiteness test.
+package frc.robot.autos;
+
+import com.pathplanner.lib.auto.NamedCommands;
+import edu.wpi.first.wpilibj2.command.Command;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+public final class NamedCommandManifest {
+
+  private static final Map<String, Command> COMMANDS = new LinkedHashMap<>();
+  private static final Set<String> PERSISTENT = new LinkedHashSet<>();
+
+  private NamedCommandManifest() {}
+
+  /** Registers a named command. A duplicate name fails loud at init. */
+  public static void registerNamedCommand(String name, Command command) {
+    Objects.requireNonNull(command, "command");
+    requireName(name);
+    if (COMMANDS.putIfAbsent(name, command) != null) {
+      throw new IllegalStateException("Named command registered twice: '" + name + "'");
+    }
+    NamedCommands.registerCommand(name, command);
+  }
+
+  /** Declares an intentionally non-terminating command; no auto may then use it in sequence. */
+  public static void registerPersistent(String name, Command command) {
+    PERSISTENT.add(Objects.requireNonNull(name, "name"));
+    registerNamedCommand(name, command);
+  }
+
+  public static boolean isPersistent(String name) {
+    return PERSISTENT.contains(name);
+  }
+
+  public static Command get(String name) {
+    Command command = COMMANDS.get(name);
+    if (command == null) {
+      throw new IllegalStateException(
+          "Unknown named command '" + name + "'. Registered: " + COMMANDS.keySet());
+    }
+    return command;
+  }
+
+  /**
+   * Validates registration shape and returns the registered names for the finiteness test to
+   * schedule in simulation. Throws with the offending name on any violation.
+   */
+  public static List<String> validateAll() {
+    if (COMMANDS.isEmpty()) {
+      throw new IllegalStateException("No named commands registered");
+    }
+    return new ArrayList<>(COMMANDS.keySet());
+  }
+
+  private static void requireName(String name) {
+    Objects.requireNonNull(name, "name");
+    if (name.isBlank()) {
+      throw new IllegalArgumentException("Named command name must not be blank");
+    }
+  }
+}

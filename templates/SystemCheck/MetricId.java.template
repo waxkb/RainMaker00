@@ -1,0 +1,11 @@
+// TEMPLATE — SystemCheck/MetricId.java
+// Copy to: src/main/java/frc/robot/SystemCheck/MetricId.java
+// Governing spec: docs/architecture/architecture.md §14.3
+// GUIDE: baseline metric keys are enum values, never raw strings. One constant per measured
+// metric; SystemCheckKeySetTest asserts the factory key set equals the generated table's key set.
+package frc.robot.SystemCheck;
+
+public enum MetricId {
+  // GUIDE: one constant per metric (unit belongs in a field, not in the key string).
+  EXAMPLE_METRIC
+}

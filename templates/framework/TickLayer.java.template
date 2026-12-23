@@ -1,0 +1,13 @@
+// TEMPLATE — framework/TickLayer.java  (bootstrap once, migration Phase 0)
+// Copy to: src/main/java/frc/robot/framework/TickLayer.java
+// Governing spec: docs/architecture/architecture.md §9
+package frc.robot.framework;
+
+/** The layers of execution. Their order is declared only in TickOrder.ORDER. */
+public enum TickLayer implements Comparable<TickLayer> {
+  DRIVETRAIN,
+  VISION_FUSION,
+  COORDINATION,
+  MECHANISMS,
+  LOGGING
+}

@@ -1,22 +1,20 @@
 # Agent context kit
 
-A three-layer, token-bounded way to give coding agents the RainMaker architecture without pasting
-~80k tokens of specification into every run.
+A token-bounded way to give coding agents the RainMaker V2 architecture without pasting the whole spec
+into every run.
 
 ```text
-AGENTS.md                    always loaded   ~2k tokens   rules + router only
-docs/agents/index.md         on demand       ~1k tokens   task/path/keyword -> card
-docs/agents/cards/*.md       on demand       ~0.7-1.5k each, per area
-docs/architecture/*.md       cited sections  read by section, never wholesale
+AGENTS.md                    always loaded   rules + router only
+docs/agents/index.md         on demand       task/path/keyword -> card
+docs/agents/cards/*.md       on demand       one area at a time
+docs/architecture/architecture.md   cited sections, read by section, never wholesale
 ```
 
-The specs stay the single source of truth. The kit **routes**; it never restates a threshold, a
-range, a budget, or a required API. If you find yourself wanting to explain *why* a rule exists
-here, put the explanation in the spec and leave a pointer.
+The spec stays the single source of truth. The kit **routes**; it never restates a threshold, a
+range, a budget, or a required API. If you find yourself wanting to explain *why* a rule exists here,
+put the explanation in the spec and leave a pointer.
 
 ## Install into a robot repository
-
-The layout is identical in both repositories, so installation is a copy — no path rewriting:
 
 ```bash
 # from the spec repo
@@ -28,16 +26,11 @@ mkdir -p "$ROBOT/scripts" && cp scripts/check_agents_docs.sh "$ROBOT/scripts/"
 cd "$ROBOT" && ./scripts/check_agents_docs.sh
 ```
 
-Then verify the cited paths exist. The cards assume:
+The cards assume `docs/architecture/architecture.md`, `docs/agents/cards/*.md`, and optionally
+`templates/...`. If your robot repo keeps code somewhere else, adjust the path table in
+`docs/agents/index.md` — that table is the only place that knows about `src/main/java/...`.
 
-- `docs/architecture/NN-*.md` — the specs (numbers 00–07),
-- `docs/agents/cards/*.md` — this kit,
-- `templates/...` — the skeletons, if you copied them.
-
-If your robot repo keeps code somewhere else, adjust the *path table* in `docs/agents/index.md` — that
-table is the only place that knows about `src/main/java/...`.
-
-For a one-off local setup instead, put a three-line pointer in `~/.pi/agent/AGENTS.md`:
+For a one-off local setup, put a three-line pointer in `~/.pi/agent/AGENTS.md`:
 "FRC robot work: read `AGENTS.md` in the robot repo root first, then the card named by its routing
 table. Do not read `docs/architecture/` wholesale."
 
@@ -45,26 +38,25 @@ table. Do not read `docs/architecture/` wholesale."
 
 | File | Limit | Why |
 | --- | --- | --- |
-| `AGENTS.md` | 16 KB (~2.5k tokens) | loaded on every single run |
+| `AGENTS.md` | 16 KB | loaded on every single run |
 | `docs/agents/index.md` | 8 KB | loaded for most runs |
 | each card | 12 KB | loaded per area, ideally one at a time |
 
 Exceeding a budget is a design signal: the content belongs in a spec section or another card. The
-script also fails on broken `NN#anchor` citations and on restated cycle-pipeline or safe-response
-names drifting from `04 §3` / `04 §6.2`. The seven invariants are not duplicated here: `AGENTS.md §1`
-is a pointer to `04 §1`.
+script also fails on broken `architecture#<slug>` citations, missing markdown link targets, cards not
+routed from `AGENTS.md`/`index.md`, and references to removed V1 spec files.
 
 ## Maintenance rules
 
 1. **Adding an area:** new card in `cards/`, one row in the `AGENTS.md` routing table, one row in each
-   relevant `index.md` table. Cards are named by area, not by document: `mechanisms`, not
-   `spec-02-4`.
-2. **Adding a section to a spec:** add its anchor to the card's reading list if it is likely to be
+   relevant `index.md` table. Cards are named by area, not by section: `framework-runtime`, not
+   `spec-8`.
+2. **Adding a section to the spec:** add its anchor to the card's reading list if it is likely to be
    cited. Re-run the checker; that is what catches renames.
 3. **Changing a spec heading:** run the checker. It resolves the slug, so a renamed heading shows up
    as a broken citation in the exact card that needs updating.
-4. **Changing the seven invariants:** edit `04 §1`; nothing here needs syncing because the kit only
-   points at it.
+4. **Changing a constitution rule:** edit `architecture#4-design-constitution`; nothing here needs
+   syncing because the kit only points at it.
 5. **Never** commit a "summary of the spec". A summary rots silently and produces agents that quote
    the summary instead of the requirement. Pointers and checklists only.
 6. **Never** put a number in a card that is not also in the spec or a config record. Use

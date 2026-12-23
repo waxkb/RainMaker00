@@ -1,0 +1,28 @@
+// TEMPLATE — test/SystemCheckKeySetTest.java
+// Copy to: src/test/java/frc/SystemCheckKeySetTest.java
+// Governing spec: docs/architecture/architecture.md §14.3
+package frc;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import frc.robot.SystemCheck.MetricId;
+import frc.robot.SystemCheck.StepId;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+
+class SystemCheckKeySetTest {
+
+  @Test
+  void factoryKeySetEqualsGeneratedTableKeySet() {
+    // GUIDE:
+    //   Set<StepId> factorySteps = SystemCheckFactory.stepIds();
+    //   Set<MetricId> factoryMetrics = SystemCheckFactory.metricIds();
+    //   Set<String> generated = SystemCheckBaselines.declaredKeys(); // generated table's keys
+    //   assertEquals(generated, factorySteps/MetricIds); // fail on drift
+    Set<StepId> declaredSteps = Arrays.stream(StepId.values()).collect(Collectors.toSet());
+    assertEquals(1, declaredSteps.size(), "TODO: compare with SystemCheckFactory step key set");
+    assertEquals(1, MetricId.values().length, "TODO: compare with generated baseline metric keys");
+  }
+}

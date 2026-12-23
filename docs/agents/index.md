@@ -1,93 +1,87 @@
 # Agent context index
 
-Machine-friendly routing for the RainMaker architecture. `AGENTS.md` is the always-loaded router;
-this file and `cards/` are loaded on demand. **Nothing here is normative** — every requirement lives
-in `docs/architecture/`, and the card only tells you which section to read.
+Machine-friendly routing for the RainMaker V2 architecture. `AGENTS.md` is the always-loaded router;
+this file and `cards/` are loaded on demand. **Nothing here is normative** — every requirement lives in
+`docs/architecture/architecture.md`, and a card only tells you which section to read.
 
 ## Entry point 1 — you know what you are doing
 
 | Task | Card | Start with |
 | --- | --- | --- |
-| Cycle order, frozen inputs, freshness, observation queues | `runtime-safety` | `04#3-the-per-cycle-data-contract` |
-| `IntentRequest`, ownership, conflict, fallback | `runtime-safety` | `04#5-intent-arbitration` |
-| Interlocks, limits, `SafeResponse`, disable behavior | `runtime-safety` | `04#62-mechanism-specific-safe-responses` |
-| Fault policy, capability degradation, brownout behavior | `runtime-safety` | `04#7-fault-and-capability-management` |
-| Watchdogs, liveness, readiness report | `runtime-safety` | `07#2-independent-liveness-and-match-day-readiness` |
-| New motor/sensor mechanism, IO adapter, sim, readiness | `mechanisms-vision` | `02#1-standard-mechanism-anatomy` |
-| Vendor adapter (Phoenix/REV) | `mechanisms-vision` | `01#33-phoenix-6-adapter-pattern`, `01#34-revlib-adapter-pattern` |
-| Camera source, filtering, distance trust, pose fusion | `mechanisms-vision` | `02#74-filtering-policy`, `05#6-localization-and-estimator-integrity` |
-| Swerve config, odometry, drive commands/assists | `drive-autos` | `01#4-swerve-odometry-and-pose-fusion-pipeline` |
-| BLine paths, auto selection, path deploy assets | `drive-autos` | `01#5-bline-integration-pipeline` |
-| Game rules, targeting, zones | `game-oi` | `03#4-pure-game-model-and-targeting` |
-| Coordinator, behaviors, button bindings, recovery | `game-oi` | `03#3-intent-ownership-replaces-wanted-state-writes`, `03#6-operator-interface` |
-| Config record, identity, tuning gate, release hash | `config-release` | `00#3-configuration-ownership-matrix` |
-| Tests, replay, release gates | `config-release` | `06#4-test-architecture`, `06#7-release-gates-and-provenance` |
-| "Where does this constant belong?" | `config-release` | `00#3-configuration-ownership-matrix` |
-| "Why did this thing move?" | `runtime-safety` | `04#52-ownership-and-releases` |
+| Robot config, serial selection, `Feature` flags | `config-io` | `architecture#6-layer-0-robot-configuration-is-data` |
+| CAN ID map, duplicate validation | `config-io` | `architecture#canmap` |
+| New IO interface, Sim/Noop adapter, `updateInputs` | `config-io` | `architecture#7-layer-1-io-layer-hardened` |
+| Where a constant/geometry value belongs | `config-io` | `architecture#16-geometry-one-source-of-truth` |
+| `StateMachine`, `StateSpec`, guards, timeouts, transitions | `framework-runtime` | `architecture#8-layer-2-state-machine-framework` |
+| Execution order, `Tickable`, `RobotClock`, `periodic()` | `framework-runtime` | `architecture#9-layer-3-explicit-tick-orchestration` |
+| Log keys, transition events, alerts, loop timing | `framework-runtime` | `architecture#15-layer-9-observability` |
+| `SuperStructure`, `GameState`, hub/shift gating, shot math | `coordination-commands` | `architecture#10-layer-4-coordination` |
+| Commands, bindings, named commands, stop path | `coordination-commands` | `architecture#11-layer-5-commands-and-bindings` |
+| Drivetrain IO, swerve constants, pose estimator, vision trust | `drive-vision-autos` | `architecture#12-layer-6-drivetrain-vision-pose` |
+| Maple-sim simulation, `SimulatedArena` tick, `DrivetrainIOSim`, `SimConfig`, intake/projectiles | `drive-vision-autos` | `architecture#simulation-with-maple-sim` |
+| PathPlanner/BLine autos, chooser, path manifests | `drive-vision-autos` | `architecture#13-layer-7-autonomous` |
+| Writing tests, golden traces, SystemCheck, CI gates | `verification` | `architecture#14-layer-8-verification` |
+| Is this change done? | `verification` | `architecture#21-definition-of-done` |
 
 ## Entry point 2 — you know which files you are touching
 
 | Path you are changing | Card |
 | --- | --- |
-| `src/main/java/frc/robot/framework/runtime/**`, `.../observation/**`, `.../snapshot/**`, `.../time/**` | `runtime-safety` |
-| `.../framework/intent/**`, anything that releases/downgrades a wanted state | `runtime-safety` |
-| `.../framework/safety/**`, brownout/power reserve policy | `runtime-safety` |
-| `.../framework/mechanism/**`, `.../mechanisms/**`, any `<Name>IO*` | `mechanisms-vision` |
-| `.../vision/**` | `mechanisms-vision` |
-| `.../drive/**`, `.../autos/**`, `deploy/autos/**` | `drive-autos` |
-| `.../game/**`, `RobotContainer` OI wiring | `game-oi` |
-| `.../config/**`, `.../framework/config/**`, `Robot.java`, build/deploy manifests | `config-release` |
-| `src/test/**`, replay corpus, CI gates | `config-release` |
+| `src/main/java/frc/robot/config/**` | `config-io` |
+| `.../subsystems/**/…IO*.java`, any `*IOInputs` | `config-io` |
+| `.../utils/FieldConstants.java`, `.../utils/AllianceFlipUtil.java`, `.../utils/RobotUtils.java` | `config-io` |
+| `.../framework/**` (`StateMachine`, `StateSpec`, `Tickable`, `TickOrder`, `RobotClock`, `ControlBus`) | `framework-runtime` |
+| `.../coordination/**`, `.../commands/**`, `RobotContainer` bindings | `coordination-commands` |
+| `.../drivetrain/**`, `.../subsystems/Vision/**`, `.../autos/**`, `deploy/autos/**` | `drive-vision-autos` |
+| `.../config/SimConfig.java` | `config-io` |
+| `.../drivetrain/DrivetrainIOSim.java`, `.../subsystems/**/*IOSim.java`, `vendordeps/maple-sim.json` | `drive-vision-autos` |
+| `src/test/**`, `src/test/java/frc/scenarios/**`, CI configuration | `verification` |
+| `docs/agents/**`, `AGENTS.md`, `scripts/check_agents_docs.sh` | `verification` (kit budgets), otherwise the card the changed text routes to |
 
-If your change spans two rows, read both cards; they are each under ~1k tokens.
+If your change spans two rows, read both cards; they are each under 900 words.
 
 ## Entry point 3 — you know the rule you are looking for
 
 | Keyword | Where it lives |
 | --- | --- |
-| `Validity`, `STALE`, `UNKNOWN`, `NaN`, freshness | `04#41-observation-envelope`, `04#42-time-domains` |
-| incumbency tie-break, commit gate, stale-write rejection | `04#53-conflicts-and-fallback`, `04#3-the-per-cycle-data-contract` |
-| replay-clock deadline, `withTimeout` in decision code | `06#21-boundary` |
-| what is enforceable first, required evidence baseline | `06#12-compliance-in-stages`, `06#11-what-is-deliberately-not-required` |
-| stale write, displaced owner, cleanup that writes state | `04#52-ownership-and-releases`, `03#33-scoped-commands` |
-| two commands want one resource, `CONFLICT` | `04#53-conflicts-and-fallback` |
-| `COAST`, `BRAKE`, `ACTIVE_HOLD`, `NO_OUTPUT` | `04#62-mechanism-specific-safe-responses` |
-| brownout, current limit, power reserve | `04#73-power-reserves` |
-| jam, stall, retry cap | `02#2-rollerindexer-template` (mechanism), `03#3-intent-ownership-replaces-wanted-state-writes` (policy) |
-| single-tag ambiguity, std dev, distance trust | `02#74-filtering-policy`, `05#62-calibrated-trust` |
-| latency compensation, timestamp conversion | `04#42-time-domains`, `05#3-latency-is-part-of-the-controls-model` |
-| loop time, overrun, GC, allocation (measured, not gated) | `05#2-performance-contract` |
-| pinhole: placeholder calibration, unknown robot | `06#7-release-gates-and-provenance`, `07#22-readiness-report-not-a-separate-gate` |
-| tuning gate | `01#74-deterministic-replay-rules`, `01#7-logging-telemetry-and-replay-specification` |
-| dependency direction, tier | `00#1-architectural-objective`, `00#2-tier-definitions` |
-| a rule that may have gone stale, an unmeasured budget | `00#5-expiry-and-retirement-rule` |
-| what evidence is required (and what is not) | `06#11-what-is-deliberately-not-required` |
-
-## The spec files
-
-| Doc | File | Read by section? | Typical cost |
-| --- | --- | --- | --- |
-| 00 | `docs/architecture/00-codebase-tier-map.md` | §0–5, small | whole file is fine (~1.4k tokens) |
-| 01 | `docs/architecture/01-core-framework-spec.md` | yes | §3 or §4–5 only |
-| 02 | `docs/architecture/02-subsystem-and-vision-blueprints.md` | yes | one blueprint section + §8 for vision |
-| 03 | `docs/architecture/03-game-specific-guidelines.md` | yes | §3 + §5 for most game work |
-| 04 | `docs/architecture/04-deterministic-runtime-arbitration-and-safety.md` | yes | §3 when touching the cycle |
-| 05 | `docs/architecture/05-performance-controls-and-autonomy.md` | yes | §2 for loop numbers, §6 for estimation |
-| 06 | `docs/architecture/06-verification-replay-and-release.md` | yes | §4 for tests, §7 for release |
-| 07 | `docs/architecture/07-pragmatic-autonomy-and-match-operations.md` | yes | §2 liveness/readiness, §3 optional perception |
-
-Line counts, not token guesses: `wc -l docs/architecture/*.md`. Read the section, not the file.
+| one source of truth, data over branching | `architecture#4-design-constitution` |
+| what V2 keeps from V1 | `architecture#2-retained-baseline-contracts` |
+| V1 name → V2 name | `architecture#3-v1-v2-terminology` |
+| `getRobotType`, `Feature`, robot differences | `architecture#6-layer-0-robot-configuration-is-data` |
+| duplicate CAN ID, unknown serial, startup failure | `architecture#6-layer-0-robot-configuration-is-data`, `architecture#canmap` |
+| `isNoop`, abstract `updateInputs`, IO logic | `architecture#the-io-invariant` |
+| state machine, `StateSpec`, guard, timeout, unreachable state | `architecture#framework-requirements` |
+| `TransitionContext`, typed snapshot, golden replay | `architecture#transitioncontext` |
+| `updateState()`/`applyState()` migration | `architecture#migration-mechanics` |
+| tick order, one-cycle latency, `periodic()` scope | `architecture#9-layer-3-explicit-tick-orchestration` |
+| `SuperStructure` size, coordinator read-back | `architecture#10-layer-4-coordination` |
+| `cachedHubActive`, `DISTURBED`, `INDEPENDENT`, `ControlBus` | `architecture#10-layer-4-coordination` |
+| binding lambda, `RobotContainer` size, one stop path | `architecture#11-layer-5-commands-and-bindings` |
+| named command that never finishes | `architecture#named-command-finiteness-contract` |
+| swerve constants, `TunerConstants`, `DrivetrainIO` | `architecture#12-layer-6-drivetrain-vision-pose` |
+| rotation std dev, dead camera alert, tag pose | `architecture#12-layer-6-drivetrain-vision-pose` |
+| maple-sim, `SimulatedArena`, `DrivetrainIOSim`, `SimConfig`, game pieces, arena tick | `architecture#simulation-with-maple-sim` |
+| broken auto, chooser selection, `shootAtHub` twice | `architecture#13-layer-7-autonomous` |
+| `StateMachineTest`, golden traces | `architecture#141-state-machine-framework-tests`, `architecture#142-state-machine-golden-tests` |
+| SystemCheck typed keys, unevaluated metrics | `architecture#143-systemcheck-gates` |
+| CI gates, coverage ratchet, sim auto | `architecture#145-ci-gates` |
+| maple-sim import boundary, arena tick location | `architecture#146-architecture-tests` |
+| architecture tests (imports, switches, log keys) | `architecture#146-architecture-tests` |
+| folder layout | `architecture#17-folder-layout` |
+| conventions, dead-code sweep | `architecture#18-conventions` |
+| migration phases | `architecture#19-migration-plan` |
+| open questions | `architecture#22-open-questions` |
 
 ## Resolving a citation
 
-`04#53-conflicts-and-fallback` means: file `04-*.md`, heading whose slug is
-`53-conflicts-and-fallback`.
+`architecture#8-layer-2-state-machine-framework` means: file `docs/architecture/architecture.md`,
+heading whose slug is `8-layer-2-state-machine-framework`.
 
 ```bash
-f=$(ls docs/architecture/04-*.md)
-rg -n '^#{1,4} ' "$f"            # find the heading line
-rg -n -A 40 '^### 5\.3 ' "$f"    # read that section
+spec=docs/architecture/architecture.md
+rg -n '^#{1,4} ' "$spec"                          # find the heading line
+rg -n -A 40 '^## 8\.' "$spec"                     # read that section
 ```
 
-`scripts/check_agents_docs.sh` verifies that every `NN#anchor`
-in this directory still resolves and that no file has grown past its budget.
+`scripts/check_agents_docs.sh` verifies that every `architecture#<slug>` citation in this directory still
+resolves and that no file has grown past its budget.

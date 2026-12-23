@@ -1,0 +1,96 @@
+// TEMPLATE — config/SimConfig.java
+// Copy to: src/main/java/frc/robot/config/SimConfig.java
+// Governing spec: docs/architecture/architecture.md §6, §12 ("Simulation with maple-sim"), §18
+// GUIDE: the one simulation-only RobotConfig (RobotConfigs.SIM). It owns this robot's maple-sim
+// drivetrain data and returns simulation IO implementations. Maple-sim imports are legal here and
+// in *IOSim only. Every concrete number (geometry, motors, mass, gear ratios) comes from this
+// robot's configuration record — never from another robot's generated constants.
+package frc.robot.config;
+
+import static edu.wpi.first.units.Units.Inches;
+import static edu.wpi.first.units.Units.Kilograms;
+
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.math.system.plant.DCMotor;
+import frc.robot.coordination.SuperStructure;
+import frc.robot.drivetrain.DrivetrainIO;
+import frc.robot.drivetrain.DrivetrainIOSim;
+import frc.robot.framework.Feature;
+import java.util.EnumSet;
+import java.util.Optional;
+import java.util.Set;
+import org.ironmaple.simulation.drivesims.COTS;
+import org.ironmaple.simulation.drivesims.configs.DriveTrainSimulationConfig;
+
+public final class SimConfig implements RobotConfig {
+
+  /**
+   * This robot's neutral swerve simulation data, built once. The same mass, geometry and motors as
+   * the hardware swerve config — never another robot's generated class.
+   */
+  private static final DriveTrainSimulationConfig DRIVETRAIN_SIM_CONFIG =
+      DriveTrainSimulationConfig.Default()
+          .withGyro(COTS.ofPigeon2())
+          .withSwerveModule(
+              COTS.ofMark4(
+                  DCMotor.getKrakenX60(1), // configured drive motor
+                  DCMotor.getFalcon500(1), // configured steer motor
+                  COTS.WHEELS.COLSONS.cof, // configured wheel COF
+                  3)) // configured gear ratio level
+          .withRobotMass(Kilograms.of(/* configured robot mass */ 45))
+          .withTrackLengthTrackWidth(
+              Inches.of(/* configured track length */ 24),
+              Inches.of(/* configured track width */ 24))
+          .withBumperSize(
+              Inches.of(/* configured bumper length */ 30),
+              Inches.of(/* configured bumper width */ 30));
+
+  public SimConfig() {
+    // Fail loud at construction (architecture#6), same as every robot config.
+    validate();
+  }
+
+  @Override
+  public RobotType type() {
+    return RobotType.SIM;
+  }
+
+  @Override
+  public Optional<String> serialAddress() {
+    // Selected only when the caller passes Optional.empty() — never a real serial.
+    return Optional.empty();
+  }
+
+  @Override
+  public Set<Feature> features() {
+    // GUIDE: mirror the simulated robot's real features; absent hardware is still a Noop IO.
+    return EnumSet.of(Feature.KICKER);
+  }
+
+  @Override
+  public SuperStructure createSuperStructure() {
+    // GUIDE: mirror the competition config's assembly, but every mechanism is constructed with its
+    // *IOSim instead of hardware IO (same GameState, FSMs, ShotCalculator and ControlBus).
+    throw new UnsupportedOperationException("TODO: assemble the superstructure with simulation IO");
+  }
+
+  @Override
+  public DrivetrainIO createDrivetrain() {
+    // Swerve simulation lives only in DrivetrainIOSim; the arena is ticked from
+    // Robot.simulationPeriodic(), never here and never on a real robot.
+    return new DrivetrainIOSim(
+        DRIVETRAIN_SIM_CONFIG,
+        new Pose2d(
+            /* configured starting X */ 3.0,
+            /* configured starting Y */ 3.0,
+            new Rotation2d())); // GUIDE: use FieldConstants/AllianceFlipUtil for the alliance pose
+  }
+
+  @Override
+  public void validate() {
+    CanMap.validate();
+    // GUIDE: same startup checks as every robot config — required features present, every declared
+    // mechanism constructed, every named command registered.
+  }
+}

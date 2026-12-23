@@ -1,0 +1,42 @@
+// TEMPLATE — subsystems/XxxIOSim.java
+// Copy to: src/main/java/frc/robot/subsystems/Xxx/XxxIOSim.java
+// Governing spec: docs/architecture/architecture.md §2 (retained simulation architecture), §7, §12 ("Simulation with maple-sim")
+// GUIDE: Xxx = mechanism name. Use the retained WPILib physics models: TalonFX +
+// SingleJointedArmSim or SparkMax/Flex + FlywheelSim (or an equivalent linear plant). All numbers
+// from config/calibration. maple-sim is allowed in this file only: for a game-piece mechanism,
+//   * intake: construct IntakeSimulation.OverTheBumperIntake(...) or InTheFrameIntake(...) on the
+//     simulated drivetrain from DrivetrainIOSim; toggle startIntake()/stopIntake() from the
+//     commanded state and report getGamePiecesAmount() in inputs;
+//   * shooter: create the season GamePieceProjectile subclass from the simulated robot pose,
+//     measured chassis speeds and simulated flywheel RPM, configure target/tolerance/trajectory
+//     callbacks, and register with SimulatedArena.getInstance().addGamePieceProjectile(...).
+// Keep WPILib physics plants above for motor mechanisms; never import org.ironmaple outside
+// *IOSim/config/SimConfig/tests.
+package frc.robot.subsystems.Xxx;
+
+/** Physics-model IO. Reads the model into inputs; setters only write the commanded actuation. */
+public final class XxxIOSim implements XxxIO {
+
+  // GUIDE: fields for the physics plant (e.g. FlywheelSim / SingleJointedArmSim), motor sim
+  // bridge and simulated sensor state. Construct once; never allocate in updateInputs.
+
+  private double commandedDutyCycle = 0.0;
+  private double commandedVelocityRadPerSec = 0.0;
+
+  @Override
+  public void updateInputs(XxxIOInputs inputs) {
+    // GUIDE: advance the model by the configured sim tick rate, then write the resulting sensor
+    // values into inputs only.
+    inputs.connected = true;
+  }
+
+  @Override
+  public void setDutyCycle(double dutyCycle) {
+    commandedDutyCycle = dutyCycle;
+  }
+
+  @Override
+  public void setVelocityRadPerSec(double velocityRadPerSec) {
+    commandedVelocityRadPerSec = velocityRadPerSec;
+  }
+}

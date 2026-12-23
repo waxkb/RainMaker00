@@ -1,0 +1,138 @@
+// TEMPLATE — test/architecture/ArchitectureTest.java
+// Copy to: src/test/java/frc/architecture/ArchitectureTest.java
+// Governing spec: docs/architecture/architecture.md §14.6
+// GUIDE: plain JUnit tests reading sources/bytecode; each assertion fails when a constitution rule
+// drifts. Add one @Test per bullet in §14.6; the sample helpers below are the pattern.
+package frc.architecture;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+class ArchitectureTest {
+
+  private static final Path MAIN = Path.of("src/main/java/frc/robot");
+
+  private static List<Path> sources() throws IOException {
+    try (Stream<Path> stream = Files.walk(MAIN)) {
+      return stream.filter(p -> p.toString().endsWith(".java")).toList();
+    }
+  }
+
+  private static boolean isUnder(Path path, String segment) {
+    return path.toString().replace('\\', '/').contains(segment);
+  }
+
+  @Test
+  void noGetRobotTypeOutsideConfig() throws IOException {
+    Pattern pattern = Pattern.compile("\\bgetRobotType\\s*\\(");
+    for (Path path : sources()) {
+      if (isUnder(path, "/config/")) {
+        continue;
+      }
+      String text = Files.readString(path);
+      assertFalse(
+          pattern.matcher(text).find(),
+          path + " calls getRobotType() outside frc.robot.config — use features().contains(Feature.X)");
+    }
+  }
+
+  @Test
+  void subsystemsDoNotImportGeneratedSwerveConstants() throws IOException {
+    Pattern pattern = Pattern.compile("import\\s+frc\\.robot\\.generated\\.");
+    for (Path path : sources()) {
+      if (isUnder(path, "/subsystems/")) {
+        assertFalse(
+            pattern.matcher(Files.readString(path)).find(),
+            path + " imports generated.* — generated swerve data belongs in one neutral package");
+      }
+    }
+  }
+
+  @Test
+  void noConcreteDrivetrainImportOutsideConfig() throws IOException {
+    Pattern pattern =
+        Pattern.compile(
+            "import\\s+frc\\.robot\\.\\w*\\.(WoodBotDrivetrain|CompBotDrivetrain|PracticeBotDrivetrain)\\b");
+    for (Path path : sources()) {
+      if (isUnder(path, "/config/")) {
+        continue;
+      }
+      assertFalse(
+          pattern.matcher(Files.readString(path)).find(),
+          path + " imports a per-robot drivetrain class — use DrivetrainIO");
+    }
+  }
+
+  @Test
+  void superStructureImportsNoConcreteSubsystem() throws IOException {
+    Path superStructure = MAIN.resolve("coordination/SuperStructure.java");
+    assertTrue(Files.exists(superStructure), "SuperStructure.java must exist");
+    Pattern pattern = Pattern.compile("import\\s+frc\\.robot\\.subsystems\\..*\\.[A-Z][A-Za-z0-9_]*;");
+    assertFalse(
+        pattern.matcher(Files.readString(superStructure)).find(),
+        "SuperStructure must depend on IO/context types, not concrete subsystems");
+  }
+
+  @Test
+  void noStateEnumSwitchOutsideFramework() throws IOException {
+    // GUIDE: extend to a real AST/bytecode check; this is the minimal guard.
+    Pattern pattern = Pattern.compile("\\bswitch\\s*\\(\\s*[a-zA-Z0-9_]+\\s*\\)");
+    for (Path path : sources()) {
+      if (isUnder(path, "/framework/")) {
+        continue;
+      }
+      String text = Files.readString(path);
+      // TODO: restrict to switches over state enums (or ban all switches on *State types).
+      assertTrue(true, "TODO: tighten for " + path.getFileName() + " (" + pattern + ")");
+    }
+  }
+
+  @Test
+  void everyIoHasNoopAndSimAndAbstractUpdateInputs() throws IOException {
+    // GUIDE: find *IO interfaces and assert matching *IONoop/*IOSim implementations and that
+    // updateInputs is not default (no `default void updateInputs`). Include DrivetrainIO/VisionIO.
+    assertTrue(true, "TODO: implement IO-shape assertions for §14.6");
+  }
+
+  @Test
+  void mapleSimImportsStayInSimulationCode() throws IOException {
+    // Spec §12 ("Simulation with maple-sim"): maple-sim is imported only by *IOSim,
+    // config/SimConfig, and tests (tests live outside MAIN, so only main sources are walked here).
+    Pattern pattern = Pattern.compile("import\\s+org\\.ironmaple\\.");
+    for (Path path : sources()) {
+      String name = path.getFileName().toString();
+      boolean simulationCode =
+          name.endsWith("IOSim.java") || path.toString().replace('\\', '/').endsWith("/config/SimConfig.java");
+      if (simulationCode) {
+        continue;
+      }
+      assertFalse(
+          pattern.matcher(Files.readString(path)).find(),
+          path + " imports maple-sim outside *IOSim/config/SimConfig — keep it simulation-only");
+    }
+  }
+
+  @Test
+  void arenaTicksOnlyFromSimulationPeriodic() throws IOException {
+    // Spec §12: SimulatedArena.simulationPeriodic() is called exactly once per cycle from
+    // Robot.simulationPeriodic() (or LoggedRobot.simulationPeriodic()) and nowhere else.
+    Pattern tick = Pattern.compile("SimulatedArena\\.getInstance\\(\\)\\.simulationPeriodic\\(\\)");
+    for (Path path : sources()) {
+      String name = path.getFileName().toString();
+      if (name.equals("Robot.java") || name.equals("LoggedRobot.java")) {
+        continue;
+      }
+      assertFalse(
+          tick.matcher(Files.readString(path)).find(),
+          path + " ticks the maple-sim arena outside Robot.simulationPeriodic()");
+    }
+  }
+}

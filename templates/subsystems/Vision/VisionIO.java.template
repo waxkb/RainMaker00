@@ -1,0 +1,25 @@
+// TEMPLATE — subsystems/Vision/VisionIO.java
+// Copy to: src/main/java/frc/robot/subsystems/Vision/VisionIO.java
+// Governing spec: docs/architecture/architecture.md §12, §15
+// GUIDE: one VisionIO per camera/vendor. updateInputs is abstract, no isNoop(). A camera that
+// emits zero measurements for the configured window raises an Alert in Vision.
+package frc.robot.subsystems.Vision;
+
+import org.littletonrobotics.junction.AutoLog;
+
+public interface VisionIO {
+
+  @AutoLog
+  public static class VisionIOInputs {
+    public boolean cameraConnected = false;
+    public int measurementCount = 0;
+    // GUIDE: prefer preallocated fixed-size arrays or scalar fields so updateInputs allocates nothing.
+    public double[] timestampsSeconds = new double[0];
+    public double[] yawResidualDeg = new double[0];
+  }
+
+  /** Reads camera outputs into inputs only. No filtering, no pose decisions, no outputs. */
+  void updateInputs(VisionIOInputs inputs);
+
+  String getName();
+}

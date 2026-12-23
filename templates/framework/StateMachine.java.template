@@ -1,0 +1,98 @@
+// TEMPLATE — framework/StateMachine.java  (bootstrap once, migration Phase 0)
+// Copy to: src/main/java/frc/robot/framework/StateMachine.java
+// Governing spec: docs/architecture/architecture.md §8, §14.1
+// Contract skeleton only: implement the TODOs and make StateMachineTest prove every bullet.
+// Delete every `GUIDE:` comment after adapting; never copy a number from this file.
+package frc.robot.framework;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * The single state-machine implementation in the repository. A plain value, not a subsystem.
+ *
+ * <p>{@link #tick(double, TransitionContext)} is a pure resolution step: no hardware, no I/O, no
+ * scheduler callbacks, no allocation. Runs identically with a fake clock in a unit test.
+ */
+public final class StateMachine<S extends Enum<S>> {
+
+  private final Class<S> type;
+  private final List<StateSpec<S>> specs;
+  /** Fixed-capacity buffer (or preallocated ring) so tick() never allocates. */
+  private final List<TransitionEvent<S>> pendingEvents = new ArrayList<>(8);
+
+  private S current;
+  private S wanted;
+  private S previous;
+  private double enteredAtSeconds;
+
+  public StateMachine(Class<S> type, S initial, List<StateSpec<S>> specs) {
+    this.type = Objects.requireNonNull(type, "type");
+    this.specs = List.copyOf(Objects.requireNonNull(specs, "specs"));
+    this.current = Objects.requireNonNull(initial, "initial");
+    this.wanted = initial;
+    this.previous = initial;
+    // GUIDE: fail loud at construction (spec §8 framework requirements):
+    //   * every enum constant of `type` has exactly one StateSpec
+    //   * every transitionsTo/timeout target names a declared StateSpec
+    //   * a state that commands motion declares timeout(Duration, safeState)
+    //   * an unreachable/duplicate state is rejected with the offending state in the message
+  }
+
+  /** Fire-and-forget. Records the wanted state; resolution happens on the next tick. */
+  public void setWanted(S want) {
+    this.wanted = Objects.requireNonNull(want, "want");
+  }
+
+  /**
+   * Resolves current -> wanted and runs actions. Must remain allocation-free and hardware-free.
+   *
+   * <p>Required semantics (architecture#framework-requirements):
+   *
+   * <ol>
+   *   <li>timeout of the current state fires -> transition to the declared safe state, reason
+   *       "timeout"
+   *   <li>a declared transition whose predicate holds and whose target matches wanted is legal
+   *   <li>a false {@code requires} stay guard prevents staying; only declared transitions/timeouts
+   *       may resolve it — never an ad-hoc if
+   *   <li>action order: onExit(current), onEnter(next), onTick(next)
+   *   <li>setWanted called inside onEnter is honored on a later tick (no recursion in one tick)
+   *   <li>record a {@link TransitionEvent} for every from != to transition
+   * </ol>
+   */
+  public void tick(double nowSeconds, TransitionContext ctx) {
+    // TODO: implement the resolution step described above.
+  }
+
+  public S current() {
+    return current;
+  }
+
+  public S wanted() {
+    return wanted;
+  }
+
+  public S previous() {
+    return previous;
+  }
+
+  public double timeInStateSeconds(double nowSeconds) {
+    return nowSeconds - enteredAtSeconds;
+  }
+
+  /** True when the resolved state equals the wanted state. */
+  public boolean settled() {
+    return current == wanted;
+  }
+
+  /** Returns and clears buffered transition events. Called only by logging, never by tick(). */
+  public List<TransitionEvent<S>> drainEvents() {
+    List<TransitionEvent<S>> drained = List.copyOf(pendingEvents);
+    pendingEvents.clear();
+    return drained;
+  }
+
+  // GUIDE: `type` and `specs` are kept for the construction validation and lookup helpers; add
+  // package-private accessors on StateSpec rather than exposing mutable internals.
+}

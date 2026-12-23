@@ -1,0 +1,32 @@
+// TEMPLATE — test/coordination/XxxFSMGoldenTest.java
+// Copy to: src/test/java/frc/coordination/XxxFSMGoldenTest.java
+// Governing spec: docs/architecture/architecture.md §14.2
+// GUIDE: drive the real StateMachine table with a scripted TransitionContext and compare the
+// emitted TransitionEvent trace to the golden file under src/test/java/frc/scenarios/.
+package frc.coordination;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import frc.robot.framework.TransitionEvent;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class XxxFSMGoldenTest {
+
+  private static final Path GOLDEN = Path.of("src/test/java/frc/scenarios/xxx_fsm.txt");
+
+  @Test
+  void transitionTraceMatchesGoldenFile() throws Exception {
+    assertTrue(Files.exists(GOLDEN), "Missing golden trace file: " + GOLDEN.toAbsolutePath());
+    // GUIDE:
+    //   List<ExpectedEvent> scenario = parseScenario(GOLDEN);
+    //   for (ExpectedEvent e : scenario) { set inputs/wanted; machine.tick(e.atSeconds, ctx); }
+    //   List<TransitionEvent<?>> actual = machine.drainEvents();
+    //   assertEquals(scenario.expectedEvents(), actual);
+    List<TransitionEvent<?>> actual = new ArrayList<>();
+    assertTrue(actual.isEmpty(), "TODO: implement golden harness");
+  }
+}

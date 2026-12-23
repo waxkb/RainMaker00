@@ -1,0 +1,8 @@
+// TEMPLATE — framework/TransitionEvent.java  (bootstrap once, migration Phase 0)
+// Copy to: src/main/java/frc/robot/framework/TransitionEvent.java
+// Governing spec: docs/architecture/architecture.md §8, §15
+package frc.robot.framework;
+
+/** One state change, emitted by StateMachine.drainEvents() and logged as an event stream. */
+public record TransitionEvent<S extends Enum<S>>(
+    S from, S to, S wanted, String reason, double atSeconds) {}

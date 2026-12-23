@@ -1,0 +1,29 @@
+// TEMPLATE — framework/RobotClock.java  (bootstrap once, migration Phase 0)
+// Copy to: src/main/java/frc/robot/framework/RobotClock.java
+// Governing spec: docs/architecture/architecture.md §9, §15
+package frc.robot.framework;
+
+import edu.wpi.first.wpilibj.Timer;
+import java.util.function.DoubleSupplier;
+
+/**
+ * Monotonic, injectable clock. Business logic and state machines take this (or nowSeconds from
+ * it); DriverStation.getMatchTime() is never read in several places.
+ */
+public final class RobotClock {
+
+  private final DoubleSupplier source;
+
+  public RobotClock(DoubleSupplier source) {
+    this.source = source;
+  }
+
+  /** Production clock for robot code. */
+  public static RobotClock monotonic() {
+    return new RobotClock(Timer::getFPGATimestamp);
+  }
+
+  public double nowSeconds() {
+    return source.getAsDouble();
+  }
+}

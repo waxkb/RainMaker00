@@ -1,0 +1,14 @@
+# TEMPLATE — scenarios/<machine>_<scenario>.txt
+# Copy to: src/test/java/frc/scenarios/xxx_fsm.txt
+# Governing spec: docs/architecture/architecture.md §14.2
+# GUIDE: golden traces are reviewable diffs. Generate from current behavior before migrating a
+# machine; keep in sync with the machine's StateSpec table. Times/inputs here are illustrative
+# only — never copy a configured threshold into shared code from this file.
+#
+# Columns: t=<seconds>  <scripted input(s)>  -> <expected transition/current state>
+# Lines starting with '#' are comments.
+
+t=0.00  want=IDLE    inputs=default              -> IDLE
+t=0.10  want=ACTIVE  aligned=false target=false  -> IDLE
+t=0.20  want=ACTIVE  aligned=true  target=true   -> ACTIVE
+t=0.30  canShoot=false                           -> SAFE

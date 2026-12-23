@@ -1,0 +1,30 @@
+// TEMPLATE — config/RobotConfig.java
+// Copy to: src/main/java/frc/robot/config/RobotConfig.java
+// Governing spec: docs/architecture/architecture.md §6
+package frc.robot.config;
+
+import frc.robot.coordination.SuperStructure;
+import frc.robot.drivetrain.DrivetrainIO;
+import frc.robot.framework.Feature;
+import java.util.Optional;
+import java.util.Set;
+
+/** A robot is data: one file per robot implementing this interface. */
+public interface RobotConfig {
+
+  RobotType type();
+
+  /** Observed serial used by RobotConfigs.select; empty for simulation only. */
+  Optional<String> serialAddress();
+
+  /** Robot differences shared code branches on. */
+  Set<Feature> features();
+
+  /** Build every mechanism. Absent hardware MUST return a Noop-backed mechanism. */
+  SuperStructure createSuperStructure();
+
+  DrivetrainIO createDrivetrain();
+
+  /** Throws on any invalid configuration. Called at startup. */
+  void validate();
+}
