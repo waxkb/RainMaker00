@@ -159,9 +159,11 @@ autos/NamedCommandManifest.java.template  -> .../autos/NamedCommandManifest.java
 autos/NamedAutoWithPose.java.template     -> .../autos/NamedAutoWithPose.java
 ```
 
-Path names come from the manifest, never string concatenation. Broken autos are excluded from the
-chooser with an `Alert`; `"!!!NO PATH!!!"` is never a chooser entry. `autoStartingPoses` derives
-only from `NamedAutoWithPose.startingPose`. Every PathPlanner-invokable command goes through
+BLine is the only path library (install the `BLine-Lib` vendordep; there is no PathPlanner vendordep
+or import). Path files live in `src/main/deploy/autos/paths/*.json`; path names come from
+`PathManifest`, never string concatenation. Broken autos are excluded from the chooser with an
+`Alert`; `"!!!NO PATH!!!"` is never a chooser entry. `autoStartingPoses` derives only from
+`NamedAutoWithPose.startingPose`. Every command a BLine path event trigger can invoke goes through
 `registerNamedCommand`, and a non-terminating command is explicitly `PERSISTENT`. Governing spec:
 §11, §13.
 
@@ -232,6 +234,7 @@ the robot repo's own configuration/wiring.
 - [ ] Log keys derive from `logKey`; transitions logged as events, not every cycle.
 - [ ] New tickable registered once in `TickOrder.ORDER`/sorting.
 - [ ] New named command registered in `NamedCommandManifest` and covered by the finiteness test.
+- [ ] No `com.pathplanner..` import; BLine is the only path library.
 - [ ] Maple-sim imports live only in `*IOSim`/`config/SimConfig`/tests; `DrivetrainIOSim` registers
       one simulated drivetrain with `SimulatedArena`; the arena ticks only from
       `Robot.simulationPeriodic()`; the named-auto sim test fails hard below 1 m.

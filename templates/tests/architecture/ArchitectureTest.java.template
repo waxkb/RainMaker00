@@ -103,6 +103,17 @@ class ArchitectureTest {
   }
 
   @Test
+  void noPathPlannerImports() throws IOException {
+    // Spec §13: BLine is the only path library; PathPlanner is removed.
+    Pattern pattern = Pattern.compile("import\\s+com\\.pathplanner\\.");
+    for (Path path : sources()) {
+      assertFalse(
+          pattern.matcher(Files.readString(path)).find(),
+          path + " imports PathPlanner — autos are BLine-only");
+    }
+  }
+
+  @Test
   void mapleSimImportsStayInSimulationCode() throws IOException {
     // Spec §12 ("Simulation with maple-sim"): maple-sim is imported only by *IOSim,
     // config/SimConfig, and tests (tests live outside MAIN, so only main sources are walked here).

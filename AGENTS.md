@@ -52,7 +52,7 @@ relearn or re-litigate them. `architecture#3-v1-v2-terminology` maps each V1 con
 | Robot config, serial selection, `Feature`, `CanMap`, IO adapters, Noop/Sim, geometry, `FieldConstants`, flipping | `config-io` | `architecture#6-layer-0-robot-configuration-is-data`, `architecture#7-layer-1-io-layer-hardened`, `architecture#16-geometry-one-source-of-truth` |
 | State machine, `StateSpec`, transition events, tick order, `Tickable`, clock, logging, alerts | `framework-runtime` | `architecture#8-layer-2-state-machine-framework`, `architecture#9-layer-3-explicit-tick-orchestration`, `architecture#15-layer-9-observability` |
 | Coordinator, `SuperStructure`, hub/shift logic, shot math, grants, `ControlBus`, commands, bindings, named commands | `coordination-commands` | `architecture#10-layer-4-coordination`, `architecture#11-layer-5-commands-and-bindings` |
-| Drivetrain IO, swerve constants, vision, pose estimator, heading trust, PathPlanner/BLine autos, chooser | `drive-vision-autos` | `architecture#12-layer-6-drivetrain-vision-pose`, `architecture#13-layer-7-autonomous`, `architecture#16-geometry-one-source-of-truth` |
+| Drivetrain IO, swerve constants, vision, pose estimator, heading trust, BLine autos, chooser | `drive-vision-autos` | `architecture#12-layer-6-drivetrain-vision-pose`, `architecture#13-layer-7-autonomous`, `architecture#16-geometry-one-source-of-truth` |
 | Maple-sim simulation, `SimulatedArena`, `DrivetrainIOSim`, `SimConfig`, intake/projectiles, sim test | `drive-vision-autos` | `architecture#simulation-with-maple-sim`, `architecture#12-layer-6-drivetrain-vision-pose` |
 | Tests, golden scenarios, SystemCheck baselines, named-command finiteness, CI gates, architecture tests, definition of done | `verification` | `architecture#14-layer-8-verification`, `architecture#20-definition-of-done` |
 
@@ -75,6 +75,8 @@ relearn or re-litigate them. `architecture#3-v1-v2-terminology` maps each V1 con
 - **Business logic never lives in a binding lambda.** It lives in `commands/XxxCommands`.
 - **Every declared thing is checked.** A new state, command, log key or baseline needs its test or
   manifest assertion.
+- **Autos are BLine-only.** No `com.pathplanner..` import or PathPlanner vendordep; BLine paths
+  load through `PathManifest`, event triggers through `NamedCommandManifest`.
 - **Maple-sim lives in simulation code only.** Imports belong in `*IOSim`, `config/SimConfig` and
   tests; `SimulatedArena` ticks once from `Robot.simulationPeriodic()`, never from `periodic()` or
   on a real robot. Keep WPILib mechanism physics, PhotonVision and AdvantageKit.

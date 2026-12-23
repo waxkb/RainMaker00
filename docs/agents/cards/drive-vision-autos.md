@@ -1,8 +1,8 @@
 # Card — Drivetrain, vision and autonomous
 
 **Load when:** `DrivetrainIO`, swerve constants, pose estimator, vision measurements, heading trust,
-dead cameras, `FieldConstants` tag poses, PathPlanner/BLine autos, `AutoChooser`, path manifests, or
-starting poses are involved.
+dead cameras, `FieldConstants` tag poses, BLine autos, `AutoChooser`, path manifests, or starting
+poses are involved.
 **Governing spec:** [`architecture.md`](../../architecture/architecture.md) §12 (including
 `### Simulation with maple-sim`), §13, §16; also §17 (folder layout) and §18.
 
@@ -53,21 +53,24 @@ starting poses are involved.
   season `GamePieceProjectile`/`GamePieceOnFieldSimulation` subclasses). Game-piece type strings and
   all dimensions/speeds come from season constants and the robot config/calibration; log
   `getGamePiecesArrayByType` through AdvantageKit and `resetFieldForAuto()` at auto init.
-- **Path names come from a manifest:** `PathManifest.get(name)` returns a `Path` or throws at init;
-  never concatenate strings.
+- **BLine is the only path library:** no `com.pathplanner..` import, vendordep, or `AutoBuilder`;
+  paths are deploy assets in `src/main/deploy/autos/paths/*.json` loaded by BLine's `Path`.
+- **Path names come from a manifest:** `PathManifest.get(name)` returns a fresh BLine `Path` or
+  throws at init; never concatenate strings.
 - **A broken auto is excluded from the chooser with an `Alert`.** `"!!!NO PATH!!!"` is never an entry.
 - **`shootAtHub()` is called once per builder**; do not double the shoot time.
 - **`AutoChooser` mutates options in place** and preserves selection by name across rebuilds.
 - **`autoStartingPoses` derives only from `NamedAutoWithPose.startingPose`.**
 - **`hasAutoRun` is set and reset** (reset in `disabledInit()` or removed).
-- **`PathProvider.initialize()` either gets a caller or is deleted.**
+- **`PathProvider` is deleted** — `PathManifest` owns path validation.
 - **BLine stays in `scripts/generate_bline_variants.py`** (1 MASTER → 4 variants), and `BLinePaths`
   contains only what is used, with field dimensions from `FieldConstants`.
 
 ## Tests and evidence
 
 Architecture tests assert that `subsystems..` never imports `frc.robot.generated..`, that no
-drivetrain implementation is imported outside `config/`, and that maple-sim imports stay in
+source imports `com.pathplanner..`, that no drivetrain implementation is imported outside `config/`,
+and that maple-sim imports stay in
 `*IOSim`/`config/SimConfig`/tests with arena ticking only in `Robot.simulationPeriodic()`. A tag-pose
 test covers every referenced AprilTag ID; a hand-typed field dimension needs a consistency test
 against the layout. The CI sim test runs in `SimConfig` on the maple-sim arena with a **named
@@ -81,7 +84,7 @@ if it does not. `AutoChooserTest` is retained as the model for chooser tests.
 - [ ] A new camera has health alerting and a `VisionIONoop` path exists.
 - [ ] Heading/yaw trust is table-driven, not a hard-coded infinite deviation.
 - [ ] A referenced tag ID is in the layout and covered by the test.
-- [ ] A new path is in the manifest; a broken auto is excluded with an `Alert`.
+- [ ] A new BLine path is in the manifest; a broken auto is excluded with an `Alert`.
 - [ ] Chooser selection survives a rebuild; `hasAutoRun` is reset.
 - [ ] Maple-sim imports stay in sim IO/config/tests; `DrivetrainIOSim` feeds `DrivetrainIOInputs` and
       registers once with the arena.

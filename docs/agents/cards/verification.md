@@ -31,19 +31,21 @@ finiteness, CI gates, architecture tests, coverage, or deciding whether a change
 - **Baselines have a deadline:** if none exist by the cutoff, the framework is gated behind a feature
   flag and that is documented. The capture workflow is documented and run at least once per robot
   before the first event.
-- **Every named command terminates** in simulation, or is declared `PERSISTENT` (§14.4).
+- **Every named command (BLine path event trigger) terminates** in simulation, or is declared
+  `PERSISTENT` (§14.4).
 - **CI runs build, test, format, a non-empty sim auto that fails hard, the named-command manifest test,
   the architecture tests, and a coverage ratchet** limited to `framework/` and `coordination/`. The sim
   auto runs in `SimConfig` on the maple-sim arena: a named non-empty auto must progress ≥ 1 m with no
   exceptions and the Gradle task fails (throw, not log) otherwise.
 - **Architecture tests are plain JUnit** reading sources or bytecode. They assert, among others: no
   `getRobotType()` outside `config/`; no `subsystems..` import of `generated..`; no drivetrain
-  implementation import outside `config/`; `SuperStructure` imports no concrete subsystem; no state-enum
+  implementation import outside `config/`; no `com.pathplanner..` import (BLine-only autos);
+  `SuperStructure` imports no concrete subsystem; no state-enum
   `switch` outside `framework/`; every `XxxIO` has a `*IONoop` and `*IOSim`; log keys derive from
   `logKey`; every `Tickable` is in `TickOrder.ORDER`; `updateInputs` has no default implementation;
   maple-sim (`org.ironmaple..`) is imported only by `*IOSim`, `config/SimConfig`, and tests; and
   `SimulatedArena.getInstance().simulationPeriodic()` appears only in `Robot.simulationPeriodic()`
-  (or `LoggedRobot.simulationPeriodic()`).
+  (or `LoggedRobot.simulationPeriodic()`); and no source imports `com.pathplanner..`.
 - **Retained tests are the model:** `SystemCheckTest`, `AutoChooserTest`, `PositionUtilsTest`,
   `TestWhenCanShootInHubLogic`. Keep and expand them; do not rewrite them onto a new framework.
 

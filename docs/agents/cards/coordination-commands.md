@@ -38,7 +38,7 @@ involved.
   state, and is guarded by `ControlState` at bind time.
 - **`RobotContainer` is ≤150 lines:** assembly plus `driver.bind()`; split out `Bindings.java` if
   needed.
-- **Every PathPlanner-invokable command is registered** through `registerNamedCommand(name, cmd)` into
+- **Every BLine event-trigger command is registered** through `registerNamedCommand(name, cmd)` into
   the manifest.
 - **One stop path:** `onDisable` calls `superStructure.stopAll()`; `SystemCheck` calls the same method.
 - **Commands and the coordinator never import maple-sim.** Game-piece collection and launching are

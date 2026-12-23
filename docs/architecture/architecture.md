@@ -98,7 +98,7 @@ One row per retained V1 concept. "Same" means do not change your habits.
 | `Constants.getRobotType()` | `features.contains(Feature.X)` in shared code; `getRobotType()` banned outside `config/` | **Changed** |
 | `Constants.java` CAN IDs | stay in `Constants.java`, now validated at startup | **Same + validated** |
 | `AutoChooser` | same idea, rebuilds options in place instead of recreating the chooser | **Same, fixed** |
-| `BLineAutos` / PathPlanner autos | same dual system | **Same** |
+| `BLineAutos` | the only auto path system; PathPlanner is removed | **Simplified** |
 | `SystemCheck` | same framework, baselines now typed and CI-gated | **Same, activated** |
 | `utils/AllianceFlipUtil` | the only flip implementation | **Same, enforced** |
 | `FieldConstants` | generated from the AprilTag layout + checked lookups | **Same, hardened** |
@@ -466,7 +466,7 @@ public final class ShootingCommands {
 | One `XxxCommands` factory class per subsystem or concern. | The command surface becomes discoverable and testable. |
 | **Business logic never lives in a binding lambda.** A binding may only call a factory or set a wanted state. | Bindings cannot become the hidden control path. |
 | `RobotContainer` targets **≤150 lines**: assembly + `driver.bind()`. Split into `Bindings.java` if needed. | Reviewable in one screen. |
-| Every command PathPlanner can invoke goes through `registerNamedCommand(name, cmd)`, which registers the name into a manifest. | §14.4 asserts every named command terminates. |
+| Every command a BLine path event trigger can invoke goes through `registerNamedCommand(name, cmd)`, which registers the name into a manifest and with BLine's `FollowPath.registerEventTrigger`. | §14.4 asserts every named command terminates. |
 | One stop path. `onDisable` calls `superStructure.stopAll()`; `SystemCheck` calls the same method. | No second stop implementation to drift. |
 | Bindings are **guarded** by `ControlState` at bind time, not by asking every subsystem. | Removes leaky `INDEPENDENT` behavior. |
 
@@ -529,20 +529,22 @@ Maple-sim replaces only the swerve plant and adds the field/game-piece world.
 
 ## 13. Layer 7: Autonomous
 
-Both autonomous systems are retained: PathPlanner for time-parameterized autos and BLine for robust
-polyline autos.
+BLine (`vendordeps/BLine-Lib.json`) is the only autonomous path system; PathPlanner is removed. Path
+geometry is authored as BLine deploy assets (`src/main/deploy/autos/paths/*.json`) and loaded by
+name; `BLineAutos` composes the routine commands and `AutoChooser` publishes them. No
+`com.pathplanner..` import, vendordep, or `AutoBuilder` exists in the repo.
 
 ### Rules
 
 | Rule | Contract |
 | --- | --- |
-| Path names come from a manifest, not string concatenation. | `PathManifest.get("Red Right 2.2")` returns a `Path` or throws at init. |
+| Path names come from a manifest, not string concatenation. | `PathManifest.get("Red Right 2.2")` returns a fresh BLine `Path` (loaded from `deploy/autos/paths/`) or throws at init. |
 | A broken auto is **excluded** from the chooser with an `Alert`. | Never offer `"!!!NO PATH!!!"` as a chooser entry. |
 | `shootAtHub()` is called **once** per builder. | Do not double the shoot time. |
 | `AutoChooser` mutates its options in place and preserves selection by name across rebuilds. | Driver selection survives alliance/zone changes. |
 | `autoStartingPoses` is derived only from `NamedAutoWithPose.startingPose`. | There is one copy of the starting poses. |
 | `hasAutoRun` is set **and reset** — reset in `disabledInit()` or removed entirely. | State must not stay stuck after the first auto. |
-| `PathProvider.initialize()` either gets a caller or is deleted. | No dead preload path. |
+| BLine is the only path library. | No PathPlanner import, vendordep, or auto builder anywhere; `PathProvider` is deleted. |
 | BLine path generation stays in `scripts/generate_bline_variants.py`. | Keep the 1 MASTER → 4 variants workflow. |
 | `BLinePaths` contains only what is used and takes field dimensions from `FieldConstants`. | No unused or hard-coded geometry. |
 
@@ -598,7 +600,8 @@ The SystemCheck framework is retained and made capable of failing:
 
 ### 14.4 Named-command finiteness
 
-Every PathPlanner named command is scheduled in simulation and asserted to terminate (§11).
+Every named command (a BLine path event trigger) is scheduled in simulation and asserted to terminate
+(§11).
 
 ### 14.5 CI gates
 
@@ -629,6 +632,7 @@ Plain JUnit tests read `.java` sources or bytecode and assert the constitution:
 | No `default` implementation of `updateInputs` in any `XxxIO` |
 | Maple-sim (`org.ironmaple..`) is imported only by `*IOSim`, `config/SimConfig`, and simulation tests |
 | `SimulatedArena.getInstance().simulationPeriodic()` appears only in `Robot.simulationPeriodic()` (or `LoggedRobot.simulationPeriodic()`), never in `robotPeriodic()`/`periodic()` |
+| No source imports `com.pathplanner..`; autos use BLine only |
 
 ---
 
@@ -725,7 +729,6 @@ src/main/java/frc/robot/
     ├── AllianceFlipUtil.java        # the only flip implementation
     ├── FieldConstants.java          # checked lookups
     ├── PositionUtils.java
-    ├── PathProvider.java            # used or deleted
     └── RobotUtils.java
 
 src/test/java/frc/
@@ -741,7 +744,8 @@ src/test/java/frc/
 
 `vendordeps/maple-sim.json` is installed through the WPILib vendordep mechanism. Maple-sim is a
 simulation-only dependency; its imports are confined per §12 and the arena ticks only from
-`Robot.simulationPeriodic()`.
+`Robot.simulationPeriodic()`. `vendordeps/BLine-Lib.json` is the only path library; there is no
+PathPlanner vendordep.
 
 ---
 
@@ -773,10 +777,10 @@ The retained naming conventions apply. Additions and changes:
 | Not doing | Why |
 | --- | --- |
 | Behavior trees / ECS / pub-sub messaging | A 12-state FSM table is the right size for eight mechanisms. Abstraction for its own sake is the failure mode being fixed. |
-| Replacing AdvantageKit, PathPlanner, or CTRE swerve generation | These are load-bearing and support the architecture. Keep them. |
+| Replacing AdvantageKit, BLine, or CTRE swerve generation | These are load-bearing and support the architecture. Keep them. |
 | Full IO-ification of the drivetrain | A thin `DrivetrainIO` contract gets the testability win at a fraction of the risk. |
 | A code generator for state machines | A hand-written `List.of(StateSpec.of(…))` is readable and greppable. |
-| Killing the dual auto system | PathPlanner-for-speed and BLine-for-robustness are both genuine capabilities. Keep both; fix the coupling. |
+| Adding a second path library | BLine is the only auto path system; PathPlanner is removed. |
 | Rewriting tests to a new framework | Existing `SystemCheckTest`, `AutoChooserTest`, `PositionUtilsTest`, and `TestWhenCanShootInHubLogic` are the model. Keep and expand them. |
 | A new `SuperStructure` abstraction layer | It stays a class with a `StateMachine`. The change is that it stops being a god object. |
 
@@ -800,8 +804,8 @@ The retained naming conventions apply. Additions and changes:
 - [ ] One shift/hub implementation; `cachedHubActive` defaults false; `DISTURBED` does not feed.
 - [ ] `RobotContainer` ≤ 150 lines; command logic lives in `commands/`; one stop path.
 - [ ] Named commands are registered through a manifest and a test proves they terminate.
-- [ ] Path names come from a manifest; broken autos are excluded; no `"!!!NO PATH!!!"` path is
-      reachable.
+- [ ] BLine is the only path library (no PathPlanner import or vendordep); path names come from a
+      manifest; broken autos are excluded; no `"!!!NO PATH!!!"` path is reachable.
 - [ ] SystemCheck keys are enums; a test asserts the factory's key set equals the generated table;
       unevaluated metrics raise an alert.
 - [ ] `AllianceFlipUtil` is the only flip; `FieldConstants` lookups are checked.

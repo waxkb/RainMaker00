@@ -1,42 +1,57 @@
 // TEMPLATE — autos/PathManifest.java
 // Copy to: src/main/java/frc/robot/autos/PathManifest.java
 // Governing spec: docs/architecture/architecture.md §13 ("Path names come from a manifest")
-// GUIDE: path names are manifest keys, never concatenated strings. A missing path throws at init;
-// a broken auto is excluded from the chooser with an Alert (never "!!!NO PATH!!!").
+// GUIDE: BLine is the only path library. Manifest keys name files in
+// src/main/deploy/autos/paths/<name>.json. A missing/corrupt path throws at init; a broken auto is
+// excluded from the chooser with an Alert (never "!!!NO PATH!!!").
 package frc.robot.autos;
 
-import com.pathplanner.lib.path.PathPlannerPath;
-import java.util.LinkedHashMap;
+import frc.robot.lib.BLine.Path;
 import java.util.List;
-import java.util.Map;
 
 public final class PathManifest {
 
-  private static final Map<String, PathPlannerPath> PATHS = new LinkedHashMap<>();
+  // GUIDE: declare every used BLine path by its deploy file name (no extension).
+  private static final List<String> KEYS = List.of(/* "Red Right 2.2" */);
 
   private PathManifest() {}
 
   /** Call once at init, after deploy files exist. Missing/broken paths throw, never default. */
   public static void initialize() {
-    PATHS.clear();
-    // GUIDE: enumerate deployed paths at this point and register each by its manifest key.
-    // Throw IllegalStateException naming the missing/broken path and the deploy directory.
+    for (String key : KEYS) {
+      if (key == null || key.isBlank()) {
+        throw new IllegalStateException("PathManifest contains a blank path key");
+      }
+      load(key);
+    }
   }
 
-  public static PathPlannerPath get(String name) {
-    PathPlannerPath path = PATHS.get(name);
-    if (path == null) {
+  /**
+   * Returns a fresh {@link Path} for the manifest key. BLine flips/mirrors a path in place during
+   * command initialization, so the manifest never hands out a shared instance.
+   */
+  public static Path get(String name) {
+    if (!KEYS.contains(name)) {
       throw new IllegalStateException(
-          "Path '" + name + "' is not in PathManifest. Known keys: " + PATHS.keySet());
+          "Path '" + name + "' is not in PathManifest. Known keys: " + KEYS);
     }
-    return path;
+    return load(name);
   }
 
   public static boolean contains(String name) {
-    return PATHS.containsKey(name);
+    return KEYS.contains(name);
   }
 
   public static List<String> names() {
-    return List.copyOf(PATHS.keySet());
+    return KEYS;
+  }
+
+  private static Path load(String name) {
+    try {
+      return new Path(name);
+    } catch (RuntimeException e) {
+      throw new IllegalStateException(
+          "Path '" + name + "' is missing or broken in src/main/deploy/autos/paths/", e);
+    }
   }
 }

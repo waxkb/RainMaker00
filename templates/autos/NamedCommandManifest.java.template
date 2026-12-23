@@ -1,12 +1,12 @@
 // TEMPLATE — autos/NamedCommandManifest.java
 // Copy to: src/main/java/frc/robot/autos/NamedCommandManifest.java
 // Governing spec: docs/architecture/architecture.md §11, §14.4
-// GUIDE: every command PathPlanner can invoke is registered here through
+// GUIDE: every command a BLine path event trigger can invoke is registered here through
 // registerNamedCommand(name, cmd); validateAll() is called from the finiteness test.
 package frc.robot.autos;
 
-import com.pathplanner.lib.auto.NamedCommands;
 import edu.wpi.first.wpilibj2.command.Command;
+import frc.robot.lib.BLine.FollowPath;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -29,7 +29,7 @@ public final class NamedCommandManifest {
     if (COMMANDS.putIfAbsent(name, command) != null) {
       throw new IllegalStateException("Named command registered twice: '" + name + "'");
     }
-    NamedCommands.registerCommand(name, command);
+    FollowPath.registerEventTrigger(name, command);
   }
 
   /** Declares an intentionally non-terminating command; no auto may then use it in sequence. */

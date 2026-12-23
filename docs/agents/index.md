@@ -19,7 +19,7 @@ this file and `cards/` are loaded on demand. **Nothing here is normative** — e
 | Commands, bindings, named commands, stop path | `coordination-commands` | `architecture#11-layer-5-commands-and-bindings` |
 | Drivetrain IO, swerve constants, pose estimator, vision trust | `drive-vision-autos` | `architecture#12-layer-6-drivetrain-vision-pose` |
 | Maple-sim simulation, `SimulatedArena` tick, `DrivetrainIOSim`, `SimConfig`, intake/projectiles | `drive-vision-autos` | `architecture#simulation-with-maple-sim` |
-| PathPlanner/BLine autos, chooser, path manifests | `drive-vision-autos` | `architecture#13-layer-7-autonomous` |
+| BLine autos, chooser, path manifests | `drive-vision-autos` | `architecture#13-layer-7-autonomous` |
 | Writing tests, golden traces, SystemCheck, CI gates | `verification` | `architecture#14-layer-8-verification` |
 | Is this change done? | `verification` | `architecture#20-definition-of-done` |
 
