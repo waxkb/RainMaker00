@@ -1,4 +1,4 @@
-// TEMPLATE — framework/StateMachine.java  (bootstrap once, migration Phase 0)
+// TEMPLATE — framework/StateMachine.java
 // Copy to: src/main/java/frc/robot/framework/StateMachine.java
 // Governing spec: docs/architecture/architecture.md §8, §14.1
 // Contract skeleton only: implement the TODOs and make StateMachineTest prove every bullet.

@@ -1,4 +1,4 @@
-// TEMPLATE — framework/TransitionContext.java  (bootstrap once, migration Phase 0)
+// TEMPLATE — framework/TransitionContext.java
 // Copy to: src/main/java/frc/robot/framework/TransitionContext.java
 // Governing spec: docs/architecture/architecture.md §8 ("TransitionContext")
 package frc.robot.framework;

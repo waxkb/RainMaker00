@@ -7,7 +7,7 @@ the spec wins and the template is wrong.
 
 Templates exist for the things a robot repo repeatedly creates:
 
-- the framework layer (built once per repo — Phase 0);
+- the framework layer (built once per repo);
 - a new robot config and its data;
 - a new mechanism vertical slice (IO → Sim/Noop/Hardware → context → state machine);
 - coordination machines, game facts, commands, and manifests;
@@ -36,9 +36,9 @@ delete the header before review.
 
 ## Copy order
 
-### 0 — Framework (once, Phase 0)
+### 0 — Framework (once)
 
-Implement the framework before migrating any mechanism, and write `StateMachineTest` first. The
+Implement the framework before any mechanism uses it, and write `StateMachineTest` first. The
 `framework/` skeletons are contract shells: the public API is specified, the resolution/validation
 bodies are `TODO`s proven by tests.
 
@@ -64,7 +64,7 @@ Governing spec: §8 (Layer 2), §9 (Layer 3), §14.1. Then copy
 > If an existing repo already keeps `ControlState` under `frc.robot.subsystems`, keep it there and
 > update the imports; the retained value names `SUPERSTRUCTURE`/`INDEPENDENT` do not change.
 
-### 1 — New robot configuration (Phase 3)
+### 1 — New robot configuration
 
 ```text
 config/RobotType.java.template     -> src/main/java/frc/robot/config/RobotType.java  (once)
@@ -78,7 +78,7 @@ Adding a robot is **one new `*Config.java` plus one line in `RobotConfigs`**. Ev
 every mechanism; absent hardware gets a Noop IO. `validate()` and `RobotConfigs.select()` fail loud.
 Governing spec: §6.
 
-### 2 — New mechanism vertical slice (Phase 1)
+### 2 — New mechanism vertical slice
 
 Copy this cluster for one mechanism, then register it in the config, `ControlBus`, and `TickOrder`.
 A budget of one `StateSpec` per state and one timeout per motion state.
@@ -97,7 +97,7 @@ logic in IO, `periodic()` only refreshes inputs/logs, the `StateMachine<S>` live
 and is ticked only by the orchestration, `INDEPENDENT` skips it, log keys derive from `logKey`, and
 transitions are logged as events.
 
-### 3 — Coordination, game facts, commands (Phases 2 & 4)
+### 3 — Coordination, game facts, commands
 
 ```text
 coordination/XxxFSM.java.template      -> src/main/java/frc/robot/coordination/XxxFSM.java
@@ -111,7 +111,7 @@ imports, and one stop path (`stopAll()`). `GameState` is the one pure hub/shift 
 caches alliance per cycle. Business logic lives in `commands/XxxCommands`; bindings only call a
 factory or set a wanted state. Governing spec: §10, §11.
 
-### 4 — Drivetrain, vision, geometry, maple-sim (Phase 3 / Phase 3.5)
+### 4 — Drivetrain, vision, geometry, maple-sim
 
 ```text
 config/SimConfig.java.template             -> src/main/java/frc/robot/config/SimConfig.java
@@ -149,9 +149,9 @@ neutral data, never a superclass to extend. `VisionIONoop` is required so a visi
 is expressible without nulls. All flips stay in `AllianceFlipUtil` (retained from the reference; the
 only flip implementation); `FieldMirroringUtils` is only an arena-boundary conversion. Checked tag
 lookups throw at class init and are covered by a tag test. Governing spec: §12 (including
-`Simulation with maple-sim`), §16, §19 Phase 3.5.
+`Simulation with maple-sim`), §16.
 
-### 5 — Autonomous manifests (Phase 4)
+### 5 — Autonomous manifests
 
 ```text
 autos/PathManifest.java.template          -> .../autos/PathManifest.java
@@ -165,7 +165,7 @@ only from `NamedAutoWithPose.startingPose`. Every PathPlanner-invokable command 
 `registerNamedCommand`, and a non-terminating command is explicitly `PERSISTENT`. Governing spec:
 §11, §13.
 
-### 6 — SystemCheck keys (Phase 5)
+### 6 — SystemCheck keys
 
 ```text
 SystemCheck/StepId.java.template   -> src/main/java/frc/robot/SystemCheck/StepId.java
@@ -175,7 +175,7 @@ SystemCheck/MetricId.java.template -> src/main/java/frc/robot/SystemCheck/Metric
 Baseline keys are enums, never raw strings; the key-set test is mandatory. Unevaluated metrics
 raise a Driver Station alert. Governing spec: §14.3.
 
-### 7 — Verification templates (Phase 5)
+### 7 — Verification templates
 
 ```text
 tests/framework/StateMachineTest.java.template    -> src/test/java/frc/framework/StateMachineTest.java
@@ -190,7 +190,7 @@ scenarios/xxx_fsm.txt.template                    -> src/test/java/frc/scenarios
 ```
 
 Every state machine gets a golden trace; every test in §14.1–§14.6 is a gate, not a log line. The
-architecture tests read sources/bytecode and enforce the constitution. Governing spec: §14, §21.
+architecture tests read sources/bytecode and enforce the constitution. Governing spec: §14, §20.
 
 ## Template map (what checks what)
 
@@ -239,4 +239,4 @@ the robot repo's own configuration/wiring.
 - [ ] `./scripts/check_agents_docs.sh` still passes.
 
 The authoritative completion list is
-[`architecture#21-definition-of-done`](../docs/architecture/architecture.md#21-definition-of-done).
+[`architecture#20-definition-of-done`](../docs/architecture/architecture.md#20-definition-of-done).

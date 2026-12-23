@@ -1,4 +1,4 @@
-// TEMPLATE — framework/TickLayer.java  (bootstrap once, migration Phase 0)
+// TEMPLATE — framework/TickLayer.java
 // Copy to: src/main/java/frc/robot/framework/TickLayer.java
 // Governing spec: docs/architecture/architecture.md §9
 package frc.robot.framework;

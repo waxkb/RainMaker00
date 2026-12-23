@@ -1,4 +1,4 @@
-// TEMPLATE — framework/StateSpec.java  (bootstrap once, migration Phase 0)
+// TEMPLATE — framework/StateSpec.java
 // Copy to: src/main/java/frc/robot/framework/StateSpec.java
 // Governing spec: docs/architecture/architecture.md §8 (framework requirements), §14.1
 package frc.robot.framework;

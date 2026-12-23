@@ -1,4 +1,4 @@
-// TEMPLATE — framework/RobotClock.java  (bootstrap once, migration Phase 0)
+// TEMPLATE — framework/RobotClock.java
 // Copy to: src/main/java/frc/robot/framework/RobotClock.java
 // Governing spec: docs/architecture/architecture.md §9, §15
 package frc.robot.framework;

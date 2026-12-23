@@ -1,6 +1,6 @@
 // TEMPLATE — coordination/SuperStructure.java
 // Copy to: src/main/java/frc/robot/coordination/SuperStructure.java
-// Governing spec: docs/architecture/architecture.md §2, §9, §10, §15, §21
+// Governing spec: docs/architecture/architecture.md §2, §9, §10, §15, §20
 // GUIDE: target ≤150 lines. No switch. Never reads a child's internal state (read inputs() or
 // settled() only). No concrete `subsystems.*.Xxx` imports — hold the coordination FSMs/IO types
 // (architecture#146-architecture-tests).

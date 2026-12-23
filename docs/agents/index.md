@@ -21,7 +21,7 @@ this file and `cards/` are loaded on demand. **Nothing here is normative** — e
 | Maple-sim simulation, `SimulatedArena` tick, `DrivetrainIOSim`, `SimConfig`, intake/projectiles | `drive-vision-autos` | `architecture#simulation-with-maple-sim` |
 | PathPlanner/BLine autos, chooser, path manifests | `drive-vision-autos` | `architecture#13-layer-7-autonomous` |
 | Writing tests, golden traces, SystemCheck, CI gates | `verification` | `architecture#14-layer-8-verification` |
-| Is this change done? | `verification` | `architecture#21-definition-of-done` |
+| Is this change done? | `verification` | `architecture#20-definition-of-done` |
 
 ## Entry point 2 — you know which files you are touching
 
@@ -52,7 +52,6 @@ If your change spans two rows, read both cards; they are each under 900 words.
 | `isNoop`, abstract `updateInputs`, IO logic | `architecture#the-io-invariant` |
 | state machine, `StateSpec`, guard, timeout, unreachable state | `architecture#framework-requirements` |
 | `TransitionContext`, typed snapshot, golden replay | `architecture#transitioncontext` |
-| `updateState()`/`applyState()` migration | `architecture#migration-mechanics` |
 | tick order, one-cycle latency, `periodic()` scope | `architecture#9-layer-3-explicit-tick-orchestration` |
 | `SuperStructure` size, coordinator read-back | `architecture#10-layer-4-coordination` |
 | `cachedHubActive`, `DISTURBED`, `INDEPENDENT`, `ControlBus` | `architecture#10-layer-4-coordination` |
@@ -69,8 +68,7 @@ If your change spans two rows, read both cards; they are each under 900 words.
 | architecture tests (imports, switches, log keys) | `architecture#146-architecture-tests` |
 | folder layout | `architecture#17-folder-layout` |
 | conventions, dead-code sweep | `architecture#18-conventions` |
-| migration phases | `architecture#19-migration-plan` |
-| open questions | `architecture#22-open-questions` |
+| open questions | `architecture#21-open-questions` |
 
 ## Resolving a citation
 

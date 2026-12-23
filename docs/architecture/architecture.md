@@ -26,10 +26,9 @@
 16. [Geometry: one source of truth](#16-geometry-one-source-of-truth)
 17. [Folder layout](#17-folder-layout)
 18. [Conventions](#18-conventions)
-19. [Migration plan](#19-migration-plan)
-20. [Non-goals](#20-non-goals)
-21. [Definition of done](#21-definition-of-done)
-22. [Open questions](#22-open-questions)
+19. [Non-goals](#19-non-goals)
+20. [Definition of done](#20-definition-of-done)
+21. [Open questions](#21-open-questions)
 
 ---
 
@@ -363,13 +362,6 @@ public interface TransitionContext {
 
 `ctx` is a small, typed, immutable snapshot, so a golden test can replay a whole match offline.
 
-### Migration mechanics
-
-Every `updateState()` becomes a set of `StateSpec`s; every `applyState()` case becomes `onTick`. States,
-enums, and names stay the same.
-
----
-
 ## 9. Layer 3: Explicit tick orchestration
 
 Execution order has one declaration and one executor.
@@ -427,7 +419,7 @@ behavior.
 
 | Role | Class | Responsibility |
 | --- | --- | --- |
-| **Goal selection** | `SuperStructure` | `setWantedSuperState()` / `getCurrentSuperState()`, superstate→grant translation, `ControlBus` propagation. Target ~120 lines; never more than §21's limit. |
+| **Goal selection** | `SuperStructure` | `setWantedSuperState()` / `getCurrentSuperState()`, superstate→grant translation, `ControlBus` propagation. Target ~120 lines; never more than §20's limit. |
 | **Game facts** | `GameState` | Hub active, shift phase, alliance, match time, auto winner. Pure functions of `(time, alliance, gameSpecificMessage)`. Fully unit-tested; one implementation. |
 | **Shot math** | `ShotCalculator` | Unchanged. |
 | **Actuation grants** | Inside `StateSpec`s | `Indexer` / `HopperRoller` / `ShooterFSM` wanted states are set from `onEnter` / `onTick` of the superstate. |
@@ -776,115 +768,7 @@ The retained naming conventions apply. Additions and changes:
 
 ---
 
-## 19. Migration plan
-
-Each phase is independently shippable and leaves the robot working. Order is by leverage and
-dependency.
-
-### Phase 0 — The framework (highest leverage, lowest risk)
-
-- Add `framework/`: `StateMachine`, `StateSpec`, `TransitionEvent`, `TransitionContext`, `RobotClock`,
-  `Tickable`, `TickOrder`, `ControlBus`, `Feature`.
-- Write `StateMachineTest` first.
-- No behavior change; nothing uses it yet.
-
-**Done when:** `StateMachineTest` passes and the framework is reviewable by two people.
-
-### Phase 1 — Migrate mechanisms to the table
-
-- Migrate one mechanism (`HopperRoller`, simplest) end-to-end and review it as the template.
-- Then migrate `Indexer`, `IntakeRoller`, `IntakePivot`, `Flywheel`, `FlywheelKicker`, and `Hood`.
-- Delete the hand-rolled `wanted` / `current` / `previous` / `controlState` /
-  `if (controlState == …)` blocks.
-- Delete `StateMachineSubsystem` and `StateMachineSubsystemIO`.
-- Move all state resolution out of `periodic()`.
-
-**Done when:** every mechanism is a `StateMachine<S>`; no `switch` on a state enum in `subsystems/`;
-a mechanism's `periodic()` contains only input refresh.
-
-**Risk:** behavior change; mitigated by golden tests written from V1's current behavior before each
-migration.
-
-### Phase 2 — Explicit tick order and coordinator split
-
-- Add `TickOrder.ORDER`, `RobotContainer.update()`, and `TickOrderTest`.
-- Split `SuperStructure` into `SuperStructure` / `GameState` / `ShotCalculator` / grants-in-`StateSpec`.
-- Fix the two-cycle latency and stale-target read.
-- Fix hub gating (default `cachedHubActive = false`, gate every firing state), `DISTURBED` feeding,
-  `ControlBus` completeness (including `HopperSensor`), and `INDEPENDENT` handling.
-- Remove shadow states (`DEFENSE` / `X_OUT` / `EJECTING`) or implement them.
-- Make `GameState` the single shift-logic implementation; delete `HubShiftTracker`'s duplicate math.
-
-**Done when:** `TickOrderTest` passes; `SuperStructure` ≤ 150 lines; one shift-logic implementation;
-golden tests show the intended latency.
-
-### Phase 3 — Config data and drivetrain decoupling
-
-- Add `config/*Config.java` and `RobotConfigs.select()` with fail-loud unknown serial.
-- Add `CanMap` and `validate()`.
-- Replace every `getRobotType()` branch in shared code with a `Feature`.
-- Add `DrivetrainIO`; make `CommandSwerveDrivetrain` stop extending `WoodBotDrivetrain`; move generated
-  constants to neutral data classes; delete `TunerConstants.java`.
-- Wire unused Noops; add `VisionIONoop`.
-
-**Done when:** `grep -rn "getRobotType" src/main/java` matches only `config/`; every config constructs
-every mechanism; the architecture test for generated imports passes.
-
-### Phase 3.5 — Maple-sim simulation layer (simulation builds only)
-
-- Install the maple-sim vendordep; keep WPILib mechanism physics (`SingleJointedArmSim`,
-  `FlywheelSim`) and PhotonVision simulation as they are.
-- Add `config/SimConfig` with the robot's `DriveTrainSimulationConfig` built once from neutral swerve
-  data, and construct `DrivetrainIOSim` with a `SelfControlledSwerveDriveSimulation` registered once
-  with `SimulatedArena`.
-- Implement `DrivetrainIOSim`: `updateInputs` reads simulated pose/speeds/gyro into
-  `DrivetrainIOInputs`; `addVisionMeasurement` feeds `addVisionEstimation`; `resetPose` sets the
-  simulated pose and resets odometry. Delete any hand-rolled `DCMotorSim` swerve plant.
-- Call `SimulatedArena.getInstance().simulationPeriodic()` once from `Robot.simulationPeriodic()` and
-  `resetFieldForAuto()` at auto init; never from `robotPeriodic()`/`periodic()`.
-- Move intake and projectile hooks into the owning `*IOSim` (`IntakeSimulation`, season
-  `GamePieceProjectile`s, field pieces) and log game-piece pose arrays via AdvantageKit.
-- Add the §14.6 architecture assertions for the maple-sim import boundary and arena tick location.
-
-**Done when:** `SimConfig` runs a named auto end-to-end on the maple-sim arena, the sim test asserts
-pose progression, no maple-sim import exists outside simulation code, and the arena is never ticked
-on a real robot.
-
-### Phase 4 — Commands, autos, manifests
-
-- Add `commands/XxxCommands` factories; `RobotContainer` ≤ 150 lines; delete unused controllers.
-- One stop path.
-- Add `PathManifest` + `NamedCommandManifest`; exclude broken autos; fix the double `shootAtHub()`;
-  preserve chooser selection; reset `hasAutoRun`; delete or use `PathProvider`; trim `BLinePaths`.
-- Add `NamedCommandFinitenessTest`.
-
-**Done when:** the finiteness test passes for every named command; no `"!!!NO PATH!!!"` entry can
-exist.
-
-### Phase 5 — Verification and observability
-
-- Add the state machine golden test harness and scenarios for the coordinator and every FSM.
-- SystemCheck: typed keys, key-set test, unevaluated alert, real connectivity checks; capture
-  baselines per robot.
-- Add transition events, alerts, and per-layer timing.
-- CI: the sim test runs a named auto and fails hard; coverage ratchet; architecture tests.
-
-**Done when:** the architecture tests are the CI gate and the sim test fails if you break a named
-command.
-
-### Phase 6 — Geometry and hygiene
-
-- `FieldConstants` checked lookups + consistency test; single `AllianceFlipUtil`; delete hand-rolled
-  flips; `GameState` owns the clock and alliance cache.
-- Delete the dead sweep; run SpotBugs `UPM` / `URF` / `UUF` as a CI stage on `main` only.
-- Fix the `FieldConstants` NPEs.
-- Re-verify every retained V1 doc against V2 and annotate the superseded sections
-  (`SubsystemPatterns.md` §4; `SubsystemArchitecture.md` "State Machine Pattern" and "Dual Control
-  Modes" wiring).
-
----
-
-## 20. Non-goals
+## 19. Non-goals
 
 | Not doing | Why |
 | --- | --- |
@@ -898,7 +782,7 @@ command.
 
 ---
 
-## 21. Definition of done
+## 20. Definition of done
 
 - [ ] `StateMachine<S>` + `StateSpec<S>` exist in `framework/` and are the only implementation of a
       state machine in the repo.
@@ -934,9 +818,9 @@ command.
 
 ---
 
-## 22. Open questions
+## 21. Open questions
 
-Answer before Phase 3; they change the config shape.
+Answer before the config shape is finalized; they change that shape.
 
 1. **Do we keep `Constants.getRobotType()` at all?** Proposal: keep it as the implementation detail
    inside `config/` (it reads the serial). Every branch outside `config/` uses `Feature`. Is a robot
@@ -947,8 +831,8 @@ Answer before Phase 3; they change the config shape.
    (believed yaw is unreliable) or a leftover? This determines whether the rotation std dev work is a
    fix or a non-issue.
 4. **SystemCheck baselines.** Are we committing to capturing logs for all three robots before the
-   first event, or gating the framework behind a flag this season? The answer changes Phase 5 scope
-   materially.
+   first event, or gating the framework behind a flag this season? The answer changes verification
+   scope materially.
 5. **Where does the `controlState` vocabulary go?** `ControlState.SUPERSTRUCTURE` / `INDEPENDENT` is
    retained verbatim. Do we want a third value (for example, `DISABLED_HOLD`), or is `INDEPENDENT` +
    a hold command enough?

@@ -54,7 +54,7 @@ relearn or re-litigate them. `architecture#3-v1-v2-terminology` maps each V1 con
 | Coordinator, `SuperStructure`, hub/shift logic, shot math, grants, `ControlBus`, commands, bindings, named commands | `coordination-commands` | `architecture#10-layer-4-coordination`, `architecture#11-layer-5-commands-and-bindings` |
 | Drivetrain IO, swerve constants, vision, pose estimator, heading trust, PathPlanner/BLine autos, chooser | `drive-vision-autos` | `architecture#12-layer-6-drivetrain-vision-pose`, `architecture#13-layer-7-autonomous`, `architecture#16-geometry-one-source-of-truth` |
 | Maple-sim simulation, `SimulatedArena`, `DrivetrainIOSim`, `SimConfig`, intake/projectiles, sim test | `drive-vision-autos` | `architecture#simulation-with-maple-sim`, `architecture#12-layer-6-drivetrain-vision-pose` |
-| Tests, golden scenarios, SystemCheck baselines, named-command finiteness, CI gates, architecture tests, definition of done | `verification` | `architecture#14-layer-8-verification`, `architecture#21-definition-of-done` |
+| Tests, golden scenarios, SystemCheck baselines, named-command finiteness, CI gates, architecture tests, definition of done | `verification` | `architecture#14-layer-8-verification`, `architecture#20-definition-of-done` |
 
 ## 4. Cross-cutting rules that bite in every change
 
@@ -106,7 +106,7 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 - [ ] No placeholder calibration, dead code or unused Noop/IO implementation is left behind.
 - [ ] `./scripts/check_agents_docs.sh` passes.
 
-The authoritative completion list is `architecture#21-definition-of-done`.
+The authoritative completion list is `architecture#20-definition-of-done`.
 
 ## 7. Where things are
 

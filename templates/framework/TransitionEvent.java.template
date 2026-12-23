@@ -1,4 +1,4 @@
-// TEMPLATE — framework/TransitionEvent.java  (bootstrap once, migration Phase 0)
+// TEMPLATE — framework/TransitionEvent.java
 // Copy to: src/main/java/frc/robot/framework/TransitionEvent.java
 // Governing spec: docs/architecture/architecture.md §8, §15
 package frc.robot.framework;

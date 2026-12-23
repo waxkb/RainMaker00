@@ -3,7 +3,7 @@
 **Load when:** writing or reviewing tests, golden scenarios, SystemCheck baselines, named-command
 finiteness, CI gates, architecture tests, coverage, or deciding whether a change is done.
 **Governing spec:** [`architecture.md`](../../architecture/architecture.md) §14 (all of 14.1–14.6) and
-§21; also §12 (`### Simulation with maple-sim`) and §19 Phase 3.5 / Phase 5.
+§20; also §12 (`### Simulation with maple-sim`).
 
 ## Read in this order
 
@@ -13,7 +13,7 @@ finiteness, CI gates, architecture tests, coverage, or deciding whether a change
 3. `architecture#143-systemcheck-gates`, `architecture#144-named-command-finiteness`.
 4. `architecture#simulation-with-maple-sim`.
 5. `architecture#145-ci-gates`, `architecture#146-architecture-tests`.
-6. `architecture#21-definition-of-done`.
+6. `architecture#20-definition-of-done`.
 
 ## Rules that bite
 
@@ -64,4 +64,4 @@ Expected locations from `architecture#17-folder-layout`:
 - [ ] CI gates (build, test, format, sim auto, architecture, coverage) pass.
 - [ ] The sim auto ran on `SimConfig`/maple-sim and failed hard; the maple-sim import-boundary and
       arena-tick architecture assertions are in place.
-- [ ] `architecture#21-definition-of-done` is satisfied, and `./scripts/check_agents_docs.sh` passes.
+- [ ] `architecture#20-definition-of-done` is satisfied, and `./scripts/check_agents_docs.sh` passes.

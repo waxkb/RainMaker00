@@ -11,7 +11,7 @@ involved.
 1. `architecture#4-design-constitution`.
 2. `architecture#8-layer-2-state-machine-framework`.
 3. `architecture#how-a-machine-is-written`, `architecture#framework-requirements`,
-   `architecture#transitioncontext`, `architecture#migration-mechanics`.
+   `architecture#transitioncontext`.
 4. `architecture#9-layer-3-explicit-tick-orchestration`,
    `architecture#why-keep-subsystembase`.
 5. `architecture#15-layer-9-observability`.

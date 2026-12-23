@@ -1,4 +1,4 @@
-// TEMPLATE — framework/Controllable.java  (bootstrap once, migration Phase 0)
+// TEMPLATE — framework/Controllable.java
 // Copy to: src/main/java/frc/robot/framework/Controllable.java
 // Governing spec: docs/architecture/architecture.md §10
 package frc.robot.framework;

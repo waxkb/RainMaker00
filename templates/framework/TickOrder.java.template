@@ -1,4 +1,4 @@
-// TEMPLATE — framework/TickOrder.java  (bootstrap once, migration Phase 0)
+// TEMPLATE — framework/TickOrder.java
 // Copy to: src/main/java/frc/robot/framework/TickOrder.java
 // Governing spec: docs/architecture/architecture.md §9, §14 (TickOrderTest)
 package frc.robot.framework;
