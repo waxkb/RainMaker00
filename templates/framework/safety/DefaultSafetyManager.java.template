@@ -17,10 +17,9 @@ import java.util.Map;
  *   <li>disabled mode replaces normal requests with configured disabled responses.
  * </ul>
  *
- * <p>This is the whole safety plane for a first robot. Add configured interlock pairs, the
- * limit table (condition → reduced speed/current/region) and the brownout shed order here as the
- * robot acquires them. Capabilities are logged for the dashboard; what constrains the output is this
- * class.
+ * <p>This is the whole safety plane for a first robot. Add configured interlock pairs and the
+ * limit table (condition → reduced speed/current/region) here as the robot acquires them.
+ * Capabilities are logged for the dashboard; what constrains the output is this class.
  *
  * <p>{@link #assess} reads the frozen inputs only, never the proposed requests: that is why it can
  * run at the start of {@code Decide} and still be the verdict for the candidates the scheduler

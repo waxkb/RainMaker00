@@ -9,7 +9,7 @@
 | Intent | `framework/intent/*` | Resources, priority arbiter, submitter | 04 §5, 03 §3 |
 | Safety | `framework/safety/*` | Safe responses, limit-table hooks, short fault policy | 04 §6-8, 07 §2 |
 | Lifecycle | `framework/lifecycle/*` | Mode transitions to runtime/services | 01 §6, 04 §8 |
-| Config | `config/*` | Runtime policy, identity/factory, CAN registry, startup self-check | 01 §2, 06 §7, 07 §2 |
+| Config | `config/*` | Runtime policy, identity/factory, CAN registry | 01 §2, 06 §7, 07 §2 |
 | Tuning | `framework/config/*` | Competition-gated tunables | 01 §7.4, 06 §2.2 |
 | Mechanism | `framework/mechanism/*` | Config, MotorIO, TalonFX and Spark adapters, sim physics, no-op, readiness, replay-clock commands, sensors | 02 §1-6, 01 §3.1-3.6 |
 | Examples | `mechanisms/*` | Arm, intake roller, flywheel configs and tiny subclasses | 02 §2-4 |

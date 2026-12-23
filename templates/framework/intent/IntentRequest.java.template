@@ -22,8 +22,7 @@ public record IntentRequest(
   public static final int PRIORITY_BACKGROUND = 100;
   public static final int PRIORITY_ASSIST = 200;
   public static final int PRIORITY_PRIMARY = 300;
-  public static final int PRIORITY_RECOVERY = 400;
-  public static final int PRIORITY_MANUAL_OVERRIDE = 500;
+  public static final int PRIORITY_MANUAL_OVERRIDE = 400;
 
   public IntentRequest {
     if (ownerId == null || ownerId.isBlank()) {

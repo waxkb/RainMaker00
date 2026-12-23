@@ -4,7 +4,7 @@
 
 This document adds two capabilities to the target architecture:
 
-1. **Independent liveness and match-day preflight:** a main-loop/JVM failure must not leave motion
+1. **Independent liveness and match-day readiness:** a main-loop/JVM failure must not leave motion
    dependent on that same failed software, and the exact deployed robot must produce an actionable
    readiness report.
 2. **Optional external perception:** a coprocessor may contribute observations without becoming a hidden
@@ -14,7 +14,7 @@ Each starts with a small vertical slice and keeps the existing simpler behavior 
 
 | Capability | First useful implementation | Explicit initial non-goal |
 | --- | --- | --- |
-| Liveness + preflight | Read-only preflight report, validated device timeout behavior, and process-kill/stall tests | Claiming personnel safety or hard real-time guarantees from Java |
+| Liveness + readiness | Read-only readiness report, validated device timeout behavior, and process-kill/stall tests | Claiming personnel safety or hard real-time guarantees from Java |
 | External perception | One optional coprocessor, one observation type, full loss and replay handling | Object tracks, opponent prediction, learned control, or dependence on ML for basic driving |
 
 A temporal whole-robot scheduler and a bounded world model with track lifecycle are deliberately
@@ -25,7 +25,7 @@ Both capabilities use the existing
 decisions consume the frozen cycle inputs, normal actions submit intents, and only the runtime commits
 outputs. Neither creates a second actuator path.
 
-## 2. Independent liveness and match-day preflight
+## 2. Independent liveness and match-day readiness
 
 ### 2.1 Separate monitoring from the failure it detects
 
@@ -39,7 +39,7 @@ handles it:
 | Process crash or hang | Device behavior, roboRIO/DS lifecycle, restart policy | Outputs reach the real hardware state; restart does not drop or zero a mechanism; no stale intent restored |
 | CAN or device connection fails | Acquisition validity, fault policy, device limits | Feedback invalidates within its consumer deadline; the mechanism's tested response runs |
 | Camera/coprocessor dies | Source health + capability manager | Source invalidated promptly; base drive continues without a robot-code reboot |
-| Logging storage fills | Logging supervisor, preflight policy | Loud and bounded; queues never block control |
+| Logging storage fills | Logging supervisor, configured fallback policy | Loud and bounded; queues never block control |
 | Dashboard disconnects | Robot lifecycle | No dashboard callback is needed to reach a safe state |
 
 One representative device per controller family is enough evidence for a row; the mechanism ×
@@ -51,58 +51,31 @@ failure-mode matrix is not required
   second one.
 - A heartbeat means a completed cycle (acquisition → arbitration → constraints → commit), never a live
   helper thread; no background thread may refresh a watchdog while control is stuck.
-- No watchdog or preflight result may suppress a required safe response — "preflight failed" is not a
-  reason to release a brake. This is motion limiting, not personnel safety.
+- No watchdog or readiness report may suppress a required safe response — a warning is not a reason
+  to release a brake. This is motion limiting, not personnel safety.
 
-### 2.2 Preflight is a capability and output-arming decision
+### 2.2 Readiness report, not a separate gate
 
-Preflight checks the robot that is actually deployed and prints a short report. It does not write
-motors and is not a subsystem: it is a list of checks plus a three-state result.
+A readiness report may be printed at construction and on the enable transition from already-validated
+configuration and the current safety/capability state. It is diagnostic, never an authority: it never
+writes actuators and never suppresses a safe response, acquisition, logging or health reporting.
 
-```text
-GREEN  — required capabilities and release identity are valid
-YELLOW — degraded operation is possible; the report names what is lost
-RED    — normal motion/task arming is inhibited for the affected capability
-```
+Only **hard safety facts** block dependent motion: missing gyro or required feedback, invalid
+calibration for the mechanism being armed, missing auto asset. The safety plane enforces them per cycle
+([04 §6](04-deterministic-runtime-arbitration-and-safety.md#6-safety-and-physical-constraint-resolution));
+there is no separate preflight state machine, check catalog, phase list or stored overall status.
 
-Whether a failure is robot-wide or disables one capability comes from the fault/capability policy, not a
-global `preflightPassed` boolean. `RED` never blocks input acquisition, logging, health reporting or a
-configured safe response.
+### 2.3 Liveness/readiness evidence
 
-| Check | `GREEN` requires | Otherwise |
-| --- | --- | --- |
-| Robot/release identity | Known robot, matching deployed config, no unknown-hardware fallback | `RED` for that robot |
-| Required CAN/devices | Required devices present with valid configuration | Missing optional source → `YELLOW`, capability lost |
-| Mechanism starting state | Required absolute/limit sensors plausible | Dependent motion blocked; unrelated capabilities untouched |
-| Vision/external compute | Calibration and pipeline identity present when required | `YELLOW`; precision assists unavailable |
-| Auto/OI | Selected assets exist and the start-pose policy is valid | That auto cannot arm; teleop may remain |
-| Logging/runtime | Writable destination or tested fallback | Team policy decides; control queues stay bounded |
-
-Only **hard safety facts** block motion: no gyro, no required feedback, invalid calibration for the
-mechanism being armed, missing auto asset. Everything else is a warning with a reason, because a false
-`RED` on a competition robot costs more than the failure it guards against.
-
-Three phases are enough:
-
-1. **Construction:** validate the immutable configuration and report identity; never move a mechanism.
-2. **Disabled:** the cheap continuous checks, plus an operator-initiated test mode with explicit energy
-   limits and hard safety, never reachable from competition OI.
-3. **Enable transition:** reevaluate the critical checks from the latest snapshot and start a fresh
-   arbitration pass; an old `GREEN` is not a permanent authorization.
-
-Do not run slow diagnostics in the control loop while enabled.
-
-### 2.3 Liveness/preflight evidence
-
-Log `Liveness/heartbeatAge`, `deviceTimeoutState`, `restartEvents`, `Preflight/overallStatus` and
-`Preflight/<check>/{status, reason, capability}` — the keys of
-[04 §9](04-deterministic-runtime-arbitration-and-safety.md#9-required-decision-trace-and-acceptance-gates)
-plus `deviceTimeoutState` — and stop there.
+Log `Liveness/heartbeatAge`, `deviceTimeoutState` and `restartEvents`
+([04 §9](04-deterministic-runtime-arbitration-and-safety.md#9-required-decision-trace-and-acceptance-gates)).
+Readiness has no separate status keys: capability loss and fault state are already in the
+`Safety/<fault>/{state, capability, interlock, ...}` records and the driver messages.
 
 - Stale-request and disable behavior observed once at low energy on a representative device; no inferred
   "safe" checkbox.
-- A `RED` blocks only the intended authority and never disables safe responses or health reporting.
-- A `YELLOW` names what is lost, in words a driver can act on.
+- A lost capability is named in the fault record and the driver message, and blocks only the intended
+  authority while safe responses and health reporting stay available.
 - A restart cannot resurrect old ownership, an active path override, or a one-shot diagnostic motion.
 
 ## 3. Optional external perception
@@ -114,9 +87,10 @@ custom synchronization protocol for architectural uniformity.
 
 - Receipt time is not capture time. Convert once, at the sink, and never present a receipt timestamp as
   a capture timestamp.
-- If a source has its own clock and its capture timestamp is used for control, estimate the offset from
-  measured data and account for drift; document the source's clock epoch and what its
-  capture/publication timestamps mean.
+- If a source has its own clock and its capture timestamp is used for control, it must document its
+  epoch and provide a defensible robot or convertible timestamp first; robot code does not estimate
+  clock offset or drift. Until then mark time validity `UNKNOWN`/`INVALID` and treat the data as
+  diagnostics only.
 - If no defensible robot timestamp exists, mark time validity `UNKNOWN`/`INVALID`; such data supports
   diagnostics only, never latency-sensitive automatic release or precision motion.
 - Reject stale, future, duplicated and time-invalid observations per consumer policy; a later frame does
@@ -129,7 +103,7 @@ before a source demands it.
 ### 3.2 A coprocessor is an optional observation source
 
 An external-compute adapter reports: connected/booted, heartbeat age, restart count, software/model
-identity, clock-sync quality, frame sequence, queue depth/drops, and capture/inference/receipt timing. It
+identity, frame sequence, queue depth/drops, and capture/inference/receipt timing. It
 drains immutable results into `Acquire` in deterministic `(sourceTimestamp, sourceId)` order under the
 existing bounded-queue policy, and never mutates the estimator from a callback thread.
 
@@ -144,13 +118,13 @@ detector is absent.
 ### 3.3 Evidence
 
 ```text
-Perception/<source>/{heartbeat, restartCount, syncAge, timeValidity, droppedFrames}
+Perception/<source>/{heartbeat, restartCount, timeValidity, droppedFrames}
 Perception/<source>/{delivered, rejected, reasons}
 Task/<consumer>/<what it consumed>, selectionReason
 ```
 
-- Fault tests: disconnect, restart, heartbeat freeze, sync loss, duplicates/stale frames, non-finite
-  payloads.
+- Fault tests: disconnect, restart, heartbeat freeze, time-invalid (stale/future/unknown-time) frames,
+  duplicated or reordered frames, non-finite payloads.
 - Precision consumers stop using a source within their declared deadline.
 - A source with no defensible robot timestamp contributes diagnostics only; nothing precision-critical
   reads it, and replay treats its time validity as logged.
@@ -162,7 +136,7 @@ driver/path fallback retained. A camera demo or a high detector confidence is no
 
 The additions deliver value when a failed main loop or optional compute device has a demonstrated,
 contained hardware outcome; a technician can explain match eligibility and degraded capabilities from one
-preflight report; and external observations have defensible time/health metadata, bounded per-cycle work,
+readiness report; and external observations have defensible time/health metadata, bounded per-cycle work,
 deterministic decision replay and a useful fallback when unavailable. Until then keep the implementation
 in reporting, test or non-precision assist mode; promotion criteria are the adoption rule in
 [§1](#1-purpose-and-adoption-rule), and shared release gates are

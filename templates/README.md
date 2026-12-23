@@ -18,7 +18,7 @@ config and sim are shared without importing game code.
 
 ## Copy order
 
-1. `framework/` first: observation envelope, time, snapshot, runtime, intent, safety; then top-level `config/` for identity/factory/preflight.
+1. `framework/` first: observation envelope, time, snapshot, runtime, intent, safety; then top-level `config/` for identity/factory.
 2. `framework/mechanism/` and the examples in `mechanisms/`.
 3. `drive/` and `vision/` contracts, then bind them to the concrete swerve/photon/Quest adapters. Add `vendordeps/` and `autos/` for BLine path following. Add `vendordeps/REVLib.json` only for a Spark robot.
 4. `game/` last. Nothing below `game` may import it.

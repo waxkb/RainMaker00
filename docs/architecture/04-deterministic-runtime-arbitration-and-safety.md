@@ -302,13 +302,14 @@ Normal-mode policy is short, published and in configuration
 | Tier | Examples | Rule |
 | --- | --- | --- |
 | Manual protective override | operator e-stop-style mechanism stop, explicit eject/manual recovery | Highest ordinary intent; deliberately bounded and logged |
-| Bounded automatic recovery | jam clear, failed auto phase recovery | May displace normal actions only in enabled modes and within attempt/time budgets |
 | Primary mode action | held driver score/intake or active autonomous phase | Mode policy decides whether driver input or auto is primary |
 | Driver assistance and background preparation | heading, alignment, speed shaping, spin-up, stow | Owns only resources explicitly granted; never overtakes a primary action |
 | Fallback | no owner | Safe game-level idle subject to independent safety |
 
 Independent safety is not a row: it is not an intent and always constrains the winner (§6). Recovery
-does not universally outrank the driver; a manual protective override must be able to cancel it.
+is not a priority tier: a jam clear or failed-phase retry is either a bounded step inside the auto
+phase that owns the resource, or an operator command at the manual-override tier. It never displaces a
+primary action on its own.
 
 ## 6. Safety and physical constraint resolution
 
@@ -374,7 +375,7 @@ A fault is a short data-driven policy in code, not a framework. Each actionable 
 ```text
 Fault ID / scope / affected capabilities
 Detection condition, validity requirements, debounce and clear condition
-Severity: INFO | DEGRADE | DISABLE_CAPABILITY | SAFE_MECHANISM | SAFE_ROBOT
+Blocked capability/blocked intents and the mechanism's configured safe response
 Latching behavior and reset authority
 Allowed intents and required safe response
 Telemetry and driver message
@@ -383,8 +384,9 @@ Telemetry and driver message
 Retry limits and total time budgets belong to the behavior that retries
 ([05 §8.2](05-performance-controls-and-autonomy.md#82-time-and-recovery-budgets)), not the fault record.
 Fault transitions use the replay clock and snapshot values. Reset requires the configured clear
-condition plus any required explicit operator/test acknowledgement; a code restart or disable does not
-silently clear a latched physical fault.
+condition plus any required explicit operator/test acknowledgement; disable/enable does not silently
+clear a latched physical fault. A code restart discards all fault/latch state and rebuilds from
+validated configuration plus observed hardware.
 
 ### 7.2 Degraded operation is a limit table
 
@@ -397,7 +399,7 @@ table, in validated configuration, mapping a condition to the reduced operation 
 | Arm encoder stale while moving | Invalidate feedback, stop new references, apply the feedback-loss response, block scoring/motion until revalidated |
 | Piece sensor missing | No presence/empty inference; auto-feed may be prohibited; an explicitly timed operator mode may remain if mechanically safe |
 | Camera or tagless tracker lost | Mark the source invalid in the next cycle, do not fuse stale poses, require fresh stable frames before trusting it again |
-| Brownout/high current | Shed configured optional loads in their fixed order; per-motor limits remain the primary defense; raise a driver-visible fault |
+| Brownout/high current | Per-motor limits remain the defense; optional loads are capped in configuration so steering and controlled-stop authority stay available; raise a driver-visible fault |
 | Main-loop overrun | Preserve acquisition, arbitration, safety and output; shed optional NT/debug work; raise an overrun fault |
 
 A named capability (`SHOOTING`, `LOCALIZATION_CONFIDENCE`) may still be computed for the dashboard and
@@ -411,16 +413,15 @@ stop happening:
 
 1. **Per-motor limits.** Configured current/voltage limits per device plus the mechanism config's stall
    and thermal limit. Prevents most brownouts and costs nothing.
-2. **Fixed-priority shedding.** A configured ordered list of optional loads (second flywheel, intake,
-   vision frame rate, LEDs) that drops when measured battery voltage stays below a threshold for a
-   configured window. Evaluated once per cycle in `Decide`, deterministic, logged with reason.
-3. **Reserves by construction.** Cap optional loads' current limits when building the robot so steering
+2. **Reserves by construction.** Cap optional loads' current limits when building the robot so steering
    and controlled-stop authority always remain available.
+
+A fixed-priority shed list is not part of this architecture; build one only after a recorded competition
+failure the listed layers did not prevent.
 
 Not required: a continuous priority-based current/torque allocator in the control loop — its draw
 estimate goes wrong the moment a gear ratio changes, it oscillates when two mechanisms contest a moving
-budget, and it returns a fraction of what per-motor limits plus a shed list give. Revisit only after a
-recorded competition failure those layers did not prevent.
+budget, and it returns a fraction of what per-motor limits plus reserves by construction give.
 
 ## 8. Lifecycle and failure containment
 
@@ -432,8 +433,8 @@ recorded competition failure those layers did not prevent.
   seed only through a coordinated estimator reset transaction, require explicit new intents.
 - **Command interruption:** stop submitting, cancel owned recovery/planning state, never assign another
   behavior's wanted state.
-- **Code restart:** reconstruct from configuration and observed hardware state; externally stored
-  persistent faults need an explicit policy and never replace live validation.
+- **Code restart:** reconstruct from configuration and observed hardware state; all fault/latch state
+  is discarded on restart — no fault state persists across restarts.
 - **Estimator reset/reseed:** atomic, logged, timestamped, coordinated across every pose consumer; a
   single vision source cannot reset global pose alone.
 - **Exceptions:** a behavior failure cannot skip safety or output commit. Catch at a defined runtime
@@ -454,16 +455,16 @@ stopped.
 
 Process kill, main-loop stall, CAN loss, restart and optional-compute loss go on the same low-energy
 teardown checklist as any other mechanism bring-up
-([07 §2.3](07-pragmatic-autonomy-and-match-operations.md#23-livenesspreflight-evidence)); build no
+([07 §2.3](07-pragmatic-autonomy-and-match-operations.md#23-livenessreadiness-evidence)); build no
 liveness bookkeeping beyond the heartbeat you already log.
 
-### 8.2 Preflight and output arming
+### 8.2 Readiness report and output arming
 
-Preflight produces capability-specific `GREEN`/`YELLOW`/`RED` findings from the current snapshot and
-deployed configuration; safety consumes them when deciding what may arm, and `RED` never suppresses
-acquisition, health reporting or a configured safe response. It never writes actuators, and no
-construction-time check may move or zero a mechanism. Content, phases and evidence are specified in
-[07 §2.2](07-pragmatic-autonomy-and-match-operations.md#22-preflight-is-a-capability-and-output-arming-decision).
+The readiness report is derived from validated configuration and the current safety/capability state;
+safety consumes the underlying facts when deciding what may arm. The report never writes actuators and
+never suppresses a safe response, and no construction-time check may move or zero a mechanism. Content
+and evidence are specified in
+[07 §2.2](07-pragmatic-autonomy-and-match-operations.md#22-readiness-report-not-a-separate-gate).
 
 ## 9. Required decision trace and acceptance gates
 
@@ -472,13 +473,12 @@ The log already timestamps every record, so write stable keys and let the log ho
 ```text
 Runtime/{AcquireSeconds, DecideSeconds, ConstrainSeconds, CommitSeconds, overrun, queueDepth, drops}
 Liveness/heartbeatAge, restartEvents
-Preflight/overallStatus and Preflight/<check>/{status, reason, capability}
 Snapshot/<source>/{timestamp, age, validity} and freshness failures
 Intent/{grants, denials, conflicts, reasons}          when the grant set or a denial changes
 Safety/<fault>/{state, capability, interlock, originalRequest, finalRequest, limitingConstraint}
 Control/<mechanism>/{reference, proposedRequest, finalRequest, issuedRequest, cycleId, observedApplied}
 Estimator/<source>/{delivered, rejected, reasons, reset events, standard deviation}
-Power/{voltage, totalCurrent, shed events and reason}
+Power/{voltage, totalCurrent}
 ```
 
 `issuedRequest` is what the commit path issued; `observedApplied` is the readback a later snapshot saw,
@@ -503,4 +503,4 @@ outside the pipeline, no stale or cleanup write, a logged reason for every safet
 fallback, tested invalid-feedback responses, identical grants/faults/requests on replay, the loop-timing
 numbers of [05 §2](05-performance-controls-and-autonomy.md#2-performance-contract) measured, and
 device-level containment
-([07 §2.3](07-pragmatic-autonomy-and-match-operations.md#23-livenesspreflight-evidence)).
+([07 §2.3](07-pragmatic-autonomy-and-match-operations.md#23-livenessreadiness-evidence)).

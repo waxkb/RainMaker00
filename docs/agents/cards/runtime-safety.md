@@ -2,7 +2,7 @@
 
 **Load when:** the cycle order, frozen cycle inputs, observation/freshness plumbing, `IntentRequest`,
 ownership, fallback, `CommandScheduler` wiring, safety projection, faults/capabilities, power
-shedding, liveness, or preflight is involved.
+reserves, liveness, or readiness reporting is involved.
 **Governing spec:** [`04`](../../architecture/04-deterministic-runtime-arbitration-and-safety.md) whole;
 [07 §2](../../architecture/07-pragmatic-autonomy-and-match-operations.md); also `01 §6–7`, `03 §3`.
 
@@ -15,7 +15,8 @@ shedding, liveness, or preflight is involved.
 5. `04#6-safety-and-physical-constraint-resolution` — independent safety, four safe responses, layers.
 6. `04#7-fault-and-capability-management` — fault records, degraded limit table, power layers.
 7. `04#8-lifecycle-and-failure-containment`, `04#9-required-decision-trace-and-acceptance-gates`.
-8. `07#2-independent-liveness-and-match-day-preflight` — device containment, preflight GREEN/YELLOW/RED.
+8. `07#2-independent-liveness-and-match-day-readiness` — device containment, readiness report
+   (diagnostic, not a gate).
 9. `01#6-scheduler-and-lifecycle-specification`, `03#33-scoped-commands`.
 
 ## Rules that bite
@@ -33,16 +34,17 @@ shedding, liveness, or preflight is involved.
 - Requests are issued, not acknowledged — no per-request accept/reject on CAN; log the issued request
   and a later snapshot's readback.
 - Safety is not an intent: it runs after arbitration, records original/final request and limiting
-  constraint, is never suppressed by preflight or a watchdog, and its `assess` reads frozen inputs only.
+  constraint, is never suppressed by a watchdog or a readiness report, and its `assess` reads frozen
+  inputs only.
 - Disable clears ordinary ownership in one transaction; device safety responses still execute.
-- No continuous power allocator: per-motor limits, then a fixed-priority shed list.
+- No continuous power allocator: per-motor limits, then reserves by construction.
 
 ## Templates and tests
 
 `templates/framework/runtime/`, `templates/framework/observation/`, `templates/framework/snapshot/`,
 `templates/framework/time/`, `templates/framework/intent/`, `templates/framework/safety/`,
-`templates/framework/lifecycle/`, `templates/config/Preflight.java.template`,
-`templates/tests/ArbiterPropertyTest.java.template`, `templates/tests/ReplayDebouncerTest.java.template`.
+`templates/framework/lifecycle/`, `templates/tests/ArbiterPropertyTest.java.template`,
+`templates/tests/ReplayDebouncerTest.java.template`.
 
 ## Checklist
 

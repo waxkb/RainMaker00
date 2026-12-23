@@ -90,11 +90,10 @@ public record CycleInputs(
     }
   }
 
-  public record PowerState(
-      double batteryVoltage, double totalCurrentAmps, boolean shedding, String shedReason) {
+  public record PowerState(double batteryVoltage, double totalCurrentAmps) {
 
     public static PowerState unknown() {
-      return new PowerState(Double.NaN, Double.NaN, false, "NO_DATA");
+      return new PowerState(Double.NaN, Double.NaN);
     }
   }
 }

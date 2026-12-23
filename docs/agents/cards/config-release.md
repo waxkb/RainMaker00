@@ -1,6 +1,6 @@
 # Card — Config, release, verification, replay
 
-**Load when:** config records, robot identity, tuning gate, release provenance/preflight, tests,
+**Load when:** config records, robot identity, tuning gate, release provenance/readiness, tests,
 replay, release gates, or "where does this constant belong?".
 **Governing spec:** [`00`](../../architecture/00-codebase-tier-map.md) §3–5,
 [`01 §2/§7`](../../architecture/01-core-framework-spec.md),
@@ -15,7 +15,7 @@ replay, release gates, or "where does this constant belong?".
 3. `06#2-deterministic-decision-core`, `06#3-match-logs`.
 4. `06#4-test-architecture`, `06#5-fault-injection`.
 5. `06#1-objective` — including what is deliberately not required; `06#7-release-gates-and-provenance`.
-6. `07#22-preflight-is-a-capability-and-output-arming-decision`.
+6. `07#22-readiness-report-not-a-separate-gate`.
 
 ## Rules that bite
 
@@ -23,7 +23,8 @@ replay, release gates, or "where does this constant belong?".
   no placeholder calibration or unknown-robot fallback ships.
 - Decision code never reads DS/NT/filesystem/wall clock; timers and debounces use the replay-aware
   clock, and external inputs are AutoLogged once per loop.
-- Provenance is recorded, not a boot gate; a hash mismatch is a `YELLOW` preflight note.
+- Provenance is recorded, not a boot gate; a hash mismatch is a conversation, not a robot that refuses
+  to boot.
 - Deadlines that can change a decision use the replay-aware clock; WPILib `withTimeout`/`deadlineFor`/
   `raceWith` read wall time (`06 §2.1`). Measured performance read by a decision is logged as an input.
 - Replay reproduces decisions, not device or JVM timing (`06 §2.3`); no estimator-acceptance count the
@@ -46,4 +47,4 @@ replay, release gates, or "where does this constant belong?".
       competition build.
 - [ ] `./templates/verify/check_boundaries.sh` passes; decision code has no unlogged input.
 - [ ] Tests pass; replay is a diagnostic for a failure you actually hit, not a release gate.
-- [ ] Preflight `GREEN`, or `YELLOW` with the lost capability named and accepted.
+- [ ] Readiness report reviewed, with any lost capability named and accepted.

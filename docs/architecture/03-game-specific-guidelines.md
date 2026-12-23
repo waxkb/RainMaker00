@@ -135,8 +135,8 @@ snippet is not a complete arbiter implementation.
   ([04 §5.2](04-deterministic-runtime-arbitration-and-safety.md#52-ownership-and-releases)).
 - Driver release normally ends the command; the resulting fallback or still-active higher-priority
   owner wins by policy.
-- Manual protective override has explicit resource scope and priority: it can cancel automatic
-  recovery but cannot suppress independent safety.
+- Manual protective override has explicit resource scope and priority: it can cancel a lower-priority
+  automatic action but cannot suppress independent safety.
 - Simultaneous operator requests follow a documented priority/tie rule; test the combination instead of
   relying on binding order.
 

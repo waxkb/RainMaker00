@@ -50,7 +50,7 @@ data) and 7 (ownership change checked), with the single ownership system of
 [04 §5.1](04-deterministic-runtime-arbitration-and-safety.md#5-intent-arbitration).
 
 Add the rest (invariants 6, 8, 9 — logged time, degradation, independent containment) as failures ask
-for it: calibrated vision trust, interlock pairs, preflight phases, fault injection. A half-implemented
+for it: calibrated vision trust, interlock pairs, fault injection. A half-implemented
 invariant list is normal; an unenforced commit point or a stale-write path is not.
 
 ## 2. Deterministic decision core
@@ -172,7 +172,7 @@ Use progressive energy and explicit instrumentation:
 2. Direction, units, limits, neutral mode, sensor validity and safe-response checkout.
 3. Low-energy single mechanism and drive tests.
 4. Characterization and latency measurements.
-5. Interlock-pair and brownout-shed tests at constrained output.
+5. Interlock-pair and brownout/current-limit tests at constrained output.
 6. Full-energy mechanisms, driver assists and paths.
 7. Full autos, full matches and endurance/fault recovery runs.
 
@@ -247,15 +247,15 @@ log schema version
 ```
 
 Deploy code, configuration and assets together. If a log's hashes disagree with what a reviewer expects,
-that is a conversation and a `YELLOW` preflight note — not a robot that refuses to boot fifteen minutes
-before a match. Keep the previous known-good deploy for rollback, and keep the failed run's logs.
+that is a conversation — not a robot that refuses to boot fifteen minutes before a match. Keep the
+previous known-good deploy for rollback, and keep the failed run's logs.
 
-### 7.1 Match-day preflight
+### 7.1 Match-day readiness report
 
-One current preflight report from the deployed robot: `GREEN`, `YELLOW` with the lost capability named,
-or `RED` that inhibits normal motion for the affected capability. Content and phases are in
-[07 §2.2](07-pragmatic-autonomy-and-match-operations.md#22-preflight-is-a-capability-and-output-arming-decision);
-preflight never moves mechanisms during construction and never suppresses a safe response.
+One current readiness report from the deployed robot, derived from validated configuration and the
+current safety/capability state, with any lost capability named. Content is in
+[07 §2.2](07-pragmatic-autonomy-and-match-operations.md#22-readiness-report-not-a-separate-gate); the
+report never moves mechanisms during construction and never suppresses a safe response.
 
 ### 7.2 Required gates
 
@@ -269,7 +269,7 @@ afternoon, and none of it needs a record anyone audits.
       release.
 - [ ] No placeholder calibration, no unknown-robot fallback, no test-only interlock relaxation in the
       competition build.
-- [ ] Preflight is `GREEN`, or `YELLOW` with the lost capability named and accepted by the drive team.
+- [ ] Readiness report reviewed, with any lost capability named and accepted by the drive team.
 
 ### 7.3 Measured numbers are reported, not gated
 

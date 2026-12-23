@@ -70,18 +70,7 @@ public final class FaultManager {
       if (!entry.active || entry.spec.capability() == null || entry.spec.capability().isBlank()) {
         continue;
       }
-      Capability impact =
-          switch (entry.spec.severity()) {
-            case INFO -> Capability.AVAILABLE;
-            case DEGRADE -> Capability.DEGRADED;
-            default -> Capability.UNAVAILABLE;
-          };
-      impacts.merge(
-          entry.spec.capability(),
-          impact,
-          (a, b) -> a == Capability.UNAVAILABLE || b == Capability.UNAVAILABLE
-              ? Capability.UNAVAILABLE
-              : Capability.DEGRADED);
+      impacts.put(entry.spec.capability(), Capability.UNAVAILABLE);
     }
     return Map.copyOf(impacts);
   }

@@ -108,7 +108,7 @@ Discrete waypoint states are auto structure, not the control reference.
 Drive controller and trajectory generator account jointly for wheel/robot velocity, acceleration and
 jerk limits; motor voltage, torque/current and thermal limits; steering rate and module optimization
 while moving; friction/traction limits and measured wheel slip; robot footprint, field constraints and
-collision regions; and configured per-motor limits with the brownout shed order
+collision regions; and configured per-motor limits
 ([04 §7.3](04-deterministic-runtime-arbitration-and-safety.md#73-power-as-a-shared-constraint)).
 
 Saturate the whole chassis request against the configured velocity, acceleration and current limits
@@ -293,8 +293,10 @@ that a physical action succeeded.
 
 - Every external wait has a deadline and explicit timeout outcome; timeout is not success unless the
   phase contract says the fallback action is valid.
-- Recovery has per-attempt and total attempt/time limits and consumes a shared phase/auto budget; it may
-  not restart the whole auto indefinitely or acquire unrelated resources without arbitration.
+- Recovery is a driver command at the manual-override tier or a bounded step inside the auto phase that
+  owns the resource; it has per-attempt and total attempt/time limits and consumes a shared phase/auto
+  budget. It may not restart the whole auto indefinitely or acquire unrelated resources without
+  arbitration.
 - Define `CONTINUE`, `SKIP`, `RETRY`, `SWITCH_ROUTE` and `ABORT_TO_SAFE` outcomes explicitly.
 - At auto end/disable, release owned tokens, clear global path overrides, and leave no latent
   persistent request.

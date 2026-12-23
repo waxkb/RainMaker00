@@ -69,7 +69,7 @@ IO adapters → vendor libraries                        (only layer that may)
 
 | Task | Card | Minimum spec sections |
 | --- | --- | --- |
-| Cycle order, frozen inputs, freshness, ownership, arbitration, safety, faults, power, liveness, preflight | `runtime-safety` | 04 §2–9, 07 §2 |
+| Cycle order, frozen inputs, freshness, ownership, arbitration, safety, faults, power, liveness, readiness | `runtime-safety` | 04 §2–9, 07 §2 |
 | Mechanism (motor, sensor, IO, sim, readiness, command), vision sources, trust, pose fusion | `mechanisms-vision` | 02 §1–8, 01 §3, 05 §5–6 |
 | Drive, odometry, path following, autos | `drive-autos` | 01 §4–5, 05 §4, §7–8, 03 §7 |
 | Game model, OI, behaviors, coordinator | `game-oi` | 03, 05 §7–8 |

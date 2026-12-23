@@ -17,4 +17,4 @@
 | Vendor stays below IO | `MotorIOTalonFX`, `MotorIORev` | `verify/check_boundaries.sh` named-file vendor-import check |
 | Vision rejection reasons | `VisionFilter`, `VisionService` | `tests/VisionFilterTest` |
 | BLine paths are assets | `drive/BLinePathFollower`, `autos/BLinePathChooser` | path scan/validation; no PathPlanner imports |
-| Config drift is loud | `ConfigRegistry`, `Preflight` | duplicate CAN ID throws; hash logged |
+| Config drift is loud | `ConfigRegistry` | duplicate CAN ID throws; hash logged |
