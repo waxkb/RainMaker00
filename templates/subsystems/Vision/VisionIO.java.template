@@ -2,7 +2,7 @@
 // Copy to: src/main/java/frc/robot/subsystems/Vision/VisionIO.java
 // Governing spec: docs/architecture/architecture.md §12 ("Vision acceptance policy"), §15
 // GUIDE: one VisionIO per camera family. updateInputs is abstract, no isNoop(). Camera capability is
-// explicit on the interface (hasIMU/setThrottle/IMU assist) instead of casting to a vendor class.
+// explicit on the interface (hasIMU/setThrottle/IMU assist), not a cast to a vendor class.
 // Vendor helpers (e.g. LimelightHelpers) stay inside the adapter. A camera that emits zero
 // measurements for the configured window raises an Alert in Vision.
 package frc.robot.subsystems.Vision;

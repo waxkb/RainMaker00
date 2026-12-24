@@ -44,7 +44,7 @@ changes:
 3. **Turn hardware differences into data.** Robot differences are `Feature` flags and
    `RobotConfig`s, never robot-type branches in shared logic.
 4. **Make verification actually gate.** Tests, manifests, alerts, and CI gates enforce the
-   constitution instead of documenting intentions.
+   constitution, not document intentions.
 
 V2 is not a rewrite. The IO layer, the two-layer state system, the coordinator's responsibility, the
 command style, logging, and simulation keep the contracts in §2.
@@ -75,7 +75,7 @@ These contracts are unchanged. Do not relearn or re-litigate them.
 - **Mechanism behavior that is not structure.** Shoot-on-the-move shot math, mechanism safety behaviors
   (jam detection with bounded retries, stall backoff, debounce/hysteresis, disconnect fail-safe,
   soft-limit smoothing) and the per-mechanism state enums are retained; V2 writes their contracts down
-  (§10 shot math, §7 mechanism capability contracts) instead of leaving them implicit.
+  (§10 shot math, §7 mechanism capability contracts); none are left implicit.
 
 §3 and later sections specify every V2 delta to these contracts.
 
@@ -89,7 +89,7 @@ One row per retained V1 concept. "Same" means do not change your habits.
 | --- | --- | --- |
 | `XxxIO` / `XxxIOInputs` / `XxxIOSim` / `XxxIONoop` | identical | **Same** |
 | `Xxx` subsystem with wanted/internal enums | identical enums; transitions move into a `StateMachine` table | **Same idea, new home** |
-| `ControlState.SUPERSTRUCTURE` / `INDEPENDENT` | identical, propagated by one `ControlBus` instead of seven manual lines | **Same enum** |
+| `ControlState.SUPERSTRUCTURE` / `INDEPENDENT` | identical, propagated by one `ControlBus`, not seven manual lines | **Same enum** |
 | `StateMachineSubsystem<I, IO>` | deleted, replaced by `SubsystemBase` + composed `StateMachine<S>` | **Removed** |
 | `updateState()` / `applyState()` switches | `StateSpec` table entries | **Rewritten** |
 | `SuperStructure` | same role, split into `SuperStructure` (logic) + `SuperStructureLoop` (tick) + grants in `StateSpec`s | **Same class, smaller** |
@@ -101,7 +101,7 @@ One row per retained V1 concept. "Same" means do not change your habits.
 | `RobotContainer` config switch | replaced by `config/*Config.java`, one file per robot | **Rewritten** |
 | `Constants.getRobotType()` | `features.contains(Feature.X)` in shared code; `getRobotType()` banned outside `config/` | **Changed** |
 | `Constants.java` CAN IDs | stay in `Constants.java`, now validated at startup | **Same + validated** |
-| `AutoChooser` | same idea, rebuilds options in place instead of recreating the chooser | **Same, fixed** |
+| `AutoChooser` | same idea, rebuilds options in place, not by recreating the chooser | **Same, fixed** |
 | `BLineAutos` | the only auto path system; PathPlanner is removed | **Simplified** |
 | `SystemCheck` | same framework, baselines now typed and CI-gated | **Same, activated** |
 | `utils/AllianceFlipUtil` | the only flip implementation | **Same, enforced** |
@@ -166,8 +166,8 @@ flowchart TD
     S --> L[AdvantageKit: state + transitions]
 ```
 
-Order exists in this diagram, in `TickOrder`, and in a test. It is never an accident of constructor
-line order.
+Order is declared in `TickOrder` and asserted by a test; this diagram shows it. It is never an
+accident of constructor line order.
 
 ---
 
@@ -219,7 +219,7 @@ public final class CompBotConfig implements RobotConfig {
 | `Constants.getRobotType()` and `getRobotType() == WOODBOT` are **banned** outside `frc.robot.config`. | Shared code asks `features().contains(Feature.X)`, not "am I a WoodBot". |
 | Every config constructs every mechanism. Absent hardware ⇒ a Noop IO impl. No null, no omission. | Makes `isNoop()` a config fact and makes all configs structurally identical. |
 | `validate()` runs at startup: CAN ID uniqueness per bus, required features present, every declared mechanism constructed, every named command registered. | Turns the CAN-ID checklist item into a runtime assertion. |
-| `RobotType.REPLAY` is produced by the replay harness, not the serial switch. Or delete it. | An enum value nobody can reach is a lie in the logs. |
+| `RobotType.REPLAY` is produced during replay, not the serial switch. Or delete it. | An enum value nobody can reach is a lie in the logs. |
 | Generated swerve constants are **data only**, in one neutral package. Nothing extends another robot's generated class. | `CommandSwerveDrivetrain` must never import `WoodBotDrivetrain`. |
 | Per-robot numbers live in that robot's **data records**, reached through `RobotConfig.data()`. Nested `Constants.<Robot>Constants` classes and robot-type-switched getters (`getMaxSpeed()`, `getMaxAngularVelocity()`) are deleted. | One place per robot for swerve limits, shooting tables, transforms and mechanism tuning; shared code receives a record, never asks who the robot is. |
 
@@ -266,7 +266,7 @@ public final class CanMap {
 }
 ```
 
-Declare every ID through `CanMap`. `validate()` fails at first startup instead of causing a brownout.
+Declare every ID through `CanMap`. `validate()` fails at first startup, preventing a brownout.
 
 ---
 
@@ -526,7 +526,7 @@ order explicit while preserving command behavior.
 | Setpoint ownership is explicit: a mechanism owns its setpoint; the coordinator supplies a *setpoint source* (`Supplier<Shot>`) resolved in the coordinator's tick **before** the mechanism ticks. | Removes ownership inversion. |
 | No `switch` in `SuperStructure`. Superstate resolution is a `StateMachine<SuperState>` like every other machine. | One mechanism everywhere. |
 | `canShootToTarget` is a named `Predicate` on the shooting `StateSpec`, not a callback passed by the coordinator into a child. | Removes the callback cycle. |
-| Hub gating applies to **every** state that can fire, not just `AUTO_CYCLE_SHOOTING`. `cachedHubActive` defaults to `false` (fail-safe), not `true`. | A forced shot must not fire at an inactive hub. |
+| Hub gating applies to **every** state that can fire, including `AUTO_CYCLE_SHOOTING`. `cachedHubActive` defaults to `false` (fail-safe). | A forced shot must not fire at an inactive hub. |
 | `DISTURBED` does not feed. Only `FIRING` feeds. | Balls must not keep feeding during a sustained RPM drop. |
 | `INDEPENDENT` is honored by the coordinator: it skips the tick for mechanisms in `INDEPENDENT` **and** does not command their sensors. | `INDEPENDENT` must mean independent for the coordinator and sensors too. |
 | `ControlState` propagation goes through a `ControlBus` (one list of `Controllable`), not hand-written setter lines. `ControlBusTest` asserts every mechanism is registered. | A new mechanism cannot be forgotten. |
@@ -803,7 +803,7 @@ Every named command (a BLine path event trigger) is scheduled in simulation and 
 | Build | `./gradlew build` |
 | Test | `./gradlew test` |
 | Format | `./gradlew spotlessCheck` |
-| Sim test | Runs `SimConfig` on the maple-sim arena with a **named non-empty auto**; asserts pose progressed ≥ 1 m and no exceptions; **fails the Gradle task** (throw, don't just log). Runs headless in CI (xvfb or an offscreen/headless JUnit sim harness), never requires a GUI. |
+| Sim test | Runs `SimConfig` on the maple-sim arena with a **named non-empty auto**; asserts pose progressed ≥ 1 m and no exceptions; **fails the Gradle task** (throw, don't just log). Runs headless in CI (xvfb or an offscreen/headless JUnit sim test), never requires a GUI. |
 | Named commands | §14.4 manifest test |
 | Architecture | §14.6 tests |
 | Python tooling | `python -m unittest discover` over `scripts/tests/`, same CI as the Java gates. |
@@ -938,7 +938,7 @@ src/main/java/frc/robot/
 │   ├── BLineAutos.java
 │   └── BLinePaths.java              # trimmed to what is used
 ├── SystemCheck/                     # same framework, typed keys
-├── test/                            # automated test robot (sim harness, not a second robot)
+├── test/                            # automated test robot (simulation-only, not a second robot)
 └── utils/
     ├── AllianceFlipUtil.java        # the only flip implementation
     ├── FieldConstants.java          # checked lookups + season element geometry (§16)
@@ -995,7 +995,7 @@ The retained naming conventions apply. Additions and changes:
 | Not doing | Why |
 | --- | --- |
 | Behavior trees / ECS / pub-sub messaging | A 12-state FSM table is the right size for eight mechanisms. Abstraction for its own sake is the failure mode being fixed. |
-| Replacing AdvantageKit, BLine, or CTRE swerve generation | These are load-bearing and support the architecture. Keep them. |
+| Replacing AdvantageKit, BLine, or CTRE swerve generation | The architecture depends on these. Keep them. |
 | Full IO-ification of the drivetrain | A thin `DrivetrainIO` contract gets the testability win at a fraction of the risk. |
 | A code generator for state machines | A hand-written `List.of(StateSpec.of(…))` is readable and greppable. |
 | Adding a second path library | BLine is the only auto path system; PathPlanner is removed. |
@@ -1022,7 +1022,7 @@ The retained naming conventions apply. Additions and changes:
 - [ ] `CanMap.validate()` runs at startup and unknown serial throws; `getRobotType()`-switched getters (`getMaxSpeed()`) are gone and limits come from `RobotConfig.data()`; per-robot shot tables and transforms are that robot's `ShootingData` (no literals in the coordinator).
 - [ ] One shift/hub implementation and it is a **lookahead** one (`hubActiveAtShotLanding`), with grace windows, auto-winner alternation, dashboard countdown and fail-safe defaults; `DISTURBED` does not feed; the pre-shot behavior is a StateSpec grant.
 - [ ] `ShotCalculator` has one instance per target family, a bounded shoot-on-the-move fixed point, clamped distance bands, `isValid`, and a per-cycle cache cleared in `beforeScheduler()`; unit tests cover static shot, moving convergence, clamping and cache invalidation.
-- [ ] Vision acceptance policy is a tested, declared policy (MegaTag2 flavour, named thresholds, rejection counters logged); camera capabilities are on `VisionIO` instead of casts; vendor helpers are confined to the camera adapter; placeholder sim camera config fails loud.
+- [ ] Vision acceptance policy is a tested, declared policy (MegaTag2 flavour, named thresholds, rejection counters logged); camera capabilities are on `VisionIO`, not casts; vendor helpers are confined to the camera adapter; placeholder sim camera config fails loud.
 - [ ] `RobotContainer` ≤ 150 lines; command logic lives in `commands/`; one stop path.
 - [ ] Named commands are registered through a manifest and a test proves they terminate.
 - [ ] BLine is the only path library (no PathPlanner import or vendordep); path names come from a
@@ -1031,7 +1031,7 @@ The retained naming conventions apply. Additions and changes:
 - [ ] `AllianceFlipUtil` is the only flip; `FieldConstants` lookups are checked and own the season element geometry; zone predicates live only in `PositionUtils`.
 - [ ] Mechanism capability contracts from §7 (jam with bounded retries, stall backoff, debounce/hysteresis, disconnect fail-safe, soft-limit smoothing) are each declared in a StateSpec and tested at the right layer.
 - [ ] Any control-strategy variant (e.g. bang-bang flywheel) is selected by data, the FSM learns the strategy fact from the injected record, and unselected variants are deleted.
-- [ ] CI runs build, test, format, a **non-empty** sim auto that fails hard and runs headless, the named-command test, the architecture tests, the Python tooling suite, the docs-kit check, and a real coverage ratchet (`jacocoTestCoverageVerification`, not just a report).
+- [ ] CI runs build, test, format, a **non-empty** sim auto that fails hard and runs headless, the named-command test, the architecture tests, the Python tooling suite, the docs-kit check, and a real coverage ratchet (`jacocoTestCoverageVerification`).
 - [ ] Maple-sim is installed as a vendordep; `SimConfig` owns `DriveTrainSimulationConfig`,
       `DrivetrainIOSim` registers one simulated drivetrain with `SimulatedArena`, and hardware
       IO/shared code import no maple-sim.

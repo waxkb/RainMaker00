@@ -37,7 +37,7 @@ involved.
 - **No `switch` in `SuperStructure`.** Superstate resolution is a `StateMachine<SuperState>`.
 - **`canShootToTarget` is a named `Predicate` on the shooting `StateSpec`**, not a callback handed to a
   child.
-- **Hub gating applies to every state that can fire**, not just one. `cachedHubActive` defaults to
+- **Hub gating applies to every state that can fire.** `cachedHubActive` defaults to
   `false` (fail-safe). Only `FIRING` feeds; `DISTURBED` does not.
 - **`INDEPENDENT` is honored:** the coordinator skips the tick for those mechanisms **and** does not
   command their sensors.

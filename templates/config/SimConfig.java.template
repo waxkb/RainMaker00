@@ -71,7 +71,7 @@ public final class SimConfig implements RobotConfig {
   @Override
   public SuperStructure createSuperStructure() {
     // GUIDE: mirror the competition config's assembly, but every mechanism is constructed with its
-    // *IOSim instead of hardware IO (same GameState, FSMs, ShotCalculator and ControlBus).
+    // *IOSim, not hardware IO (same GameState, FSMs, ShotCalculator and ControlBus).
     throw new UnsupportedOperationException("TODO: assemble the superstructure with simulation IO");
   }
 

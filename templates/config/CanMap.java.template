@@ -11,7 +11,7 @@ import java.util.Set;
 
 /**
  * Every CAN ID is declared through CanMap.of(bus, id); validate() fails loud at startup on a
- * duplicate (bus, id) instead of mis-addressing a device during a match.
+ * duplicate (bus, id), not a mis-addressed device during a match.
  */
 public final class CanMap {
 

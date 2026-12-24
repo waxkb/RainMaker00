@@ -4,7 +4,7 @@
 package frc.robot.config;
 
 /**
- * Configuration identity value. Do not add REPLAY unless the replay harness actually produces it
+ * Configuration identity value. Do not add REPLAY unless replay actually produces it
  * (architecture#6-layer-0-robot-configuration-is-data).
  */
 public enum RobotType {

@@ -15,7 +15,7 @@ class NamedCommandFinitenessTest {
   void everyNamedCommandTerminatesInSimulation() {
     List<String> names = NamedCommandManifest.validateAll();
     assertTrue(!names.isEmpty(), "No named commands registered");
-    // GUIDE: for each name, schedule NamedCommandManifest.get(name) in the simulation harness
+    // GUIDE: for each name, schedule NamedCommandManifest.get(name) in the simulation test
     // with a fake clock; advance until isFinished() or the configured bound.
     //   * not finished within bound  -> fail with the command name
     //   * PERSISTENT command         -> exclude from the finiteness bound; assert no auto uses it
@@ -24,7 +24,7 @@ class NamedCommandFinitenessTest {
         continue;
       }
       // TODO: schedule and assert termination within the bound for `name`.
-      assertTrue(true, "TODO: finiteness harness for '" + name + "'");
+      assertTrue(true, "TODO: finiteness test for '" + name + "'");
     }
   }
 }

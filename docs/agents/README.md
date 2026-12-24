@@ -58,7 +58,7 @@ routed from `AGENTS.md`/`index.md`, and references to removed V1 spec files.
 4. **Changing a constitution rule:** edit `architecture#4-design-constitution`; nothing here needs
    syncing because the kit only points at it.
 5. **Never** commit a "summary of the spec". A summary rots silently and produces agents that quote
-   the summary instead of the requirement. Pointers and checklists only.
+   the summary, not the requirement. Pointers and checklists only.
 6. **Never** put a number in a card that is not also in the spec or a config record. Use
    "configured" / "cited in X" instead.
 

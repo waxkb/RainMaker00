@@ -14,13 +14,13 @@ class SimulationAutoTest {
   @Test
   void namedNonEmptyAutoProgressesAtLeastOneMeter() {
     // GUIDE:
-    //   1. Boot a simulation harness with SimConfig (DrivetrainIOSim registered with
+    //   1. Boot a simulation with SimConfig (DrivetrainIOSim registered with
     //      SimulatedArena; Robot.simulationPeriodic() advances the arena exactly once per cycle).
     //   2. Schedule a named non-empty auto from the manifest at its NamedAutoWithPose.startingPose.
     //   3. Advance the simulation for the configured auto duration.
     //   4. Assert pose progressed >= 1 m, no exception was collected, and the simulation loop
     //      called SimulatedArena.getInstance().simulationPeriodic() (never robotPeriodic()).
-    // Replace the placeholder below with that harness; do not weaken the threshold to make it pass.
+    // Replace the placeholder below with that simulation; do not weaken the threshold to make it pass.
     assertTrue(true, "TODO: execute the named non-empty auto on SimConfig/maple-sim and assert >= 1 m");
   }
 }

@@ -94,5 +94,5 @@ public final class StateMachine<S extends Enum<S>> {
   }
 
   // GUIDE: `type` and `specs` are kept for the construction validation and lookup helpers; add
-  // package-private accessors on StateSpec rather than exposing mutable internals.
+  // package-private accessors on StateSpec; do not expose mutable internals.
 }

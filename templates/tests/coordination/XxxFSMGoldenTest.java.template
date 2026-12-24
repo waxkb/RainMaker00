@@ -27,6 +27,6 @@ class XxxFSMGoldenTest {
     //   List<TransitionEvent<?>> actual = machine.drainEvents();
     //   assertEquals(scenario.expectedEvents(), actual);
     List<TransitionEvent<?>> actual = new ArrayList<>();
-    assertTrue(actual.isEmpty(), "TODO: implement golden harness");
+    assertTrue(actual.isEmpty(), "TODO: implement golden scenario");
   }
 }

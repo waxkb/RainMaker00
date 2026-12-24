@@ -24,7 +24,7 @@ public final class SuperStructure extends SubsystemBase implements Tickable {
   public enum SuperState {
     IDLE,
     AUTO_CYCLE_SHOOTING,
-    // GUIDE: only states backed by a StateSpec; delete shadow states instead of listing them.
+    // GUIDE: only states backed by a StateSpec; delete shadow states; do not list them.
     SAFE
   }
 
@@ -64,7 +64,7 @@ public final class SuperStructure extends SubsystemBase implements Tickable {
                 StateSpec.of(SuperState.AUTO_CYCLE_SHOOTING)
                     .onEnter(c -> xxxFSM.setWanted(XxxFSM.XxxFSMState.ACTIVE))
                     // Hub gating applies to every firing state and is a LOOKAHEAD: the shot must
-                    // land in an active window, not just leave while the hub is open (spec §10).
+                    // land in an active window; leaving while the hub is open is not enough (spec §10).
                     .requires(c -> gameState.hubActiveAtShotLanding())
                     .transitionsTo(
                         SuperState.IDLE, c -> fsm.wanted() == SuperState.IDLE)
