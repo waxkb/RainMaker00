@@ -1,0 +1,174 @@
+// TEMPLATE — lib/mechanism/MechanismConfig.java
+// Copy to: src/main/java/frc/robot/lib/mechanism/MechanismConfig.java
+// Governing spec: docs/architecture/architecture.md §7 ("Single-actuator mechanism library"), §6
+// GUIDE: vendored library record. Copy the upstream file, keep this contract, and record any local
+// delta in the repo note. All positions/velocities/limits/tolerances/gains are in the mechanism's
+// own units; the IO adapter converts. No field the chosen type needs may have a sample default.
+package frc.robot.lib.mechanism;
+
+import edu.wpi.first.math.system.plant.DCMotor;
+import java.util.List;
+import java.util.Map;
+
+/** Everything one per-robot motor mechanism needs, in mechanism units. */
+public final class MechanismConfig {
+
+  public enum SimType {
+    ROLLER,
+    ARM,
+    ELEVATOR
+  }
+
+  public enum GravityType {
+    NONE,
+    ELEVATOR,
+    ARM
+  }
+
+  /** A second motor that mirrors the leader. Its CAN ID is declared through CanMap too. */
+  public record Follower(int canId, boolean opposeLeader) {}
+
+  /** Closed-loop gains in mechanism units. */
+  public record Gains(
+      double kP, double kI, double kD, double kS, double kV, double kA, double kG) {}
+
+  public final String name;
+  public final boolean installed;
+
+  // Hardware — CAN IDs come from CanMap.of(bus, id) in the robot config file.
+  public final int canId;
+  public final List<Follower> followers;
+  public final boolean inverted;
+  public final boolean brakeMode;
+  public final double statorCurrentLimitAmps;
+  public final double supplyCurrentLimitAmps;
+
+  // Gearing and units
+  public final double reduction;          // motor rotations per mechanism rotation
+  public final double unitsPerRotation;   // 1 rot, 360 deg, or drum circumference m
+  public final String unitName;
+
+  // Control
+  public final Gains gains;
+  public final GravityType gravityType;
+  public final double cruiseVelocity;     // Motion Magic, units/s; 0 = plain position PID
+  public final double acceleration;       // units/s^2
+
+  // Goals: name -> configured value, plus the tuning range for that goal. The Goal enum names the
+  // goals (and marks which are steady); every enum constant must have an entry here.
+  public final Map<String, GoalValue> goalValues;
+
+  public record GoalValue(double value, double tuningMin, double tuningMax) {}
+
+  // Limits and settling
+  public final double minPosition;
+  public final double maxPosition;
+  public final double positionTolerance;
+  public final double velocityTolerance;
+  public final double settleTimeSeconds;
+  public final double moveTimeoutSeconds; // bounds goToAndWait()/home() and the motion StateSpec timeout
+
+  // Startup and homing
+  public final double startingPosition;
+  public final boolean hasStartingPosition; // explicit starting position or homing, never a silent 0
+  public final double homingVolts;          // 0 = no homing configured
+  public final double homePosition;
+  public final double homingTimeoutSeconds;
+  public final double homingStallSeconds;
+
+  // Simulation
+  public final SimType simType;
+  public final DCMotor simMotor;
+  public final double simMoiKgMetersSq;
+  public final double simArmLengthMeters;
+  public final double simCarriageMassKg;
+
+  private MechanismConfig(Builder b) {
+    // GUIDE: fail loud, naming the offending field (GUIDE: no silent sample defaults):
+    //   * name non-blank, canId >= 0, reduction > 0, finite gains/limits/tolerances
+    //   * current limits set explicitly
+    //   * a position mechanism sets soft limits, tolerances, settle time and moveTimeoutSeconds
+    //   * goalValues is non-empty and every value is within [tuningMin, tuningMax]
+    //   * a position mechanism sets either an explicit starting position or homing volts/position
+    //   * an ELEVATOR sim uses meters(drumDiameter); a ROLLER/ARM sim uses masks
+    //   * simMotor is explicit (no default from the CAN ID)
+    throw new IllegalArgumentException("TODO: validate and copy builder fields");
+  }
+
+  public boolean hasSoftLimits() {
+    return Double.isFinite(minPosition) || Double.isFinite(maxPosition);
+  }
+
+  public static Builder builder(String name, int canId) {
+    return new Builder(name, canId);
+  }
+
+  public Builder toBuilder() {
+    // GUIDE: copy every field so a second robot derives from the first and changes only what differs.
+    throw new UnsupportedOperationException("TODO");
+  }
+
+  /** Fluent builder. Every setter returns the builder; build() validates. */
+  public static final class Builder {
+    private final String name;
+    private final int canId;
+    // GUIDE: fields mirror the record above; keep the same names.
+
+    private Builder(String name, int canId) {
+      this.name = name;
+      this.canId = canId;
+    }
+
+    // Hardware
+    public Builder notInstalled() { return this; }        // absent hardware: config builds MotorIONoop
+    public Builder follower(int canId, boolean opposeLeader) { return this; }
+    public Builder inverted(boolean inverted) { return this; }
+    public Builder brakeMode(boolean brakeMode) { return this; }
+    public Builder currentLimits(double statorAmps, double supplyAmps) { return this; }
+
+    // Units and gearing
+    public Builder reduction(double reduction) { return this; }
+    public Builder rotations() { return this; }
+    public Builder degrees() { return this; }
+    public Builder meters(double drumDiameterMeters) { return this; }
+
+    // Gains and control
+    public Builder kP(double kP) { return this; }
+    public Builder kI(double kI) { return this; }
+    public Builder kD(double kD) { return this; }
+    public Builder kS(double kS) { return this; }
+    public Builder kV(double kV) { return this; }
+    public Builder kA(double kA) { return this; }
+    public Builder kG(double kG) { return this; }
+    public Builder gravity(GravityType gravityType) { return this; }
+    public Builder motionMagic(double cruiseVelocity, double acceleration) { return this; }
+
+    // Goals
+    public Builder goal(String name, double value, double tuningMin, double tuningMax) {
+      return this;
+    }
+
+    // Limits and settling
+    public Builder softLimits(double minPosition, double maxPosition) { return this; }
+    public Builder tolerance(double position, double velocity) { return this; }
+    public Builder settleTime(double seconds) { return this; }
+    public Builder moveTimeout(double seconds) { return this; }
+
+    // Startup and homing
+    public Builder startingPosition(double position) { return this; }
+    public Builder homing(double volts, double hardStopPosition, double timeoutSeconds, double stallSeconds) {
+      return this;
+    }
+
+    // Simulation
+    public Builder simRoller(DCMotor motor, double moiKgMetersSq) { return this; }
+    public Builder simArm(DCMotor motor, double moiKgMetersSq, double armLengthMeters) { return this; }
+    public Builder simElevator(DCMotor motor, double carriageMassKg, double drumDiameterMeters) {
+      return this;
+    }
+
+    public MechanismConfig build() {
+      return new MechanismConfig(this);
+    }
+  }
+}

@@ -15,5 +15,7 @@ public enum Feature {
   KICKER,
   DUAL_VISION,
   CLIMBER,
-  TURRET
+  TURRET,
+  /** Enables bounded /Tuning live tunables; off at events so dashboard edits cannot change the robot. */
+  TUNING
 }

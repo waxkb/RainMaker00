@@ -11,7 +11,7 @@ import frc.robot.framework.StateSpec;
 import frc.robot.framework.TransitionContext;
 import frc.robot.framework.TransitionEvent;
 import frc.robot.subsystems.Xxx.Xxx;
-import frc.robot.subsystems.Xxx.Xxx.XxxState;
+import frc.robot.subsystems.Xxx.Xxx.Goal;
 import java.time.Duration;
 import java.util.List;
 import java.util.function.Predicate;
@@ -50,12 +50,12 @@ public final class XxxFSM {
             XxxFSMState.IDLE,
             List.of(
                 StateSpec.of(XxxFSMState.IDLE)
-                    .onEnter(c -> mechanism.setWanted(XxxState.IDLE))
+                    .onEnter(c -> mechanism.requestGoal(Goal.OFF))
                     .transitionsTo(
                         XxxFSMState.ACTIVE, c -> fsm.wanted() == XxxFSMState.ACTIVE)
                     .build(),
                 StateSpec.of(XxxFSMState.ACTIVE)
-                    .onEnter(c -> mechanism.setWanted(XxxState.ACTIVE))
+                    .onEnter(c -> mechanism.requestGoal(Goal.INTAKE))
                     // Stay condition declared on the StateSpec, not an if inside an action.
                     .requires(c -> canShootToTarget.test((Context) c))
                     .transitionsTo(
@@ -65,7 +65,7 @@ public final class XxxFSM {
                     // (or .hold() for a deliberate indefinite hold state — exactly one of the two)
                     .build(),
                 StateSpec.of(XxxFSMState.SAFE)
-                    .onEnter(c -> mechanism.setWanted(XxxState.IDLE))
+                    .onEnter(c -> mechanism.requestGoal(Goal.OFF))
                     .transitionsTo(
                         XxxFSMState.IDLE, c -> fsm.wanted() == XxxFSMState.IDLE)
                     .build()));

@@ -46,9 +46,15 @@ poses are involved.
   `FieldMirroringUtils` is only an arena-boundary conversion of already-flipped poses, never a second
   flip implementation.
 - **Maple-sim is simulation-only and layered alongside WPILib.** Keep WPILib mechanism plants
-  (`SingleJointedArmSim`, `FlywheelSim`), PhotonVision simulation and AdvantageKit. Maple-sim
-  replaces only the swerve plant and adds the field/game-piece arena. It is imported only by
-  `*IOSim`, `config/SimConfig`, and tests — never by hardware IO, shared code, or commands.
+  (`SingleJointedArmSim`, `ElevatorSim`, `DCMotorSim`, `FlywheelSim`), PhotonVision simulation and
+  AdvantageKit. Maple-sim replaces only the swerve plant and adds the field/game-piece arena. It is
+  imported only by `*IOSim`, `config/SimConfig`, and tests — never by hardware IO, shared code, or
+  commands.
+- **Mechanism physics come from `MotorIOTalonFXSim`.** It selects the plant from the mechanism's
+  `MechanismConfig`, keeps the real TalonFX code and onboard closed loop, advances the model inside
+  `updateInputs` in sub-steps from the injected per-cycle `RobotClock` dt, and writes rotor
+  position/velocity to the `TalonFXSimState`. No `Notifier` or background thread in any sim IO;
+  `REPLAY` and absent hardware use `MotorIONoop` (replay constructs no hardware).
 - **`config/SimConfig` builds `DriveTrainSimulationConfig` once** from neutral swerve data and
   returns `DrivetrainIOSim`; never construct the sim config in a loop or a subsystem constructor.
 - **`DrivetrainIOSim` owns the simulated drivetrain.** It creates a
@@ -59,8 +65,9 @@ poses are involved.
 - **The arena ticks exactly once per cycle from `Robot.simulationPeriodic()`** (or
   `LoggedRobot.simulationPeriodic()`), never from `periodic()`/`robotPeriodic()` or on a real robot.
   The arena tick is not a `Tickable` layer and default timings stay in place under AdvantageKit.
-- **Intake/projectile game-piece simulation lives in the owning `*IOSim`** (`IntakeSimulation`,
-  season `GamePieceProjectile`/`GamePieceOnFieldSimulation` subclasses). Game-piece type strings and
+- **Intake/projectile game-piece simulation lives in the owning `*IOSim` / `SimConfig`**
+  (`IntakeSimulation`, season `GamePieceProjectile`/`GamePieceOnFieldSimulation` subclasses; the
+  motor itself is simulated by `MotorIOTalonFXSim`). Game-piece type strings and
   all dimensions/speeds come from season constants and the robot config/calibration; log
   `getGamePiecesArrayByType` through AdvantageKit and `resetFieldForAuto()` at auto init.
 - **BLine is the only path library:** no `com.pathplanner..` import, vendordep, or `AutoBuilder`;
@@ -109,6 +116,8 @@ if it does not. `AutoChooserTest` is retained as the model for chooser tests.
 - [ ] Chooser selection survives a rebuild; `hasAutoRun` is reset.
 - [ ] Maple-sim imports stay in sim IO/config/tests; `DrivetrainIOSim` feeds `DrivetrainIOInputs` and
       registers once with the arena.
+- [ ] Mechanism sim physics step inside `updateInputs` from the injected clock; no `Notifier`/thread
+      exists in sim IO, and `REPLAY`/absent hardware use `MotorIONoop`.
 - [ ] `SimulatedArena.getInstance().simulationPeriodic()` runs only from `Robot.simulationPeriodic()`;
       the arena tick was not added to `periodic()` or a `Tickable`.
 - [ ] The named-auto sim test passes on `SimConfig`/maple-sim.

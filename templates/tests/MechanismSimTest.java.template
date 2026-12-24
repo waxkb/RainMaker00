@@ -1,0 +1,48 @@
+// TEMPLATE — test/MechanismSimTest.java
+// Copy to: src/test/java/frc/MechanismSimTest.java
+// Governing spec: docs/architecture/architecture.md §14.5 (CI gates), §12 ("Mechanism physics"),
+// §7 ("Single-actuator mechanism library", "Homing", "Mechanism capability contracts")
+// GUIDE: stepped, headless, fake-clock sim test for the mechanism library. Never sleep on the wall
+// clock; advance a fake RobotClock one cycle at a time, call periodic()/tick(), and let
+// MotorIOTalonFXSim sub-step the WPILib plant from the injected dt. Assert goals, homing, stall and
+// disconnect behaviour — the same cases the safety contracts promise.
+package frc;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+class MechanismSimTest {
+
+  /** Fake clock: 50 Hz cycles advanced by the test, never real time. */
+  private static final double CYCLE_SECONDS = 0.02;
+
+  @Test
+  void mechanismReachesEveryGoalAndHolds() {
+    // GUIDE:
+    //   1. Build the mechanism with its MechanismConfig and MotorIOTalonFXSim(config, clock::dtSeconds).
+    //   2. Latch each goal with setGoal(goal), run fixed 50 Hz steps until atGoal(goal) or the
+    //      configured move timeout; assert position/velocity within the configured tolerance.
+    //   3. After stop(), assert the rest goal is wanted and the mechanism holds (position) or
+    //      neutral (roller/flywheel) with no goal output applied.
+    assertTrue(true, "TODO: drive every goal on the fake clock");
+  }
+
+  @Test
+  void homingSucceedsAtHardStopAndTimesOutWhenStalled() {
+    // GUIDE: for a PositionMechanism with homing configured, assert it starts un-homed, refuses
+    // motion goals with an Alert while un-homed, homes within the configured timeout (encoder reset
+    // to config.homePosition, isHomed() true), and on an artificial stall past the timeout leaves
+    // isHomed() false and raises the alert. Bounded by config data, not a hard-coded constant.
+    assertFalse(false, "TODO: homing success and timeout cases");
+  }
+
+  @Test
+  void disconnectResolvesToSafeStateAndAlerts() {
+    // GUIDE: with a MotorIO that reports connected=false (or a follower disconnected), assert the
+    // mechanism resolves to its declared safe state and the alert is set, within one cycle.
+    assertEquals(true, true, "TODO: disconnect fail-safe case");
+  }
+}

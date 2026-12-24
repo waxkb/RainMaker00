@@ -11,6 +11,8 @@ this file and `cards/` are loaded on demand. **Nothing here is normative** — e
 | Robot config, serial selection, `Feature` flags | `config-io` | `architecture#6-layer-0-robot-configuration-is-data` |
 | CAN ID map, duplicate validation | `config-io` | `architecture#canmap` |
 | New IO interface, Sim/Noop adapter, `updateInputs` | `config-io` | `architecture#7-layer-1-io-layer-hardened` |
+| `MechanismConfig`, `MotorIO`, mechanism I/O adapters | `config-io` | `architecture#single-actuator-mechanism-library` |
+| Mechanism class, goal enum, goal `StateSpec`, homing | `framework-runtime` | `architecture#mechanism-goal-states` |
 | Where a constant/geometry value belongs | `config-io` | `architecture#16-geometry-one-source-of-truth` |
 | `StateMachine`, `StateSpec`, guards, timeouts, transitions | `framework-runtime` | `architecture#8-layer-2-state-machine-framework` |
 | Execution order, `Tickable`, `RobotClock`, `periodic()` | `framework-runtime` | `architecture#9-layer-3-explicit-tick-orchestration` |
@@ -28,7 +30,9 @@ this file and `cards/` are loaded on demand. **Nothing here is normative** — e
 | Path you are changing | Card |
 | --- | --- |
 | `src/main/java/frc/robot/config/**` | `config-io` |
-| `.../subsystems/**/…IO*.java`, any `*IOInputs` | `config-io` |
+| `.../subsystems/**/…IO*.java`, any `*IOInputs` (sensor/vision) | `config-io` |
+| `.../lib/mechanism/**`, `.../lib/util/LoggedTunableNumber.java` | `config-io` |
+| `.../subsystems/**/Xxx.java` (single-actuator mechanism, goal enum) | `framework-runtime` |
 | `.../utils/FieldConstants.java`, `.../utils/AllianceFlipUtil.java`, `.../utils/RobotUtils.java` | `config-io` |
 | `.../framework/**` (`StateMachine`, `StateSpec`, `Tickable`, `TickOrder`, `RobotClock`, `ControlBus`) | `framework-runtime` |
 | `.../coordination/**`, `.../commands/**`, `RobotContainer` bindings | `coordination-commands` |
@@ -50,6 +54,7 @@ If your change spans two rows, read both cards; they are each under 900 words.
 | `getRobotType`, `Feature`, robot differences | `architecture#6-layer-0-robot-configuration-is-data` |
 | duplicate CAN ID, unknown serial, startup failure | `architecture#6-layer-0-robot-configuration-is-data`, `architecture#canmap` |
 | `isNoop`, abstract `updateInputs`, IO logic | `architecture#the-io-invariant` |
+| `MechanismConfig`, `MotorIO`, `MotorIONoop`, mechanism units, goal enum, homing | `architecture#single-actuator-mechanism-library`, `architecture#mechanism-goal-states` |
 | state machine, `StateSpec`, guard, timeout, unreachable state | `architecture#framework-requirements` |
 | `TransitionContext`, typed snapshot, golden replay | `architecture#transitioncontext` |
 | tick order, one-cycle latency, `periodic()` scope | `architecture#9-layer-3-explicit-tick-orchestration` |

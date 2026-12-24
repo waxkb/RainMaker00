@@ -1,0 +1,39 @@
+// TEMPLATE — lib/mechanism/RollerMechanism.java
+// Copy to: src/main/java/frc/robot/lib/mechanism/RollerMechanism.java
+// Governing spec: docs/architecture/architecture.md §7, §8 ("Mechanism goal states")
+// GUIDE: base for a mechanism driven by voltage: intakes, indexers, conveyors. Goal values are
+// volts. A roller is always at its goal, so every goal is a steady (hold) goal.
+package frc.robot.lib.mechanism;
+
+public abstract class RollerMechanism<G extends Enum<G> & Mechanism.Goal> extends Mechanism<G> {
+
+  protected RollerMechanism(
+      MechanismConfig config,
+      MotorIO io,
+      Class<G> goalType,
+      G restGoal,
+      java.util.function.Supplier<frc.robot.framework.GamePhase> gamePhase) {
+    super(config, io, goalType, restGoal, gamePhase);
+  }
+
+  @Override
+  protected void applySetpoint(double volts) {
+    io.setVoltage(volts);
+  }
+
+  @Override
+  protected void applyIdle() {
+    io.stop();
+  }
+
+  /** Voltage is applied immediately, so a roller is always within tolerance of its goal. */
+  @Override
+  protected boolean isNear(double volts) {
+    return true;
+  }
+
+  /** Stator current, for the declared jam-detection StateSpec / game-piece detection. */
+  public double getCurrentAmps() {
+    return inputs.statorCurrentAmps;
+  }
+}

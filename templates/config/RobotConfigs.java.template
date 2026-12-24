@@ -3,6 +3,7 @@
 // Governing spec: docs/architecture/architecture.md §6
 package frc.robot.config;
 
+import frc.robot.framework.RobotClock;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,7 +17,7 @@ public final class RobotConfigs {
           new WoodBotConfig());
 
   /** Selected only when the caller is a simulation; never a silent real-robot fallback. */
-  private static final RobotConfig SIM = new SimConfig();
+  private static final RobotConfig SIM = new SimConfig(RobotClock.monotonic());
 
   private RobotConfigs() {}
 

@@ -1,0 +1,35 @@
+// TEMPLATE — lib/mechanism/MotorIONoop.java
+// Copy to: src/main/java/frc/robot/lib/mechanism/MotorIONoop.java
+// Governing spec: docs/architecture/architecture.md §6, §7
+// GUIDE: explicit empty IO for absent hardware (!installed) and REPLAY. Never an anonymous
+// `new MotorIO() {}`; presence is a config fact on the mechanism, not a method on IO.
+package frc.robot.lib.mechanism;
+
+public final class MotorIONoop implements MotorIO {
+
+  @Override
+  public void updateInputs(MotorIOInputs inputs) {
+    // Explicit empty body — leaves inputs at their defaults, so connected is false.
+  }
+
+  @Override
+  public void setVoltage(double volts) {}
+
+  @Override
+  public void setPosition(double position) {}
+
+  @Override
+  public void setVelocity(double velocity) {}
+
+  @Override
+  public void stop() {}
+
+  @Override
+  public void resetPosition(double position) {}
+
+  @Override
+  public void setGains(MechanismConfig.Gains gains) {}
+
+  @Override
+  public void setSoftLimitsEnabled(boolean enabled) {}
+}

@@ -7,12 +7,15 @@ import edu.wpi.first.wpilibj.Timer;
 import java.util.function.DoubleSupplier;
 
 /**
- * Monotonic, injectable clock. Business logic and state machines take this (or nowSeconds from
- * it); DriverStation.getMatchTime() is never read in several places.
+ * Monotonic, injectable clock with the per-cycle dt. State machines and business logic take this
+ * (or nowSeconds from it); DriverStation.getMatchTime() is never read in several places and sim
+ * physics read dtSeconds() from it rather than from a thread.
  */
 public final class RobotClock {
 
   private final DoubleSupplier source;
+  private double lastSeconds;
+  private double dtSeconds;
 
   public RobotClock(DoubleSupplier source) {
     this.source = source;
@@ -23,7 +26,19 @@ public final class RobotClock {
     return new RobotClock(Timer::getFPGATimestamp);
   }
 
+  /** Called once per cycle by the scheduler frame; updates nowSeconds() and dtSeconds(). */
+  public void beginCycle() {
+    double now = source.getAsDouble();
+    dtSeconds = now - lastSeconds;
+    lastSeconds = now;
+  }
+
   public double nowSeconds() {
     return source.getAsDouble();
+  }
+
+  /** Per-cycle dt from the injected clock. Sim IO sub-steps this; tests set it with a fake source. */
+  public double dtSeconds() {
+    return dtSeconds;
   }
 }

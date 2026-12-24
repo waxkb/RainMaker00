@@ -1,0 +1,70 @@
+// TEMPLATE — lib/util/LoggedTunableNumber.java
+// Copy to: src/main/java/frc/robot/lib/util/LoggedTunableNumber.java
+// Governing spec: docs/architecture/architecture.md §7 ("Live tuning"), §15
+// GUIDE: bounded replayable tuning number. It is not a second config path: settle the value, move
+// it into the robot's MechanismConfig record, and delete or align the tunable. The tuning flag is
+// injected by the owner (features().contains(Feature.TUNING)); this class never reads Constants.
+package frc.robot.lib.util;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.DoubleSupplier;
+import org.littletonrobotics.junction.networktables.LoggedNetworkNumber;
+
+/** A bounded number under /Tuning/<key>, replayable through AdvantageKit. */
+public class LoggedTunableNumber implements DoubleSupplier {
+
+  private static final String TABLE = "/Tuning";
+
+  private final double defaultValue;
+  private final double min;
+  private final double max;
+  private final LoggedNetworkNumber dashboardNumber;
+  private final Map<Integer, Double> lastValues = new HashMap<>();
+
+  public LoggedTunableNumber(
+      boolean tuningEnabled, String key, double defaultValue, double min, double max) {
+    if (!(min <= defaultValue && defaultValue <= max)) {
+      throw new IllegalArgumentException(
+          key + ": default " + defaultValue + " outside [" + min + ", " + max + "]");
+    }
+    this.defaultValue = defaultValue;
+    this.min = min;
+    this.max = max;
+    this.dashboardNumber =
+        tuningEnabled ? new LoggedNetworkNumber(TABLE + "/" + key, defaultValue) : null;
+  }
+
+  public double get() {
+    double value = dashboardNumber != null ? dashboardNumber.get() : defaultValue;
+    return Math.max(min, Math.min(max, value)); // bounded: a stray dashboard edit cannot leave range
+  }
+
+  @Override
+  public double getAsDouble() {
+    return get();
+  }
+
+  /** Whether the value changed since the last call with this id. */
+  public boolean hasChanged(int id) {
+    double value = get();
+    Double last = lastValues.put(id, value);
+    return last == null || last != value;
+  }
+
+  /** Runs the action with the current values when any of them changed. */
+  public static void ifChanged(int id, Consumer<double[]> action, LoggedTunableNumber... numbers) {
+    boolean changed = false;
+    for (var number : numbers) {
+      changed |= number.hasChanged(id);
+    }
+    if (changed) {
+      double[] values = new double[numbers.length];
+      for (int i = 0; i < numbers.length; i++) {
+        values[i] = numbers[i].get();
+      }
+      action.accept(values);
+    }
+  }
+}

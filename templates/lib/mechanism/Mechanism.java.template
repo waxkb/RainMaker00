@@ -1,0 +1,308 @@
+// TEMPLATE — lib/mechanism/Mechanism.java
+// Copy to: src/main/java/frc/robot/lib/mechanism/Mechanism.java
+// Governing spec: docs/architecture/architecture.md §7 ("Single-actuator mechanism library"), §8
+// ("Mechanism goal states"), §9 ("Rules"), §11, §15
+// GUIDE: hub for every single-actuator mechanism. It owns the StateMachine, logKey, bounded
+// tunables, alerts and standard commands; periodic() only refreshes inputs and logs, tick() is the
+// only place the state machine resolves and IO is applied. Subclasses (Roller/Flywheel/Position)
+// add hooks; a mechanism class adds only its Goal enum. Vendored copy: keep the local hardening.
+package frc.robot.lib.mechanism;
+
+import edu.wpi.first.math.filter.Debouncer;
+import edu.wpi.first.wpilibj.Alert;
+import edu.wpi.first.wpilibj.Alert.AlertType;
+import edu.wpi.first.wpilibj2.command.Command;
+import edu.wpi.first.wpilibj2.command.Commands;
+import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import frc.robot.framework.Controllable;
+import frc.robot.framework.ControlState;
+import frc.robot.framework.GamePhase;
+import frc.robot.framework.StateMachine;
+import frc.robot.framework.StateSpec;
+import frc.robot.framework.TickLayer;
+import frc.robot.framework.Tickable;
+import frc.robot.framework.TransitionContext;
+import frc.robot.framework.TransitionEvent;
+import frc.robot.lib.util.LoggedTunableNumber;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
+import org.littletonrobotics.junction.Logger;
+
+/** Base for a mechanism driven by one leader motor (plus configured followers). */
+public abstract class Mechanism<G extends Enum<G> & Mechanism.Goal> extends SubsystemBase
+    implements Tickable, Controllable {
+
+  /** Implemented by each mechanism's Goal enum. Values come from the robot's MechanismConfig. */
+  public interface Goal {
+    /**
+     * True when the goal intentionally holds a steady output (roller duty, flywheel speed) and
+     * declares hold(); false when it commands motion and declares timeout(moveTimeout, restGoal).
+     */
+    boolean steady();
+  }
+
+  protected final MechanismConfig config;
+  protected final MotorIO io;
+  protected final MotorIOInputsAutoLogged inputs = new MotorIOInputsAutoLogged();
+
+  private final Class<G> goalType;
+  private final G restGoal;
+  private final Supplier<GamePhase> gamePhase;
+  private final String logKey;
+  private final EnumMap<G, LoggedTunableNumber> goalValues;
+  private final LoggedTunableNumber kP, kI, kD, kS, kV, kA, kG;
+
+  private final StateMachine<G> fsm;
+  private final Debouncer atGoalDebouncer;
+  private final Alert disconnectedAlert;
+  private final Alert followerDisconnectedAlert;
+  private ControlState controlState = ControlState.SUPERSTRUCTURE;
+
+  protected Mechanism(
+      MechanismConfig config,
+      MotorIO io,
+      Class<G> goalType,
+      G restGoal,
+      Supplier<GamePhase> gamePhase) {
+    super(config.name);
+    this.config = config;
+    this.io = io;
+    this.goalType = goalType;
+    this.restGoal = restGoal;
+    this.gamePhase = gamePhase;
+    this.logKey = "Subsystems/" + config.name;
+
+    // GUIDE: fail loud at construction when the enum and the config disagree: every enum constant
+    // has a configured goal value, and the rest goal is one of them.
+    // One bounded tunable per goal under /Tuning/<Name>/Goals/<GOAL>, defaulting to the config
+    // value with the config's tuning range; one per gain the mechanism type uses under
+    // /Tuning/<Name>/Gains/<kX>. The tuning flag is injected (Feature.TUNING), never Constants.
+    goalValues = new EnumMap<>(goalType);
+    kP = kI = kD = kS = kV = kA = kG = null; // GUIDE: construct bounded LoggedTunableNumber values
+    atGoalDebouncer = new Debouncer(config.settleTimeSeconds);
+    disconnectedAlert = new Alert(config.name + " motor disconnected.", AlertType.kError);
+    followerDisconnectedAlert =
+        new Alert(config.name + " follower motor disconnected.", AlertType.kError);
+
+    this.fsm = new StateMachine<>(goalType, restGoal, goalSpecs());
+  }
+
+  /**
+   * Builds one StateSpec per goal: the rest state declares hold() and applies idle, a steady goal
+   * declares hold(), a motion goal declares timeout(config.moveTimeoutSeconds, restGoal). Every
+   * state declares exactly one of timeout()/hold(); the builder rejects an undeclared state.
+   */
+  private List<StateSpec<G>> goalSpecs() {
+    List<StateSpec<G>> specs = new ArrayList<>();
+    for (G g : goalType.getEnumConstants()) {
+      StateSpec.Builder<G> spec =
+          StateSpec.of(g)
+              .requires(c -> fsm.wanted() == g) // stay only while this goal is still wanted
+              .onEnter(c -> applyGoal(g))
+              .onTick(c -> applyGoal(g));
+      for (G target : goalType.getEnumConstants()) {
+        if (target != g) {
+          spec.transitionsTo(target, c -> fsm.wanted() == target);
+        }
+      }
+      if (g == restGoal || g.steady()) {
+        specs.add(spec.hold().build());
+      } else {
+        specs.add(spec.timeout(Duration.ofSeconds(config.moveTimeoutSeconds), restGoal).build());
+      }
+    }
+    return specs;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Hooks for RollerMechanism / FlywheelMechanism / PositionMechanism
+  // ---------------------------------------------------------------------------------------------
+
+  /** Sends a goal value to the motor. Called from the resolved goal's StateSpec, never periodic(). */
+  protected abstract void applySetpoint(double value);
+
+  /** What to do for the rest goal. */
+  protected abstract void applyIdle();
+
+  /** Whether the mechanism is within tolerance of a goal value right now. */
+  protected abstract boolean isNear(double value);
+
+  /** Called whenever a goal is cleared. */
+  protected void onGoalCleared() {}
+
+  private void applyGoal(G g) {
+    if (g == restGoal) {
+      applyIdle();
+    } else {
+      applySetpoint(goalValue(g));
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Tick contract
+  // ---------------------------------------------------------------------------------------------
+
+  /** Input refresh and logging only: no state resolution, no output writes. */
+  @Override
+  public void periodic() {
+    io.updateInputs(inputs);
+    Logger.processInputs(logKey, inputs);
+    disconnectedAlert.set(config.installed && !inputs.connected);
+    boolean followersOk = true;
+    for (int i = 0; i < config.followers.size(); i++) {
+      followersOk &= inputs.followersConnected[i];
+    }
+    followerDisconnectedAlert.set(config.installed && !followersOk);
+  }
+
+  /** The only place this mechanism resolves state and applies IO. Allocation-free. */
+  @Override
+  public void tick(double nowSeconds) {
+    if (controlState == ControlState.INDEPENDENT) {
+      return;
+    }
+    fsm.tick(nowSeconds, context(nowSeconds));
+  }
+
+  /** Default typed context; a rich mechanism may return its own XxxContext. */
+  protected TransitionContext context(double nowSeconds) {
+    return new GoalContext(nowSeconds, gamePhase.get(), inputs);
+  }
+
+  /** Drained by afterScheduler(), which logs logKey + "/Transitions". Never logged every cycle. */
+  public List<TransitionEvent<G>> drainEvents() {
+    return fsm.drainEvents();
+  }
+
+  @Override
+  public TickLayer layer() {
+    return TickLayer.MECHANISMS;
+  }
+
+  @Override
+  public String logKey() {
+    return logKey;
+  }
+
+  @Override
+  public ControlState controlState() {
+    return controlState;
+  }
+
+  @Override
+  public void setControlState(ControlState state) {
+    this.controlState = state;
+  }
+
+  /** Whether the mechanism is present (hardware installed). Presence is a config fact. */
+  public boolean isPresent() {
+    return config.installed;
+  }
+
+  /**
+   * Applies changed tunable gains/soft limits. Called from a tuning command or afterScheduler(),
+   * never from periodic() or tick(); a CAN configurator write is not loop work.
+   */
+  public void applyTunables() {
+    // GUIDE: LoggedTunableNumber.ifChanged(hashCode(), ...) over the bounded gain tunables ->
+    // io.setGains(new MechanismConfig.Gains(...)); soft limits via io.setSoftLimitsEnabled when
+    // the tunable bounds changed. No allocation when unchanged.
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Standard commands. Named-command registration lives in commands/XxxCommands.
+  // ---------------------------------------------------------------------------------------------
+
+  /** Coordinator/FSM grant: sets the wanted goal directly. Idempotent, allocation-free. */
+  public void requestGoal(G newGoal) {
+    fsm.setWanted(newGoal);
+  }
+
+  /** Switches to a goal and finishes immediately; the goal stays latched as wanted. */
+  public Command setGoal(G newGoal) {
+    return runOnce(() -> requestGoal(newGoal)).withName(config.name + " " + newGoal);
+  }
+
+  /** Switches to a goal and finishes when settled; bounded by the configured move timeout. */
+  public Command goToAndWait(G newGoal) {
+    return runOnce(() -> requestGoal(newGoal))
+        .andThen(Commands.waitUntil(() -> atGoal(newGoal)))
+        .withTimeout(config.moveTimeoutSeconds)
+        .withName(config.name + " " + newGoal + " and wait");
+  }
+
+  /** Holds a goal while the command runs, then returns to the rest goal. Not a named command. */
+  public Command runGoal(G newGoal) {
+    return startEnd(() -> requestGoal(newGoal), () -> stopNow())
+        .withName(config.name + " run " + newGoal);
+  }
+
+  /** Sets wanted to the rest goal. Joins the one stop path (SuperStructure.stopAll()). */
+  public Command stop() {
+    return runOnce(this::stopNow).withName(config.name + " stop");
+  }
+
+  private void stopNow() {
+    requestGoal(restGoal);
+    onGoalCleared();
+  }
+
+  /** Open-loop bring-up only. Sets the mechanism INDEPENDENT while held. Not a named command. */
+  public Command runVoltage(DoubleSupplier volts) {
+    return startEnd(
+            () -> {
+              setControlState(ControlState.INDEPENDENT);
+              io.setVoltage(volts.getAsDouble());
+            },
+            () -> {
+              io.stop();
+              setControlState(ControlState.SUPERSTRUCTURE);
+            })
+        .withName(config.name + " manual");
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // State
+  // ---------------------------------------------------------------------------------------------
+
+  /** The current resolved goal. Never null: the rest goal is a declared enum value. */
+  public G getGoal() {
+    return fsm.current();
+  }
+
+  /** The wanted goal. Never null. */
+  public G wantedGoal() {
+    return fsm.wanted();
+  }
+
+  /** Whether the mechanism has settled at its current goal. */
+  public boolean atGoal() {
+    return atGoalDebouncer.calculate(isNear(goalValue(fsm.current())));
+  }
+
+  /** Whether the mechanism has settled at a specific goal. */
+  public boolean atGoal(G g) {
+    return fsm.current() == g && atGoal();
+  }
+
+  public double getPosition() {
+    return inputs.position;
+  }
+
+  public double getVelocity() {
+    return inputs.velocity;
+  }
+
+  /** The live (possibly tuned) value of a goal. */
+  public double goalValue(G g) {
+    return goalValues.get(g).get();
+  }
+
+  /** Typed snapshot handed to the goal StateSpecs. */
+  protected record GoalContext(double nowSeconds, GamePhase gamePhase, MotorIOInputs inputs)
+      implements TransitionContext {}
+}

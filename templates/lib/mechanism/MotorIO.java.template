@@ -1,0 +1,52 @@
+// TEMPLATE — lib/mechanism/MotorIO.java
+// Copy to: src/main/java/frc/robot/lib/mechanism/MotorIO.java
+// Governing spec: docs/architecture/architecture.md §7 ("Single-actuator mechanism library",
+// "The IO invariant")
+// GUIDE: the one capability interface for every single-actuator mechanism. updateInputs is abstract
+// on purpose; there are no empty defaults. Implementations: MotorIOTalonFX, MotorIOTalonFXSim,
+// MotorIONoop. All values are in the mechanism units chosen in the MechanismConfig.
+package frc.robot.lib.mechanism;
+
+import org.littletonrobotics.junction.AutoLog;
+
+public interface MotorIO {
+
+  /** Fixed capacity so inputs never allocate; a mechanism declares its actual follower count. */
+  int MAX_FOLLOWERS = 4;
+
+  @AutoLog
+  public static class MotorIOInputs {
+    public boolean connected = false;
+    public boolean[] followersConnected = new boolean[MAX_FOLLOWERS];
+    public double position = 0.0;
+    public double velocity = 0.0;
+    public double appliedVolts = 0.0;
+    public double statorCurrentAmps = 0.0;
+    public double supplyCurrentAmps = 0.0;
+    public double tempCelsius = 0.0;
+  }
+
+  /** Reads hardware (or the physics model) into inputs. No logic, no state, no decisions. */
+  void updateInputs(MotorIOInputs inputs);
+
+  /** Open-loop voltage. Writes hardware only. */
+  void setVoltage(double volts);
+
+  /** Closed-loop position in mechanism units (Motion Magic when configured). Writes hardware only. */
+  void setPosition(double position);
+
+  /** Closed-loop velocity in mechanism units per second. Writes hardware only. */
+  void setVelocity(double velocity);
+
+  /** Neutral output (brake or coast, as configured). */
+  void stop();
+
+  /** Tells the encoder the mechanism is at this position now. */
+  void resetPosition(double position);
+
+  /** Applies closed-loop gains. Called from a tuning command or afterScheduler(), never periodic(). */
+  void setGains(MechanismConfig.Gains gains);
+
+  /** Enables/disables the configured soft limits. Called from a command, never periodic(). */
+  void setSoftLimitsEnabled(boolean enabled);
+}

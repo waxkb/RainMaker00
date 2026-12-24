@@ -30,6 +30,10 @@ class ArchitectureTest {
     return path.toString().replace('\\', '/').contains(segment);
   }
 
+  private static String read(Path path) throws IOException {
+    return Files.readString(path);
+  }
+
   @Test
   void noGetRobotTypeOutsideConfig() throws IOException {
     Pattern pattern = Pattern.compile("\\bgetRobotType\\s*\\(");
@@ -37,9 +41,8 @@ class ArchitectureTest {
       if (isUnder(path, "/config/")) {
         continue;
       }
-      String text = Files.readString(path);
       assertFalse(
-          pattern.matcher(text).find(),
+          pattern.matcher(read(path)).find(),
           path + " calls getRobotType() outside frc.robot.config — use features().contains(Feature.X)");
     }
   }
@@ -50,7 +53,7 @@ class ArchitectureTest {
     for (Path path : sources()) {
       if (isUnder(path, "/subsystems/")) {
         assertFalse(
-            pattern.matcher(Files.readString(path)).find(),
+            pattern.matcher(read(path)).find(),
             path + " imports generated.* — generated swerve data belongs in one neutral package");
       }
     }
@@ -66,7 +69,7 @@ class ArchitectureTest {
         continue;
       }
       assertFalse(
-          pattern.matcher(Files.readString(path)).find(),
+          pattern.matcher(read(path)).find(),
           path + " imports a per-robot drivetrain class — use DrivetrainIO");
     }
   }
@@ -77,7 +80,7 @@ class ArchitectureTest {
     assertTrue(Files.exists(superStructure), "SuperStructure.java must exist");
     Pattern pattern = Pattern.compile("import\\s+frc\\.robot\\.subsystems\\..*\\.[A-Z][A-Za-z0-9_]*;");
     assertFalse(
-        pattern.matcher(Files.readString(superStructure)).find(),
+        pattern.matcher(read(superStructure)).find(),
         "SuperStructure must depend on IO/context types, not concrete subsystems");
   }
 
@@ -89,7 +92,7 @@ class ArchitectureTest {
       if (isUnder(path, "/framework/")) {
         continue;
       }
-      String text = Files.readString(path);
+      String text = read(path);
       // TODO: restrict to switches over state enums (or ban all switches on *State types).
       assertTrue(true, "TODO: tighten for " + path.getFileName() + " (" + pattern + ")");
     }
@@ -97,9 +100,86 @@ class ArchitectureTest {
 
   @Test
   void everyIoHasNoopAndSimAndAbstractUpdateInputs() throws IOException {
-    // GUIDE: find *IO interfaces and assert matching *IONoop/*IOSim implementations and that
-    // updateInputs is not default (no `default void updateInputs`). Include DrivetrainIO/VisionIO.
-    assertTrue(true, "TODO: implement IO-shape assertions for §14.6");
+    Pattern defaultUpdate = Pattern.compile("default\\s+void\\s+updateInputs\\s*\\(");
+    for (Path path : sources()) {
+      assertFalse(
+          defaultUpdate.matcher(read(path)).find(),
+          path + " has a default updateInputs — updateInputs is abstract on MotorIO and every XxxIO");
+    }
+    // GUIDE: find *IO interfaces and assert matching *IONoop/*IOSim implementations. Include
+    // DrivetrainIO/VisionIO. For the shared capability:
+    assertTrue(Files.exists(MAIN.resolve("lib/mechanism/MotorIO.java")), "MotorIO must exist");
+    assertTrue(
+        Files.exists(MAIN.resolve("lib/mechanism/MotorIONoop.java")),
+        "MotorIO must have an explicit MotorIONoop (absent hardware and replay)");
+    assertTrue(
+        Files.exists(MAIN.resolve("lib/mechanism/MotorIOTalonFXSim.java")),
+        "every vendor MotorIO adapter must have a simulation counterpart");
+  }
+
+  @Test
+  void libraryImportBoundary() throws IOException {
+    // frc.robot.lib may import frc.robot.framework only; never config/Constants/subsystems, never
+    // DriverStation, never PathPlanner; vendor types stay in the adapters.
+    Pattern robotImport = Pattern.compile("import\\s+frc\\.robot\\.(?!framework\\.)");
+    Pattern driverStation = Pattern.compile("\\bDriverStation\\.");
+    Pattern pathPlanner = Pattern.compile("import\\s+com\\.pathplanner\\.");
+    for (Path path : sources()) {
+      if (!isUnder(path, "/lib/")) {
+        continue;
+      }
+      String text = read(path);
+      assertFalse(
+          robotImport.matcher(text).find(),
+          path + " imports a robot package other than frc.robot.framework — keep the library isolated");
+      assertFalse(driverStation.matcher(text).find(), path + " reads DriverStation inside the library");
+      assertFalse(pathPlanner.matcher(text).find(), path + " imports PathPlanner inside the library");
+    }
+  }
+
+  @Test
+  void noThreadsOrNotifiersInSimIo() throws IOException {
+    // Mechanism physics and sensor sim advance inside updateInputs from the injected clock dt.
+    Pattern thread = Pattern.compile("new\\s+Notifier\\b|new\\s+Thread\\b");
+    for (Path path : sources()) {
+      String name = path.getFileName().toString();
+      boolean simIo = name.endsWith("IOSim.java") || name.equals("MotorIOTalonFXSim.java");
+      if (!simIo) {
+        continue;
+      }
+      assertFalse(
+          thread.matcher(read(path)).find(),
+          path + " creates a background thread/Notifier — step physics from the injected cycle dt");
+    }
+  }
+
+  @Test
+  void mechanismConfigsOnlyBuiltInConfig() throws IOException {
+    Pattern builder = Pattern.compile("MechanismConfig\\s*\\.\\s*builder\\s*\\(");
+    for (Path path : sources()) {
+      if (isUnder(path, "/config/")) {
+        continue;
+      }
+      assertFalse(
+          builder.matcher(read(path)).find(),
+          path + " builds a MechanismConfig outside frc.robot.config — per-robot numbers live in config");
+    }
+  }
+
+  @Test
+  void noTunableOrConfiguratorWritesInPeriodicOrTick() throws IOException {
+    Pattern write = Pattern.compile("setGains\\s*\\(|setSoftLimitsEnabled\\s*\\(|\\.apply\\s*\\(");
+    for (Path path : sources()) {
+      String text = read(path);
+      int periodic = text.indexOf("void periodic()");
+      if (periodic < 0) {
+        continue;
+      }
+      String periodicBody = text.substring(periodic, Math.min(text.length(), periodic + 900));
+      assertFalse(
+          write.matcher(periodicBody).find(),
+          path + " applies gains/soft-limits/config in periodic() — apply from a command or afterScheduler()");
+    }
   }
 
   @Test
@@ -108,7 +188,7 @@ class ArchitectureTest {
     Pattern pattern = Pattern.compile("import\\s+com\\.pathplanner\\.");
     for (Path path : sources()) {
       assertFalse(
-          pattern.matcher(Files.readString(path)).find(),
+          pattern.matcher(read(path)).find(),
           path + " imports PathPlanner — autos are BLine-only");
     }
   }
@@ -126,7 +206,7 @@ class ArchitectureTest {
         continue;
       }
       assertFalse(
-          pattern.matcher(Files.readString(path)).find(),
+          pattern.matcher(read(path)).find(),
           path + " imports maple-sim outside *IOSim/config/SimConfig — keep it simulation-only");
     }
   }
@@ -142,7 +222,7 @@ class ArchitectureTest {
         continue;
       }
       assertFalse(
-          tick.matcher(Files.readString(path)).find(),
+          tick.matcher(read(path)).find(),
           path + " ticks the maple-sim arena outside Robot.simulationPeriodic()");
     }
   }

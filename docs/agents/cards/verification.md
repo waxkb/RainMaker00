@@ -55,13 +55,21 @@ finiteness, CI gates, architecture tests, coverage, or deciding whether a change
   `getRobotType()` outside `config/`; no `getMaxSpeed()`-style robot-type-switched getter; no
   `subsystems..` import of `generated..`; no drivetrain implementation import outside `config/`; no
   `com.pathplanner..` import (BLine-only autos); `SuperStructure` imports no concrete subsystem; no
-  state-enum `switch` outside `framework/`; every `XxxIO` has a `*IONoop` and `*IOSim`; no vendor type
-  in an `XxxIO` interface signature; every `StateSpec` declares exactly one of `timeout(...)`/`hold()`;
-  log keys derive from `logKey`; every `Tickable` is in `TickOrder.ORDER`; `robotPeriodic()` is
-  `beforeScheduler()` → scheduler → `afterScheduler()`; `updateInputs` has no default implementation;
-  maple-sim (`org.ironmaple..`) is imported only by `*IOSim`, `config/SimConfig`, and tests; and
-  `SimulatedArena.getInstance().simulationPeriodic()` appears only in `Robot.simulationPeriodic()`
-  (or `LoggedRobot.simulationPeriodic()`); and no source imports `com.pathplanner..`.
+  state-enum `switch` outside `framework/`; `MotorIO` has `MotorIONoop` and every vendor adapter has a
+  sim counterpart; every `XxxIO` has a `*IONoop` and `*IOSim`; no vendor type in an `XxxIO`/`MotorIO`
+  interface signature; `frc.robot.lib..` imports no robot package except `frc.robot.framework..`, no `DriverStation`, no `getRobotType()`;
+  no `Notifier`/thread creation in sim IO; every `MechanismConfig` is validated at startup; every
+  `StateSpec` declares exactly one of `timeout(...)`/`hold()`; every live tunable is bounded and keyed
+  `/Tuning/<Mechanism>/...`; no gain/soft-limit write in `periodic()`/tick; log keys derive from
+  `logKey`; every `Tickable` is in `TickOrder.ORDER` and every mechanism in `ControlBus`;
+  `robotPeriodic()` is `beforeScheduler()` → scheduler → `afterScheduler()`; `updateInputs` has no
+  default implementation; maple-sim (`org.ironmaple..`) is imported only by `*IOSim`,
+  `config/SimConfig`, and tests; and `SimulatedArena.getInstance().simulationPeriodic()` appears only
+  in `Robot.simulationPeriodic()` (or `LoggedRobot.simulationPeriodic()`).
+- **Mechanism behavior is tested at the right layer:** each mechanism's goal machine has a golden
+  trace; `MechanismSimTest` is a stepped, fake-clock, headless sim test (no wall-clock sleeps) driving
+  goals, homing and stall/disconnect cases; `MechanismConfig` validation throws on a missing required
+  field or non-finite value at startup.
 - **Retained tests are the model:** `SystemCheckTest`, `AutoChooserTest`, `PositionUtilsTest`,
   `TestWhenCanShootInHubLogic`, `TestShotCalculator`, `TestVision`, `TestShooterStateMachine`,
   `TestIndexer`, `TestTargetSelectionStateMachine`. Keep and expand them; do not rewrite them onto a
@@ -76,7 +84,8 @@ Expected locations from `architecture#17-folder-layout`:
 
 ## Checklist
 
-- [ ] New behavior has a test at the right layer (pure, sim, or golden).
+- [ ] New behavior has a test at the right layer (pure, sim, or golden); mechanism goals, homing and
+      safety contracts each have one, and `MechanismConfig` validation fails loud in a test.
 - [ ] A new state has a golden scenario and, if it commands motion, exactly one of `timeout(...)` or
       `hold()`.
 - [ ] A new SystemCheck metric is an enum value, is in the key-set test, and the generated

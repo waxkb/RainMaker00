@@ -56,7 +56,12 @@ command style, logging, and simulation keep the contracts in §2.
 These contracts are unchanged. Do not relearn or re-litigate them.
 
 - **IO layer pattern.** `XxxIO` interface + `XxxIOInputs` (`@AutoLog`) + per-robot / Sim / Noop
-  implementations. FRC 6328 style.
+  implementations. FRC 6328 style. Single-actuator mechanisms share one `MotorIO` capability with
+  `@AutoLog` inputs and hardware/sim/noop adapters (§7).
+- **Mechanism library.** `frc.robot.lib.mechanism` supplies `MechanismConfig` (one immutable record for a
+  motor mechanism's per-robot numbers), the `MotorIO` capability, and the `RollerMechanism`,
+  `FlywheelMechanism` and `PositionMechanism` bases with named goal enums, bounded live tunables,
+  homing and a standard command set (§7).
 - **Two-layer state system.** "Wanted" state (what commands and the supervisor ask for) versus
   "internal" state (what the machine resolves to).
 - **`ControlState.SUPERSTRUCTURE` / `INDEPENDENT`.** Same enum, same meaning, same tuning workflow.
@@ -87,8 +92,9 @@ One row per retained V1 concept. "Same" means do not change your habits.
 
 | V1 thing | V2 | Change? |
 | --- | --- | --- |
-| `XxxIO` / `XxxIOInputs` / `XxxIOSim` / `XxxIONoop` | identical | **Same** |
-| `Xxx` subsystem with wanted/internal enums | identical enums; transitions move into a `StateMachine` table | **Same idea, new home** |
+| `XxxIO` / `XxxIOInputs` / `XxxIOSim` / `XxxIONoop` (sensor, vision, drivetrain) | identical | **Same** |
+| Hand-rolled motor subsystem with `XxxIO` per mechanism | `MechanismConfig` + `MotorIO` + one of `RollerMechanism` / `FlywheelMechanism` / `PositionMechanism` with a `Goal` enum | **Shared capability** |
+| Per-mechanism `Xxx` subsystem with wanted/internal enums | identical enums; transitions move into a `StateMachine` table | **Same idea, new home** |
 | `ControlState.SUPERSTRUCTURE` / `INDEPENDENT` | identical, propagated by one `ControlBus`, not seven manual lines | **Same enum** |
 | `StateMachineSubsystem<I, IO>` | deleted, replaced by `SubsystemBase` + composed `StateMachine<S>` | **Removed** |
 | `updateState()` / `applyState()` switches | `StateSpec` table entries | **Rewritten** |
@@ -99,6 +105,7 @@ One row per retained V1 concept. "Same" means do not change your habits.
 | Swerve sim assembled from per-module `DCMotorSim`s | `DrivetrainIOSim` drives `SelfControlledSwerveDriveSimulation` (maple-sim) | **Replaced** |
 | No field or game-piece simulation | `SimulatedArena` + season game pieces registered in sim IO | **Added** |
 | `RobotContainer` config switch | replaced by `config/*Config.java`, one file per robot | **Rewritten** |
+| Per-mechanism `subsystems/*/XxxConfigs.java` | that robot's `MechanismConfig` records in `RobotData.mechanisms()`, built in `config/` | **Moved to config** |
 | `Constants.getRobotType()` | `features.contains(Feature.X)` in shared code; `getRobotType()` banned outside `config/` | **Changed** |
 | `Constants.java` CAN IDs | stay in `Constants.java`, now validated at startup | **Same + validated** |
 | `AutoChooser` | same idea, rebuilds options in place, not by recreating the chooser | **Same, fixed** |
@@ -141,9 +148,12 @@ Six rules define V2. Every change is judged against them, and they are enforced 
 ├──────────────────────────────────────────────────────────┤
 │  subsystems/  Xxx  +  composed StateMachine<S>           │  ← behavior
 ├──────────────────────────────────────────────────────────┤
+│  lib/mechanism  MechanismConfig · MotorIO · XxxMechanism │  ← motor mechanisms
+├──────────────────────────────────────────────────────────┤
 │  framework/   StateMachine · StateSpec · TickOrder       │  ← the missing layer
 ├──────────────────────────────────────────────────────────┤
-│  IO layer  XxxIO / Inputs (@AutoLog) / Sim / Noop        │  ← hardware abstraction
+│  IO layer  MotorIO / XxxIO / Inputs (@AutoLog)           │  ← hardware abstraction
+│            Sim / Noop adapters                           │
 ├──────────────────────────────────────────────────────────┤
 │  Hardware                                                │
 └──────────────────────────────────────────────────────────┘
@@ -183,10 +193,10 @@ public interface RobotConfig {
   Optional<String> serialAddress();
   Set<Feature> features();
 
-  /** This robot's calibration records: drivetrain, shooting tables, mechanism tuning. */
+  /** This robot's calibration records: drivetrain, shooting tables, mechanism configs. */
   RobotData data();
 
-  /** Build every mechanism. Absent hardware MUST return a Noop-backed mechanism. */
+  /** Build every mechanism from data() and this robot's IO choices. Absent hardware uses MotorIONoop. */
   SuperStructure createSuperStructure();
 
   DrivetrainIO createDrivetrain();
@@ -217,11 +227,12 @@ public final class CompBotConfig implements RobotConfig {
 | One file per robot in `frc.robot.config`. Adding a robot = new file + one registry line. | No configuration switch to edit, no merge conflicts during build season. |
 | Selection lives in one place: `RobotConfigs.select(Optional<String> serial)`. Unknown serial **throws** with the observed serial in the message. | Eliminates the silent fallback to the wrong robot's CAN IDs and inversions. |
 | `Constants.getRobotType()` and `getRobotType() == WOODBOT` are **banned** outside `frc.robot.config`. | Shared code asks `features().contains(Feature.X)`, not "am I a WoodBot". |
-| Every config constructs every mechanism. Absent hardware ⇒ a Noop IO impl. No null, no omission. | Makes `isNoop()` a config fact and makes all configs structurally identical. |
+| Every config constructs every mechanism. Absent hardware ⇒ a `MotorIONoop` (motor mechanism) or `XxxIONoop` (sensor/vision). No null, no omission. | Makes presence a config fact and makes all configs structurally identical. |
 | `validate()` runs at startup: CAN ID uniqueness per bus, required features present, every declared mechanism constructed, every named command registered. | Turns the CAN-ID checklist item into a runtime assertion. |
 | `RobotType.REPLAY` is produced during replay, not the serial switch. Or delete it. | An enum value nobody can reach is a lie in the logs. |
 | Generated swerve constants are **data only**, in one neutral package. Nothing extends another robot's generated class. | `CommandSwerveDrivetrain` must never import `WoodBotDrivetrain`. |
-| Per-robot numbers live in that robot's **data records**, reached through `RobotConfig.data()`. Nested `Constants.<Robot>Constants` classes and robot-type-switched getters (`getMaxSpeed()`, `getMaxAngularVelocity()`) are deleted. | One place per robot for swerve limits, shooting tables, transforms and mechanism tuning; shared code receives a record, never asks who the robot is. |
+| Per-robot numbers live in that robot's **data records**, reached through `RobotConfig.data()`. Nested `Constants.<Robot>Constants` classes and robot-type-switched getters (`getMaxSpeed()`, `getMaxAngularVelocity()`) are deleted. | One place per robot for swerve limits, shooting tables, transforms and mechanism configs; shared code receives a record, never asks who the robot is. |
+| A motor mechanism's per-robot numbers are its `MechanismConfig` record (§7), held in `RobotData.mechanisms()`. That robot's config file builds it once with `MechanismConfig.builder(...)` (or `.toBuilder()` from another robot's record), registers every CAN ID through `CanMap`, and `validate()` rejects any value the mechanism type requires that was left unset. | The record is the single source for CAN ID, gearing, gains, limits, tolerances, homing and sim plant; no `subsystems/.../XxxConfigs.java` class and no robot-type switch exists. |
 
 ### Robot data records
 
@@ -266,21 +277,24 @@ public final class CanMap {
 }
 ```
 
-Declare every ID through `CanMap`. `validate()` fails at first startup, preventing a brownout.
+Declare every ID through `CanMap`, including follower motors and encoders. `validate()` fails at first
+startup, preventing a brownout.
 
 ---
 
 ## 7. Layer 1: IO layer, hardened
 
-The V1 pattern is retained. V2 tightens two contract leaks and standardizes one outlier.
+The V1 pattern is retained for sensors, vision and drivetrain; single-actuator mechanisms share one
+capability interface. V2 tightens the contract leaks and standardizes the outlier.
 
 | Change | Requirement |
 | --- | --- |
-| `updateInputs` in the interface | **Abstract** on every `XxxIO`. A new implementation that forgets to override it must not compile. `XxxIONoop` overrides it with an explicit empty body. |
+| `updateInputs` in the interface | **Abstract** on every `MotorIO` and every `XxxIO`. A new implementation that forgets to override it must not compile. `MotorIONoop` / `XxxIONoop` override it with an explicit empty body. |
 | `isNoop()` | **Removed** from IO. Presence is a config fact: `mechanism.isPresent()` or `features().contains(...)`. |
+| Single-actuator mechanism IO | One shared `MotorIO` capability for every mechanism with one leader motor (plus followers). Adapters: `MotorIOTalonFX` (hardware), `MotorIOTalonFXSim` (TalonFX sim bridge over a WPILib plant), `MotorIONoop` (absent hardware and replay). The mechanism's numbers come from one `MechanismConfig` record. |
+| Sensor / multi-actuator mechanism IO | One `XxxIO` interface per mechanism, plus `DrivetrainIO` and `VisionIONoop`. A vision-less config must be expressible without nulls. |
 | `IndexerIOInputs` | Nested `@AutoLog` record like every other subsystem. The top-level marker file and `StateMachineSubsystemIO` are deleted. |
-| One `XxxIO` interface per mechanism | Plus `DrivetrainIO` and `VisionIONoop`. A vision-less config must be expressible without nulls. |
-| Control-strategy variants | A mechanism may have more than one implementation of its one `XxxIO` interface when the difference is a control strategy (for example a torque-current PID flywheel and a bang-bang flywheel). The **selection is data** — a `Feature` flag or a field on the robot's data record — never an `if` inside the mechanism or its FSM, and variants nothing selects are deleted. |
+| Control-strategy variants | A mechanism may have more than one implementation when the difference is a control strategy (for example a torque-current PID flywheel and a bang-bang flywheel). The **selection is data** — a `Feature` flag or a field on the robot's data record — never an `if` inside the mechanism or its FSM, and variants nothing selects are deleted. |
 | Strategy facts the FSM must know | If a strategy changes what the FSM may tolerate (a bang-bang flywheel oscillates around setpoint), the fact is exposed as data on the injected record (`boolean bangBang`) and read by the `requires` guard — not by importing the IO class. |
 | Simulation-only physics | Maple-sim is imported only in `*IOSim` and `config/SimConfig`; hardware IO and shared code never import it (§12). |
 | Sim/tunable test hooks in IO | Kept, but **test scenarios** move to `frc.robot.test`; IO contains only physics and injection ports. |
@@ -288,8 +302,25 @@ The V1 pattern is retained. V2 tightens two contract leaks and standardizes one 
 ### The IO invariant
 
 `updateInputs` may only read from hardware (or a physics model) and write into `inputs`. `applyOutputs`
-may only write to hardware. No logic, no state, no decisions. This is a review rule and an
-architecture test (§14.6).
+may only write to hardware. No logic, no state, no decisions — no clamping, no mode selection, no
+soft-limit policy inside IO. This is a review rule and an architecture test (§14.6).
+
+### Single-actuator mechanism library
+
+Every mechanism driven by one leader motor (with any number of followers) uses the vendored
+`frc.robot.lib.mechanism` library and its `MechanismConfig` record; there is no hand-written `XxxIO` for it.
+
+| Piece | Contract |
+| --- | --- |
+| `MechanismConfig` | Immutable record of everything the mechanism needs: CAN ID/bus/followers (IDs from `CanMap`), inversion, brake mode, current limits, `reduction`, `unitsPerRotation` (chosen with `rotations()`, `degrees()` or `meters(drumDiameter)`), gains in mechanism units, gravity type, Motion Magic cruise/acceleration, soft limits, position/velocity tolerance, settle time, starting position, homing volts/position, move timeout, sim plant and its physics parameters. Built once per robot with `MechanismConfig.builder(...)` or derived with `.toBuilder()`. Every field the chosen type requires is set explicitly; `build()` / `RobotConfig.validate()` throws with the field name when one is missing. |
+| Units | Every position, velocity, limit, tolerance and gain in `MechanismConfig` is in mechanism units. The IO adapter converts to and from motor rotations; nothing above the IO layer sees motor rotations. |
+| `MotorIO` | One `@AutoLog` inputs struct (`connected`, fixed-size `followersConnected`, `position`, `velocity`, `appliedVolts`, stator/supply current, temp) and the output set `setVoltage`, `setPosition`, `setVelocity`, `stop`, `resetPosition`, `setGains`, `setSoftLimitsEnabled`. `updateInputs` is abstract. |
+| Adapters | `MotorIOTalonFX` (leader + followers, Slot0/MotionMagic/soft limits from the config), `MotorIOTalonFXSim` (the same TalonFX code over a `SingleJointedArmSim` / `ElevatorSim` / `DCMotorSim` chosen by the config), `MotorIONoop` (absent hardware and replay). The vendor adapter owns unit conversion and status-signal refresh; it makes no decisions. |
+| Mechanism bases | `RollerMechanism` (goal = volts), `FlywheelMechanism` (goal = units/s, tolerance on velocity, zero goal coasts), `PositionMechanism` (goal = position, holds position when no goal is set, homing). Each subclass declares a `Goal` enum implementing `Mechanism.Goal` and nothing else; a mechanism with several control phases keeps a richer `StateMachine<XxxState>` and uses goals as setpoint sources (§8). |
+| Goal enum | Every enum declares a real rest state (`STOW` / `OFF` / `IDLE`) and marks which goals are steady; every goal's value and tuning range live in that robot's `MechanismConfig`, and the mechanism constructor throws if the enum and config disagree. There is no nullable goal. |
+| Homing | A declared `StateSpec` (`HOMING`) with the configured timeout, drive-into-the-hard-stop voltage, home position and stall debounce. A position mechanism with homing configured starts un-homed, raises an `Alert` and refuses motion goals until homed; homing is not a `Commands.print` fallback. |
+| Standard commands | `setGoal(G)` (command) and `requestGoal(G)` (allocation-free coordinator/FSM grant), `goToAndWait(G)`, `runGoal(G)`, `stop()`, `runVoltage(supplier)`, and `home()` for position mechanisms. `goToAndWait` and `home` carry the configured move timeout so they always terminate; `runGoal` / `runVoltage` are never registered as named commands. Named-command registration lives in `commands/XxxCommands` through `NamedCommandManifest` (§11). |
+| Package boundary | `frc.robot.lib.mechanism` (and `frc.robot.lib.util.LoggedTunableNumber`) imports only `frc.robot.framework..` from robot code — no `config`, no `Constants`, no `subsystems`, no `DriverStation`, no `getRobotType()`. Vendor types appear only in `MotorIOTalonFX` / `MotorIOTalonFXSim`; no `com.pathplanner..` import. The tuning flag is injected (`Feature.TUNING`). |
 
 ### Mechanism capability contracts
 
@@ -299,19 +330,22 @@ A mechanism's safety behavior is a declared, tested contract, not an accident of
 | --- | --- |
 | Jam detection | An intake/feeder that can jam detects it from stator current below a speed threshold for a debounce window, enters a reversing state, and retries a **bounded** number of times before latching a stopped state and raising an `Alert`. Attempts are a named constant. |
 | Stall / backoff | A position mechanism that hits a hard stop backs off by a configured amount and does not fight the stall; thresholds and the backoff are named constants in that mechanism's data record. |
+| Homing | A position mechanism that homes declares a `HOMING` StateSpec: timeout, stall-debounce window, drive voltage and hard-stop position come from its `MechanismConfig`. Success resets the encoder and marks the mechanism homed; failure leaves it un-homed and raises an `Alert`. |
 | Debounce and hysteresis | Every edge-triggered condition (ball-fired, underspeed, sensor full/empty) debounces both edges with a named window; a latching sensor is a distinct wanted state from a live-mirroring one, and the difference is in its JavaDoc. |
-| Disconnect fail-safe | When `inputs.connected` is false a mechanism resolves to its **safe direction** (sensor: report the state that stops feeding, not the state that keeps feeding) and raises an `Alert`. The fail-safe state is named in the StateSpec, not a default branch. |
+| Disconnect fail-safe | When `inputs.connected` is false (or a follower reports disconnected) a mechanism resolves to its **safe direction** (sensor: report the state that stops feeding, not the state that keeps feeding) and raises an `Alert`. The fail-safe state is named in the StateSpec, not a default branch. |
 | Soft-limit smoothing | Motion near a soft limit may switch to a slower controlled profile; the switch is a StateSpec transition on a configured proximity, never a hidden `if` in the IO. |
-| Multi-motor inputs | A mechanism with several motors declares `MAX_MOTORS` and uses fixed-size arrays in its inputs; `updateInputs` allocates nothing. |
+| Multi-motor inputs | A mechanism with several motors declares `MAX_MOTORS` / `MAX_FOLLOWERS` and uses fixed-size arrays in its inputs; `updateInputs` allocates nothing. |
 | Sensors | A sensor-only mechanism has the same IO pattern and its wanted state is set **only** by the coordinator (or the owning mechanism's FSM); `INDEPENDENT` skips the coordinator's sensor commands too (§10). |
 | Evidence | Each of the above has a test at the right layer (pure for debounce/hysteresis, sim for stall/jam) or it is not a contract. |
 
 ### Live tuning
 
 Tuning knobs used during practice are `LoggedNetworkNumber` values under `/Tuning/<Mechanism>/<Knob>`,
-read by the owning `*TuneCommand`. Tunables are logged, replayable and bounded to a sane range; they
-are **not** a second configuration path — once a value is settled it moves into that robot's data
-record and the tunable is deleted or left at the record's value.
+read by the owning `*TuneCommand` and gated by `Feature.TUNING`. Tunables are logged, replayable and
+bounded to a range declared in the mechanism's config/tune command; they are **not** a second
+configuration path — once a value is settled it moves into that robot's `MechanismConfig` record and
+the tunable is deleted or left at the record's value. A tuning change applies gains or soft limits
+from a tuning command or `afterScheduler()`, never from `periodic()` or a tick.
 
 ---
 
@@ -405,6 +439,17 @@ public IntakeFSM(/* … */) {
 
 The `switch` is gone. Transitions are data. State names and enums stay the same.
 
+### Mechanism goal states
+
+A single-actuator mechanism's `Goal` enum is its state enum: one `StateSpec` per goal, with `onTick`
+applying the goal value. A goal that commands motion (a position target) declares
+`.timeout(moveTimeoutSeconds, restGoal)` with the timeout from its `MechanismConfig`; a goal that
+intentionally holds a steady output (roller duty, flywheel speed) declares `.hold()`. The enum's rest
+goal (`STOW` / `OFF` / `IDLE`) is the initial state, so there is no nullable goal and `stop()` sets
+wanted to it. A mechanism with several control phases (for example a bang-bang flywheel's
+spinup/hold/underspeed) declares a richer state enum, keeps one `StateMachine<XxxState>`, and
+exposes goals as setpoint sources; it obeys the same table and golden-trace rules.
+
 ### Framework requirements
 
 | Requirement | Contract |
@@ -417,6 +462,7 @@ The `switch` is gone. Transitions are data. State names and enums stay the same.
 | Duplication | There is one `StateMachine` implementation. |
 | Scope | No hierarchical states, parallel regions, or history pseudostates. Want those? Compose a second `StateMachine` from the coordinator, as V1 already does with `ShooterStateMachine` / `TargetSelectionStateMachine`. |
 | State enums | No `switch` on a state enum outside `framework/`. |
+| Goal states | Every mechanism goal has exactly one `StateSpec` and the enum declares a rest goal; `setGoal` / `stop` are `setWanted` on the machine, never a nullable field. |
 
 ### `TransitionContext`
 
@@ -452,7 +498,9 @@ public interface Tickable {
 
 ```java
 public final class RobotClock {
+  public void beginCycle();            // called once per cycle by the scheduler frame
   public double nowSeconds();          // monotonic, injectable in tests
+  public double dtSeconds();           // per-cycle dt; mechanism sim IO sub-steps this
 }
 ```
 
@@ -482,11 +530,14 @@ architecture test asserts `robotPeriodic()` contains exactly these three calls.
 ### Rules
 
 1. **A mechanism's `periodic()` only reads inputs.** It performs `io.updateInputs(inputs)` and logging
-   only. No state resolution, no output writes.
+   only (`Logger.processInputs(logKey, inputs)`). No state resolution, no output writes. `Mechanism`
+   keeps that split: its `tick(nowSeconds)` runs the mechanism's `StateMachine`, applies the resolved
+   state's IO, and honors `ControlState.INDEPENDENT` by returning early.
 2. **Order lives in `TickOrder.ORDER`** — a single list literal. Order must not depend on construction
    order.
-3. **The coordinator tick is the only place a mechanism's state machine is ticked.** Grant to
-   actuation latency is deterministically one cycle.
+3. **The coordinator tick is the only place a mechanism's state machine is ticked.** A mechanism is a
+   `Tickable` on the `MECHANISMS` layer and a member of `ControlBus`; nothing ticks it from
+   `periodic()` or a command. Grant to actuation latency is deterministically one cycle.
 4. **Per-cycle caches are invalidated once, at the top of `beforeScheduler()`** — never inside a
    mechanism, never by a command. A value that must be refreshed per cycle is cleared in exactly one
    place so a cache cannot outlive its cycle inside the tick order (§10 shot cache, §12 drivetrain
@@ -503,7 +554,9 @@ architecture test asserts `robotPeriodic()` contains exactly these three calls.
 Command `requires()` semantics and scheduler interrupts are retained. Mechanisms stay
 `SubsystemBase`s, but do no state work in `periodic()`. `RobotContainer.beforeScheduler()` ticks them
 explicitly (`afterScheduler()` drains their events); `periodic()` is input refresh only. This makes
-order explicit while preserving command behavior.
+order explicit while preserving command behavior. A `Mechanism` from `frc.robot.lib.mechanism` implements
+`Tickable` and `Controllable` directly, so it joins the same tick order and `ControlBus` with no
+adapter.
 
 ---
 
@@ -615,6 +668,7 @@ public final class ShootingCommands {
 | Rule | Rationale |
 | --- | --- |
 | One `XxxCommands` factory class per subsystem or concern. | The command surface becomes discoverable and testable. |
+| Single-actuator mechanisms get their standard command set from `Mechanism`: `setGoal(G)`, `goToAndWait(G)`, `runGoal(G)`, `stop()`, `runVoltage(supplier)`, and `home()` for position mechanisms. `goToAndWait` and `home` carry the configured move timeout so they always terminate; `runGoal` / `runVoltage` are never registered as named commands. Named-command registration lives in `commands/XxxCommands` and goes through `NamedCommandManifest` — never in the mechanism or a vendor library. | One command definition per behavior, bounded by data, and no path-library dependency inside `subsystems/` or `frc.robot.lib`. |
 | **Business logic never lives in a binding lambda.** A binding may only call a factory or set a wanted state. | Bindings cannot become the hidden control path. |
 | `RobotContainer` targets **≤150 lines**: assembly + `driver.bind()`. Split into `Bindings.java` if needed. | Reviewable in one screen. |
 | Every command a BLine path event trigger can invoke goes through `registerNamedCommand(name, cmd)`, which registers the name into a manifest and with BLine's `FollowPath.registerEventTrigger`. | §14.4 asserts every named command terminates. |
@@ -695,6 +749,7 @@ Maple-sim replaces only the swerve plant and adds the field/game-piece world.
 | Config data | `DriveTrainSimulationConfig` is robot data built once in `config/SimConfig` with the same neutral swerve data the hardware drivetrain uses. Never construct it in a loop or in a subsystem constructor. |
 | Ownership | `DrivetrainIOSim` owns the `SwerveDriveSimulation`/`SelfControlledSwerveDriveSimulation` and registers the drivetrain with the arena exactly once. Drive commands forward chassis speeds/module states to it as they do to hardware; `updateInputs` reads simulated pose, measured speeds and gyro into `DrivetrainIOInputs`; `addVisionMeasurement` calls `addVisionEstimation(...)`; `resetPose` calls `setSimulationWorldPose(...)` then `resetOdometry(...)`. No maple-sim type crosses the `DrivetrainIO` boundary. |
 | Game pieces and mechanisms | An intake is an `IntakeSimulation` attached to the simulated drivetrain from its `*IOSim`; a shooter launches season `GamePieceProjectile`s from its `*IOSim`; a game piece on the field is a season `GamePieceOnFieldSimulation`. All numbers (dimensions, launch speed, RPM mapping) come from the robot config/calibration. Game-piece type strings are declared once in the season constants, never inlined. |
+| Mechanism physics | `MotorIOTalonFXSim` swaps the plant for a `SingleJointedArmSim` / `ElevatorSim` / `DCMotorSim` selected by the `MechanismConfig`, keeping the real TalonFX code and its onboard closed loop. It advances the model inside `updateInputs` in sub-steps from the injected per-cycle `RobotClock` dt and writes rotor position/velocity to the `TalonFXSimState`; there is no background thread (`Notifier`) — one deterministic step per cycle. `REPLAY` and absent hardware use `MotorIONoop`; replay constructs no hardware. |
 | One flip implementation | `AllianceFlipUtil` stays the only flip math. `FieldMirroringUtils`, if used at the arena boundary, converts an already-flipped pose; it is never a second flip implementation in shared code. |
 | Reset | The simulation initializes the field with `SimulatedArena.getInstance().resetFieldForAuto()` once at auto reset/auto init; it is a sim-only call. |
 | Observability | Game-piece poses are logged through AdvantageKit: `getGamePiecesArrayByType(type)` → `Logger.recordOutput(...)`, and projectile trajectory callbacks go to the same simulator log prefix. Use AdvantageScope to view the field; no parallel hand-written simulator telemetry. |
@@ -825,16 +880,20 @@ Plain JUnit tests read `.java` sources or bytecode and assert the constitution:
 | Nothing imports `WoodBotDrivetrain`, `CompBotDrivetrain`, or `PracticeBotDrivetrain` except `config/` |
 | `SuperStructure` does not import any `subsystems.*.Xxx` concrete class — only IO/context types |
 | No `switch` on a state enum outside `framework/` (including `case` within `*FSM` files) |
-| Every `XxxIO` has a `*IONoop` class and a `*IOSim` |
+| Every `XxxIO` has a `*IONoop` class and a `*IOSim`; `MotorIO` has `MotorIONoop` and every vendor `MotorIO` adapter (`MotorIOTalonFX`) has a simulation counterpart (`MotorIOTalonFXSim`) |
 | No `Logger.recordOutput("` with an inline literal outside the owning class; keys derive from `logKey` |
-| Every `Tickable` appears in `TickOrder.ORDER` |
-| No `default` implementation of `updateInputs` in any `XxxIO` |
+| Every `Tickable` appears in `TickOrder.ORDER`; every mechanism is registered in `ControlBus` |
+| No `default` implementation of `updateInputs` in any `XxxIO` or `MotorIO` |
+| `frc.robot.lib..` imports no robot package except `frc.robot.framework..`; no vendor type appears outside the adapter classes; no `DriverStation` or `getRobotType()` appears in `frc.robot.lib..`; no `com.pathplanner..` import appears in `frc.robot.lib..` |
+| No `Notifier` or thread creation in any `*IOSim` / `MotorIOTalonFXSim` |
+| Every `MechanismConfig` is validated at startup: required fields set, numeric values finite, CAN IDs registered through `CanMap` |
 | Maple-sim (`org.ironmaple..`) is imported only by `*IOSim`, `config/SimConfig`, and simulation tests |
 | `SimulatedArena.getInstance().simulationPeriodic()` appears only in `Robot.simulationPeriodic()` (or `LoggedRobot.simulationPeriodic()`), never in `robotPeriodic()`/`periodic()` |
 | No source imports `com.pathplanner..`; autos use BLine only |
 | No `getRobotType()` switched limit getters survive (`getMaxSpeed()`, `getMaxAngularVelocity()`); limits come from `RobotConfig.data()` |
 | `Robot.robotPeriodic()` calls exactly `beforeScheduler()`, `CommandScheduler.run()`, `afterScheduler()` in that order |
 | Every `StateSpec` in `*FSM`/mechanism sources declares exactly one of `timeout(...)` or `hold()` |
+| Every live tunable is bounded and keyed under `/Tuning/<Mechanism>/...`; no `setGains` / configurator write appears in `periodic()` or a tick |
 | Every `XxxIO` interface has at most one constraint: no vendor type appears in the interface signature (vendor types are from the adapter only) |
 
 ---
@@ -852,8 +911,8 @@ Plain JUnit tests read `.java` sources or bytecode and assert the constitution:
 | Per-layer loop timing | Drivetrain / vision / coordination / mechanisms, each in milliseconds, recorded in `afterScheduler()` under `Robot/LoopTiming/*`; loop-overrun count is the sum of cycles over threshold. |
 | Log receivers | The `LoggedRobot` runs with the standard AdvantageKit sink order: a `.wpilog` writer to a writable USB stick if present, otherwise the on-robot log directory; the NetworkTables sink; power-distribution logging; and under replay a log reader with a `_sim` output. The power distribution adds real current/brownout data, and an alert fires on a configured brownout threshold. |
 | Deferred NT writes | Camera orientation and similar per-cycle writes use the non-flushing form during the tick and are flushed in `afterScheduler()` (§9). |
-| Tuning keys | Live-tunable values are `LoggedNetworkNumber` under `/Tuning/<Mechanism>/<Knob>` and are therefore recorded and replayable. |
-| Injected clock and game phase | `GamePhase` and the clock come from an injected `RobotClock`, not `DriverStation.getMatchTime()` read in five places. |
+| Tuning keys | Live-tunable values are bounded `LoggedNetworkNumber` values under `/Tuning/<Mechanism>/<Knob>`, gated by `Feature.TUNING`, and are therefore recorded and replayable. Gains and soft-limit writes are applied from a tuning command or `afterScheduler()`, never `periodic()`/tick; settled values move into the robot's `MechanismConfig`. |
+| Injected clock and game phase | `GamePhase` and the clock come from an injected `RobotClock` (with `dtSeconds()` for sim sub-stepping), not `DriverStation.getMatchTime()` read in five places. |
 | Auto state logged | `hasAutoRun` and its consequences are logged. |
 
 AdvantageKit logging in `Robot.java`, `Logger.recordOutput`, `Logger.processInputs`, and the replay
@@ -889,7 +948,7 @@ src/main/java/frc/robot/
 ├── config/                          # NEW — one file per robot
 │   ├── RobotConfig.java
 │   ├── RobotConfigs.java            # serial → config, fail-loud
-│   ├── RobotData.java               # data records: DrivetrainData, ShootingData (§6)
+│   ├── RobotData.java               # data records: DrivetrainData, ShootingData, Mechanisms (§6)
 │   ├── CompBotConfig.java           # one file per robot; each holds that robot's data records
 │   ├── PracticeBotConfig.java
 │   ├── WoodBotConfig.java
@@ -904,13 +963,26 @@ src/main/java/frc/robot/
 │   ├── RobotClock.java
 │   ├── ControlBus.java
 │   └── Feature.java
-├── subsystems/                      # same names, IO pattern retained
-│   ├── Intake/{IntakePivot,IntakeRoller}/…
+├── subsystems/                      # same names, IO pattern retained for sensors/vision
+│   ├── Intake/{IntakePivot,IntakeRoller}/…   # thin Mechanism<Goal> classes
 │   ├── Shooter/{Flywheel,Hood,FlywheelKicker}/…
 │   ├── Indexer/…
 │   ├── HopperRoller/…
-│   ├── HopperSensor/…
+│   ├── HopperSensor/…  (+ XxxIO / Noop / Sim)
 │   └── Vision/…  (+ VisionIONoop)
+├── lib/                             # vendored mechanism library
+│   ├── mechanism/
+│   │   ├── Mechanism.java           # base: logKey, tick, tunables, alerts, standard commands
+│   │   ├── MechanismConfig.java     # per-robot config record + builder + validation
+│   │   ├── MotorIO.java             # @AutoLog inputs + abstract updateInputs + outputs
+│   │   ├── MotorIONoop.java         # absent hardware and replay
+│   │   ├── MotorIOTalonFX.java      # hardware adapter (units, gains, followers)
+│   │   ├── MotorIOTalonFXSim.java   # sim bridge over WPILib plants, stepped per cycle
+│   │   ├── RollerMechanism.java
+│   │   ├── FlywheelMechanism.java
+│   │   └── PositionMechanism.java
+│   └── util/
+│       └── LoggedTunableNumber.java # bounded, replayable /Tuning number
 ├── coordination/                    # renamed from scattered state machines
 │   ├── SuperStructure.java
 │   ├── GameState.java
@@ -953,6 +1025,7 @@ src/test/java/frc/
 ├── architecture/*Test.java
 ├── SystemCheckKeySetTest.java
 ├── NamedCommandFinitenessTest.java
+├── MechanismSimTest.java
 └── (existing tests retained)
 ```
 
@@ -975,16 +1048,18 @@ The retained naming conventions apply. Additions and changes:
 | State machines | A state machine is a `StateMachine<S>` value, not inheritance. No `switch` on a state enum outside `framework/`. |
 | Motion states | Every state that commands motion **must** declare a `timeout(...)`, or `hold()` when it is an intentional indefinite hold (setpoint hold, steady duty). The builder requires exactly one of the two; no state builds without one. |
 | Ordering | Only `TickOrder.ORDER` may express it; the scheduler frame is `beforeScheduler()` → `CommandScheduler.run()` → `afterScheduler()` (§9). |
-| Robot data | Concrete numbers live in robot data records (§6), never as literals in a coordinator or a mechanism class; live tuning is `/Tuning/<Mechanism>/<Knob>` and is replayable. |
+| Robot data | Concrete numbers live in robot data records (§6), never as literals in a coordinator or a mechanism class; live tuning is `/Tuning/<Mechanism>/<Knob>`, bounded, gated by `Feature.TUNING`, and replayable. |
+| Motor mechanisms | Single-actuator mechanisms use `MechanismConfig` + `MotorIO` + one of `RollerMechanism` / `FlywheelMechanism` / `PositionMechanism`; all numbers (including goal values and their tuning ranges) are in the config's mechanism units and only the IO adapter converts. A `Goal` enum declares a rest goal and which goals are steady; `setGoal` / `stop` are `wanted` states on the mechanism's `StateMachine`. |
+| Library boundary | `frc.robot.lib.mechanism` imports only `frc.robot.framework..` from robot code; its hardware/sim/noop adapters own vendor types; it never imports `config`, `Constants`, `com.pathplanner..`, or reads `DriverStation`. |
 | Robot differences | `Feature` flags and `RobotConfig`, never `getRobotType()`. A control-strategy difference is data, never a branch inside a mechanism or FSM. |
-| `isNoop()` | Not on the IO interface. Config decides whether a mechanism exists. |
-| IO contracts | `updateInputs` is abstract. Implementations may not contain logic. One interface per mechanism; a strategy variant is a second implementation selected by data. |
+| `isNoop()` | Not on any IO interface. Config decides whether a mechanism exists. |
+| IO contracts | `updateInputs` is abstract on `MotorIO` and every `XxxIO`. Implementations may not contain logic. One shared `MotorIO` for single-actuator mechanisms; one `XxxIO` per sensor/vision mechanism; a strategy variant is a second implementation selected by data. |
 | Subsystem `periodic()` | Input refresh and logging only. No state resolution, no output writes. |
-| Commands | Business logic lives in `commands/XxxCommands`. A binding may not contain an `if`. |
+| Commands | Business logic lives in `commands/XxxCommands`. A binding may not contain an `if`. Named-command registration goes through `NamedCommandManifest`; a library or subsystem never registers named commands itself. |
 | Logging keys | Derived from `logKey`; transitions logged as events; the key hierarchy is documented once in `docs/LoggingOrganization.md`. |
-| Simulation | Maple-sim lives only in `*IOSim`, `config/SimConfig`, and tests; the arena ticks only from `Robot.simulationPeriodic()`; `AllianceFlipUtil` remains the only flip. |
+| Simulation | Maple-sim lives only in `*IOSim`, `config/SimConfig`, and tests; the arena ticks only from `Robot.simulationPeriodic()`; mechanism physics steps once per cycle from the injected clock with no background thread; `AllianceFlipUtil` remains the only flip. |
 | Paths and baselines | Looked up through a manifest/enum, never concatenated strings. Baselines are generated from capture logs by the script, never hand-edited. |
-| Startup | Unknown serial, duplicate CAN ID, missing path, missing baseline, or a placeholder camera/calibration value: throw or `Alert`. Never silently default. |
+| Startup | Unknown serial, duplicate CAN ID, missing path, missing baseline, missing required `MechanismConfig` field, or a placeholder camera/calibration value: throw or `Alert`. Never silently default. |
 | Dead code | Deleting is part of the PR. `TunerConstants.java`, unused Noops, unused IO impls, unselected control-strategy variants, `PathProvider`, `PathPlanner` scripts, and `REPLAY` are the opening sweep. |
 | `Constants.java` | Infrastructure only (CAN buses, log directories, PDH id). No logic, no per-robot numbers, no robot-type switch. `AUTO_WINNER` mutable static is removed. |
 
@@ -1007,6 +1082,20 @@ The retained naming conventions apply. Additions and changes:
 
 ## 20. Definition of done
 
+- [ ] Every single-actuator mechanism uses `MechanismConfig` + `MotorIO` + one of `RollerMechanism`
+      / `FlywheelMechanism` / `PositionMechanism`; its per-robot numbers live in that robot's
+      `RobotData.mechanisms()`; no `subsystems/**/XxxConfigs.java` class or robot-type switch exists.
+- [ ] `MotorIO.updateInputs` is abstract; `MotorIONoop` exists; `REPLAY` and absent hardware use
+      `MotorIONoop`; no `Notifier` or background thread exists in any sim IO.
+- [ ] Every mechanism goal is a `StateSpec` with exactly one of `timeout(...)` / `hold()`; `HOMING`
+      and `HOLD` are `StateSpec`s; `goToAndWait` and `home` terminate via the configured move timeout;
+      every mechanism has a declared rest goal and no nullable goal.
+- [ ] Every mechanism is registered in `ControlBus` and `TickOrder.ORDER`; its `tick` honors
+      `INDEPENDENT`; named commands are registered in `commands/XxxCommands` through
+      `NamedCommandManifest`.
+- [ ] `frc.robot.lib.mechanism` imports no robot package except `frc.robot.framework..`, owns no PathPlanner import, and reads no
+      `DriverStation`; live tunables are bounded, keyed `/Tuning/<Mechanism>/...`, gated by
+      `Feature.TUNING`, and settled values live in the robot's `MechanismConfig`.
 - [ ] `StateMachine<S>` + `StateSpec<S>` exist in `framework/` and are the only implementation of a
       state machine in the repo.
 - [ ] No mechanism hand-rolls wanted/current/previous; no `switch` on a state enum outside
@@ -1029,7 +1118,9 @@ The retained naming conventions apply. Additions and changes:
       manifest; broken autos are excluded; no `"!!!NO PATH!!!"` path is reachable.
 - [ ] SystemCheck keys are enums; a test asserts the factory's key set equals the generated table; unevaluated metrics raise an alert; the baseline table is generated from CAPTURE logs by the script (never hand-edited), the generator emits enum keys, and `docs/system-check-baselines.md` states the table's current state.
 - [ ] `AllianceFlipUtil` is the only flip; `FieldConstants` lookups are checked and own the season element geometry; zone predicates live only in `PositionUtils`.
-- [ ] Mechanism capability contracts from §7 (jam with bounded retries, stall backoff, debounce/hysteresis, disconnect fail-safe, soft-limit smoothing) are each declared in a StateSpec and tested at the right layer.
+- [ ] Mechanism capability contracts from §7 (jam with bounded retries, stall backoff, homing,
+      debounce/hysteresis, disconnect fail-safe, soft-limit smoothing) are each declared in a
+      StateSpec and tested at the right layer.
 - [ ] Any control-strategy variant (e.g. bang-bang flywheel) is selected by data, the FSM learns the strategy fact from the injected record, and unselected variants are deleted.
 - [ ] CI runs build, test, format, a **non-empty** sim auto that fails hard and runs headless, the named-command test, the architecture tests, the Python tooling suite, the docs-kit check, and a real coverage ratchet (`jacocoTestCoverageVerification`).
 - [ ] Maple-sim is installed as a vendordep; `SimConfig` owns `DriveTrainSimulationConfig`,
@@ -1071,7 +1162,7 @@ Answer before the config shape is finalized; they change that shape.
    `config/*Config` so each robot can express a different pipeline. Proposal is simpler; confirm.
 7. **Maple-sim scope per robot.** Do all three robots get full intake/projectile game-piece
    simulation, or only the competition robot? Proposal: every config gets the drivetrain arena;
-   game-piece mechanisms are simulated wherever the mechanism exists (absent hardware is Noop IO).
+   game-piece mechanisms are simulated wherever the mechanism exists (absent hardware uses `MotorIONoop` / `XxxIONoop`).
 8. **Where do per-robot numbers live?** Proposal: robot data records returned by `RobotConfig.data()`
    (§6), with shot tables as `ShootingData`. Is there a second data record family (for example a
    mechanism-tuning record per mechanism) or is one `ShootingData` + `DrivetrainData` enough for the
@@ -1079,3 +1170,7 @@ Answer before the config shape is finalized; they change that shape.
 9. **Which mechanism capability contracts apply?** §7 names jam/stall/debounce/fail-safe/soft-limit as
    the contract set. Confirm each against the 2027 mechanisms so no mechanism ships a safety behavior
    that is neither declared nor tested.
+10. **How is the vendored mechanism library synced?** Proposal: `frc.robot.lib.mechanism` and
+    `frc.robot.lib.util.LoggedTunableNumber` are vendored from the template repository with the upstream
+    commit recorded in a repo note, and any local hardening lives in that copy with a test; upstream
+    changes are pulled deliberately, never silently. Confirm the sync rule.

@@ -1,10 +1,13 @@
 // TEMPLATE — config/SimConfig.java
 // Copy to: src/main/java/frc/robot/config/SimConfig.java
-// Governing spec: docs/architecture/architecture.md §6, §12 ("Simulation with maple-sim"), §18
+// Governing spec: docs/architecture/architecture.md §6, §12 ("Simulation with maple-sim", "Mechanism
+// physics"), §18
 // GUIDE: the one simulation-only RobotConfig (RobotConfigs.SIM). It owns this robot's maple-sim
 // drivetrain data and returns simulation IO implementations. Maple-sim imports are legal here and
-// in *IOSim only. Every concrete number (geometry, motors, mass, gear ratios) comes from this
-// robot's configuration record — never from another robot's generated constants.
+// in *IOSim only. Every concrete number (geometry, motors, mass, gear ratios, mechanism sim plants)
+// comes from this robot's configuration record — never from another robot's generated constants.
+// Motor mechanisms use MotorIOTalonFXSim, which steps the WPILib plant inside updateInputs from the
+// injected per-cycle dt (no Notifier/thread). REPLAY uses MotorIONoop, never a sim or hardware IO.
 package frc.robot.config;
 
 import static edu.wpi.first.units.Units.Inches;
@@ -13,10 +16,16 @@ import static edu.wpi.first.units.Units.Kilograms;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.system.plant.DCMotor;
+import frc.robot.config.RobotData.Mechanisms;
 import frc.robot.coordination.SuperStructure;
 import frc.robot.drivetrain.DrivetrainIO;
 import frc.robot.drivetrain.DrivetrainIOSim;
 import frc.robot.framework.Feature;
+import frc.robot.framework.RobotClock;
+import frc.robot.lib.mechanism.MechanismConfig;
+import frc.robot.lib.mechanism.MotorIO;
+import frc.robot.lib.mechanism.MotorIONoop;
+import frc.robot.lib.mechanism.MotorIOTalonFXSim;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
@@ -46,7 +55,11 @@ public final class SimConfig implements RobotConfig {
               Inches.of(/* configured bumper length */ 30),
               Inches.of(/* configured bumper width */ 30));
 
-  public SimConfig() {
+  /** The one injected clock; its per-cycle dt drives mechanism sim sub-stepping. */
+  private final RobotClock clock;
+
+  public SimConfig(RobotClock clock) {
+    this.clock = clock;
     // Fail loud at construction (architecture#6), same as every robot config.
     validate();
   }
@@ -69,10 +82,28 @@ public final class SimConfig implements RobotConfig {
   }
 
   @Override
+  public RobotData data() {
+    // GUIDE: the simulated robot's calibration records — the same data records as its real config
+    // (including Mechanisms built with the same builder calls), or a dedicated sim robot data
+    // record. Never empty tables; validate() must fail loud on a placeholder.
+    throw new UnsupportedOperationException("TODO: return the simulated robot's RobotData");
+  }
+
+  @Override
   public SuperStructure createSuperStructure() {
     // GUIDE: mirror the competition config's assembly, but every mechanism is constructed with its
-    // *IOSim, not hardware IO (same GameState, FSMs, ShotCalculator and ControlBus).
+    // sim IO from motorIOSim(...) instead of MotorIOTalonFX (same GameState, FSMs, ShotCalculator
+    // and ControlBus).
+    Mechanisms m = data().mechanisms();
+    // Xxx xxx = new Xxx(m.xXx(), motorIOSim(m.xXx()), this::gamePhase);
     throw new UnsupportedOperationException("TODO: assemble the superstructure with simulation IO");
+  }
+
+  /** SIM IO selection: TalonFX sim bridge over the config's WPILib plant, or Noop when absent. */
+  private MotorIO motorIOSim(MechanismConfig config) {
+    return config.installed
+        ? new MotorIOTalonFXSim(config, () -> clock.dtSeconds())
+        : new MotorIONoop();
   }
 
   @Override
@@ -91,6 +122,6 @@ public final class SimConfig implements RobotConfig {
   public void validate() {
     CanMap.validate();
     // GUIDE: same startup checks as every robot config — required features present, every declared
-    // mechanism constructed, every named command registered.
+    // mechanism constructed, every MechanismConfig valid, every named command registered.
   }
 }

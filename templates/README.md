@@ -9,7 +9,8 @@ Templates exist for the things a robot repo repeatedly creates:
 
 - the framework layer (built once per repo);
 - a new robot config and its data;
-- a new mechanism vertical slice (IO → Sim/Noop/Hardware → context → state machine);
+- the mechanism library (vendored once) and a new mechanism (config record + Goal enum + state
+  machine), plus the sensor/vision IO slice;
 - coordination machines, game facts, commands, and manifests;
 - drivetrain/vision boundaries and checked geometry;
 - the maple-sim simulation layer (drivetrain/arena config, game-piece sim, sim-auto test);
@@ -76,41 +77,78 @@ config/RobotConfigs.java.template  -> src/main/java/frc/robot/config/RobotConfig
 ```
 
 Adding a robot is **one new `*Config.java` plus one line in `RobotConfigs`**. Every config builds
-every mechanism; absent hardware gets a Noop IO. `validate()` and `RobotConfigs.select()` fail loud.
-Per-robot numbers live in that robot's `RobotData` records (`DrivetrainData`, `ShootingData`),
-reached through `RobotConfig.data()` — no nested `Constants.<Robot>Constants` classes and no
-robot-type-switched getters. Empty/placeholder tables fail construction. Governing spec: §6
-(`architecture#robot-data-records`).
+every mechanism; absent hardware gets `MotorIONoop` (motor mechanism) or `XxxIONoop` (sensor/vision).
+`validate()` and `RobotConfigs.select()` fail loud. Per-robot numbers live in that robot's
+`RobotData` records (`DrivetrainData`, `ShootingData`, `Mechanisms`), reached through
+`RobotConfig.data()` — no nested `Constants.<Robot>Constants` classes and no robot-type-switched
+getters. Empty/placeholder tables and incomplete `MechanismConfig`s fail construction. Governing
+spec: §6 (`architecture#robot-data-records`).
 
-### 2 — New mechanism vertical slice
+### 2 — Mechanism library and a new mechanism
 
-Copy this cluster for one mechanism, then register it in the config, `ControlBus`, and `TickOrder`.
-A budget of one `StateSpec` per state and one timeout per motion state.
+Vendor the mechanism library once, then each single-actuator mechanism is a `MechanismConfig`
+record in `config/` plus a tiny `Mechanism<Goal>` class:
 
 ```text
-subsystems/XxxIO.java.template         -> .../subsystems/Xxx/XxxIO.java
-subsystems/XxxIOHardware.java.template -> .../subsystems/Xxx/XxxIOHardware.java  (or a vendor-named impl)
-subsystems/XxxIOSim.java.template      -> .../subsystems/Xxx/XxxIOSim.java
-subsystems/XxxIONoop.java.template     -> .../subsystems/Xxx/XxxIONoop.java
-subsystems/XxxContext.java.template    -> .../subsystems/Xxx/XxxContext.java
-subsystems/Xxx.java.template           -> .../subsystems/Xxx/Xxx.java
+lib/mechanism/MechanismConfig.java.template    -> .../lib/mechanism/MechanismConfig.java   (once)
+lib/mechanism/Mechanism.java.template          -> .../lib/mechanism/Mechanism.java          (once)
+lib/mechanism/MotorIO.java.template            -> .../lib/mechanism/MotorIO.java            (once)
+lib/mechanism/MotorIONoop.java.template        -> .../lib/mechanism/MotorIONoop.java        (once)
+lib/mechanism/MotorIOTalonFX.java.template     -> .../lib/mechanism/MotorIOTalonFX.java     (once)
+lib/mechanism/MotorIOTalonFXSim.java.template  -> .../lib/mechanism/MotorIOTalonFXSim.java  (once)
+lib/mechanism/RollerMechanism.java.template    -> .../lib/mechanism/RollerMechanism.java    (once)
+lib/mechanism/FlywheelMechanism.java.template  -> .../lib/mechanism/FlywheelMechanism.java  (once)
+lib/mechanism/PositionMechanism.java.template  -> .../lib/mechanism/PositionMechanism.java  (once)
+lib/util/LoggedTunableNumber.java.template     -> .../lib/util/LoggedTunableNumber.java     (once)
+
+subsystems/Xxx.java.template                   -> .../subsystems/Xxx/Xxx.java        (thin Mechanism<Goal>)
+subsystems/XxxContext.java.template            -> .../subsystems/Xxx/XxxContext.java (rich multi-phase FSM only)
 ```
 
-Rules baked into the templates (spec §7–§9): `updateInputs` is abstract on IO, no `isNoop()`, no
-logic in IO, `periodic()` only refreshes inputs/logs, the `StateMachine<S>` lives in the mechanism
-and is ticked only by the orchestration, `INDEPENDENT` skips it, log keys derive from `logKey`, and
-transitions are logged as events. Every state declares **exactly one** of `timeout(...)` or `hold()`
-(a deliberate indefinite hold — flywheel at setpoint, roller at steady duty).
+Every per-robot number for a single-actuator mechanism lives in that robot's `MechanismConfig`
+under `RobotData.mechanisms()`: CAN IDs/bus/followers (IDs through `CanMap`), gearing,
+`rotations()`/`degrees()`/`meters(drumDiameter)`, gains, Motion Magic, soft limits, tolerances,
+settle time, move timeout, homing voltage/position/timeout/stall, goal values and their tuning
+ranges, and the sim plant. `MechanismConfig.build()` throws naming any field the chosen type still
+needs — no sample defaults. Pick the base: `RollerMechanism` (volts), `FlywheelMechanism` (units/s),
+`PositionMechanism` (position units, homing). A mechanism with several control phases (bang-bang
+flywheel spinup/hold/underspeed, intake interlock) keeps its own `StateMachine<XxxState>` and
+`XxxContext` and uses goals as setpoint sources.
 
-**Control-strategy variants** (spec §7): one `XxxIO` interface per mechanism; a second implementation
-chosen by a `Feature` flag or a robot-data field (e.g. bang-bang flywheel) is data-selected, never an
-`if` inside the mechanism/FSM. Strategy facts the FSM needs (`bangBang` oscillation tolerance) come in
-through the injected record. Delete variants nothing selects.
+Rules baked into the templates (spec §7–§9): `updateInputs` is abstract on `MotorIO` and every
+`XxxIO`; no `isNoop()`; no logic or clamping in IO; `periodic()` only refreshes inputs and logs
+(`Logger.processInputs(logKey, inputs)`); the mechanism's `tick(now)` ticks its `StateMachine`,
+applies the resolved state's IO, honors `ControlState.INDEPENDENT`, and is registered in
+`ControlBus` and `TickOrder`; transitions are logged as events in `afterScheduler()`; a `Goal` enum
+declares a rest goal and which goals are steady, with every goal's value in the robot's config
+record (no nullable goal); every goal `StateSpec` declares exactly one of `timeout(...)` / `hold()`;
+homing and hold are `StateSpec`s with thresholds from the config record.
+
+**Sensor and multi-actuator mechanisms** keep the per-mechanism IO slice:
+
+```text
+subsystems/SensorXxxIO.java.template            -> .../subsystems/SensorXxx/SensorXxxIO.java
+subsystems/SensorXxxIOHardware.java.template    -> .../subsystems/SensorXxx/SensorXxxIOHardware.java
+subsystems/SensorXxxIOSim.java.template         -> .../subsystems/SensorXxx/SensorXxxIOSim.java
+subsystems/SensorXxxIONoop.java.template        -> .../subsystems/SensorXxx/SensorXxxIONoop.java
+```
+
+**Control-strategy variants** (spec §7): a second IO implementation (e.g. bang-bang flywheel) is
+selected by a `Feature` flag or a robot-data field, never an `if` inside the mechanism/FSM. Strategy
+facts the FSM needs (`bangBang` oscillation tolerance) come in through the injected record. Delete
+variants nothing selects.
 
 **Mechanism capability contracts** (spec §7 `architecture#mechanism-capability-contracts`): jam
-detection with bounded retries, stall backoff, debounced edges, disconnect fail-safe to the safe
-direction, soft-limit smoothing, fixed-size multi-motor inputs — each a declared StateSpec/data fact
-with a test.
+detection with bounded retries, stall backoff, homing, debounced edges, disconnect fail-safe to the
+safe direction, soft-limit smoothing, fixed-size multi-motor inputs — each a declared StateSpec/data
+fact with a test.
+
+**Named commands** are registered in `commands/XxxCommands` through `NamedCommandManifest` (never in
+the mechanism or library, never PathPlanner); `goToAndWait` and `home` carry the configured move
+timeout, and `runGoal`/`runVoltage` are not named commands. **Tuning** is bounded
+`LoggedNetworkNumber` under `/Tuning/<Mechanism>/...`, gated by `Feature.TUNING`; gain/soft-limit
+writes apply from a tuning command or `afterScheduler()`, never `periodic()`/tick; settled values
+move into the robot's `MechanismConfig`.
 
 ### 3 — Coordination, game facts, commands
 
@@ -148,7 +186,7 @@ utils/FieldConstants.java.template        -> .../utils/FieldConstants.java
 
 Maple-sim is installed as `vendordeps/maple-sim.json` from the upstream vendordep URL; it layers
 alongside WPILib simulation and AdvantageKit, keeping WPILib mechanism plants (`SingleJointedArmSim`,
-`FlywheelSim`) and PhotonVision simulation. `config/SimConfig` builds the robot's
+`ElevatorSim`, `DCMotorSim`, `FlywheelSim`) and PhotonVision simulation. `config/SimConfig` builds the robot's
 `DriveTrainSimulationConfig` once with neutral swerve data and returns `DrivetrainIOSim`;
 `DrivetrainIOSim` registers one `SelfControlledSwerveDriveSimulation` with `SimulatedArena` and
 exposes the sim controls. `Robot.simulationPeriodic()` is the one arena tick (never in
@@ -161,9 +199,13 @@ public void simulationPeriodic() {
 }
 ```
 
-Intake/projectile game-piece simulation lives in the owning `*IOSim` (see the GUIDE in
-`subsystems/XxxIOSim.java.template`), and `resetFieldForAuto()` runs at auto init. Maple-sim imports
-stay in `*IOSim`, `config/SimConfig`, and tests.
+Mechanism physics (motor mechanisms) lives in `MotorIOTalonFXSim`: it selects the WPILib plant
+from the `MechanismConfig`, keeps the real TalonFX onboard closed loop, and steps the model inside
+`updateInputs` in sub-steps from the injected per-cycle `RobotClock` dt — no `Notifier`/thread. An
+intake/projectile game-piece simulation lives in the owning `*IOSim` (see the GUIDE in
+`subsystems/SensorXxxIOSim.java.template`), and `resetFieldForAuto()` runs at auto init. `REPLAY`
+and absent hardware use `MotorIONoop`/`SensorXxxIONoop`; replay constructs no hardware. Maple-sim
+imports stay in `*IOSim`, `config/SimConfig`, and tests.
 
 The real drivetrain hardware adapter (`DrivetrainIOTalonFX`) and per-camera `VisionIO`
 implementations follow the vendor wiring in the reference project; generated swerve constants are
@@ -217,13 +259,18 @@ tests/coordination/XxxFSMGoldenTest.java.template -> src/test/java/frc/coordinat
 tests/coordination/GameStateTest.java.template    -> src/test/java/frc/coordination/GameStateTest.java
 tests/architecture/ArchitectureTest.java.template -> src/test/java/frc/architecture/ArchitectureTest.java
 tests/SimulationAutoTest.java.template            -> src/test/java/frc/SimulationAutoTest.java
+tests/MechanismSimTest.java.template              -> src/test/java/frc/MechanismSimTest.java
 tests/NamedCommandFinitenessTest.java.template    -> src/test/java/frc/NamedCommandFinitenessTest.java
 tests/SystemCheckKeySetTest.java.template         -> src/test/java/frc/SystemCheckKeySetTest.java
 scenarios/xxx_fsm.txt.template                    -> src/test/java/frc/scenarios/xxx_fsm.txt
 ```
 
-Every state machine gets a golden trace; every test in §14.1–§14.6 is a gate, not a log line. The
-architecture tests read sources/bytecode and enforce the constitution. Governing spec: §14, §20.
+Every state machine gets a golden trace (including each mechanism's goal machine); `MechanismSimTest`
+is a stepped, fake-clock, headless test of goals, homing, stall and disconnect; every test in
+§14.1–§14.6 is a gate, not a log line. The architecture tests read sources/bytecode and enforce the
+constitution (including the mechanism library's import boundary, abstract `updateInputs`, no
+threads in sim IO, `MechanismConfig` built only in `config/`, and no configurator writes in
+`periodic()`/tick). Governing spec: §14, §20.
 
 ## Template map (what checks what)
 
@@ -234,7 +281,9 @@ architecture tests read sources/bytecode and enforce the constitution. Governing
 | `framework/Feature`, `ControlState`, `Controllable`, `ControlBus` | §6, §10 | `ControlBusTest`, architecture tests |
 | `config/RobotData`, `config/*` | §6 (`architecture#robot-data-records`) | uncalibrated value fails construction, architecture tests |
 | `config/SimConfig` | §6, §12 | `CanMap.validate()` at startup, architecture tests |
-| `subsystems/Xxx*` | §7–§9 | IO-shape architecture assertions, golden tests |
+| `lib/mechanism/*`, `lib/util/LoggedTunableNumber` | §7 (`architecture#single-actuator-mechanism-library`), §15 | architecture tests (import boundary, abstract `updateInputs`, no sim threads), `MechanismSimTest`, config-validation tests |
+| `subsystems/Xxx` (mechanism) | §7–§9 (`architecture#mechanism-goal-states`) | goal golden trace, `MechanismSimTest`, `ControlBusTest`, `TickOrderTest` |
+| `subsystems/SensorXxxIO*` | §7–§9 | IO-shape architecture assertions |
 | `coordination/XxxFSM`, `SuperStructure` | §8, §10 | golden traces, `ControlBusTest` |
 | `coordination/GameState` | §10, §16 | `GameStateTest` |
 | `commands/XxxCommands` | §11 | `NamedCommandFinitenessTest` |
@@ -250,7 +299,9 @@ architecture tests read sources/bytecode and enforce the constitution. Governing
 The spec keeps these from the existing reference code; there is nothing new to skeleton:
 `ShotCalculator` (it has a written contract in §10 but its equations stay in the reference),
 `PositionUtils`, `AllianceFlipUtil`, `AutoChooser` (fix in place), the existing `SystemCheck` runner,
-and retained vendor wiring (`TalonFX`/`SparkFlex`/PhotonVision setup) beyond the IO contracts. Season
+and retained vendor wiring (`TalonFX`/`SparkFlex`/PhotonVision setup) beyond the IO contracts. The
+mechanism library templates (`lib/mechanism/*`, `lib/util/LoggedTunableNumber`) carry the contract
+shells for the vendored copy; keep the upstream commit and any local delta in a repo note. Season
 geometry (`FieldConstants` values), per-camera adapters, and `BLine` path generation stay in their
 existing owner files, not in this template tree. The maple-sim vendordep JSON
 (`vendordeps/maple-sim.json`, installed from upstream) and season game-piece subclasses stay in the
@@ -261,7 +312,17 @@ robot repo's own configuration/wiring. The scheduler frame (`beforeScheduler()` 
 
 - [ ] Replace every `Xxx`/`xxx`, drop `.template`, delete `GUIDE:` comments.
 - [ ] Every concrete number came from this robot's configuration record or calibration.
-- [ ] `updateInputs` stays abstract on IO; no `isNoop()`; no logic/state/outputs in `periodic()`.
+- [ ] `updateInputs` stays abstract on `MotorIO` and `XxxIO`; no `isNoop()`; no logic/state/outputs
+      in `periodic()`; no clamping/mode selection in IO.
+- [ ] A single-actuator mechanism has its `MechanismConfig` in the robot's `RobotData.mechanisms()`
+      (built in `config/`), uses `MotorIO` + `RollerMechanism`/`FlywheelMechanism`/`PositionMechanism`,
+      declares a rest goal and a `StateSpec` per goal with exactly one of `timeout(...)`/`hold()`, and
+      has a golden trace + `MechanismSimTest` coverage.
+- [ ] Homing and hold are `StateSpec`s with thresholds from the config record; `goToAndWait`/`home`
+      are bounded by the configured move timeout; named commands are registered in
+      `commands/XxxCommands` through `NamedCommandManifest`.
+- [ ] Sim IO steps physics inside `updateInputs` from the injected clock dt with no `Notifier`/thread;
+      `REPLAY` and absent hardware use `MotorIONoop`.
 - [ ] Every motion-commanding state has exactly one of `timeout(Duration, safeState)` or `hold()`.
 - [ ] Per-robot numbers came from that robot's `RobotData` record, not a literal or a robot-type switch.
 - [ ] Any control-strategy variant is data-selected; strategy facts the FSM needs come via the record.
@@ -271,6 +332,8 @@ robot repo's own configuration/wiring. The scheduler frame (`beforeScheduler()` 
 - [ ] New tickable registered once in `TickOrder.ORDER`/sorting.
 - [ ] New named command registered in `NamedCommandManifest` and covered by the finiteness test.
 - [ ] No `com.pathplanner..` import; BLine is the only path library.
+- [ ] `frc.robot.lib..` imports no robot package except `frc.robot.framework..`, no `DriverStation`,
+      no `getRobotType()`, and no vendor type outside its adapters.
 - [ ] Maple-sim imports live only in `*IOSim`/`config/SimConfig`/tests; `DrivetrainIOSim` registers
       one simulated drivetrain with `SimulatedArena`; the arena ticks only from
       `Robot.simulationPeriodic()`; the named-auto sim test fails hard below 1 m.

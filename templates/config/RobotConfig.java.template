@@ -22,11 +22,12 @@ public interface RobotConfig {
 
   /**
    * This robot's calibration records (architecture#robot-data-records): drivetrain limits + neutral
-   * swerve data, shot/pass tables, mechanism tolerances. Consumers take only the record they need.
+   * swerve data, shot/pass tables, and `Mechanisms` — one MechanismConfig per motor mechanism.
+   * Consumers take only the record they need.
    */
   RobotData data();
 
-  /** Build every mechanism. Absent hardware MUST return a Noop-backed mechanism. */
+  /** Build every mechanism from data() and this robot's IO choices. Absent hardware uses MotorIONoop. */
   SuperStructure createSuperStructure();
 
   DrivetrainIO createDrivetrain();

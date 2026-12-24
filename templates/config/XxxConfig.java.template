@@ -1,13 +1,16 @@
 // TEMPLATE — config/XxxConfig.java
 // Copy to: src/main/java/frc/robot/config/<Robot>Config.java  (one file per robot; Xxx = robot name)
-// Governing spec: docs/architecture/architecture.md §6, §16, §18
-// GUIDE: e.g. CompBotConfig. Every concrete number (CAN ID, gain, limit) comes from this robot's
-// configuration record/calibration — never copy one from another robot or a template default.
-// GUIDE: `Mechanism` below is an example mechanism class; repeat the pattern for every mechanism
-// this robot owns, so every config constructs every mechanism.
+// Governing spec: docs/architecture/architecture.md §6, §7 ("Single-actuator mechanism library"), §16, §18
+// GUIDE: e.g. CompBotConfig. Every concrete number (CAN ID, gain, limit, tolerance, homing, sim
+// plant) comes from this robot's configuration record/calibration — never copy one from another
+// robot or a template default. The MechanismConfig records returned by data().mechanisms() are the
+// single source for that mechanism's numbers; this file builds them once with
+// MechanismConfig.builder(...) (or .toBuilder() from another robot's record) and declares every CAN
+// ID, including followers, through CanMap.
 package frc.robot.config;
 
 import frc.robot.config.RobotData.DrivetrainData;
+import frc.robot.config.RobotData.Mechanisms;
 import frc.robot.config.RobotData.ShootingData;
 import frc.robot.coordination.GameState;
 import frc.robot.coordination.ShotCalculator;
@@ -18,10 +21,12 @@ import frc.robot.drivetrain.DrivetrainIONoop;
 import frc.robot.framework.ControlBus;
 import frc.robot.framework.Feature;
 import frc.robot.framework.GamePhase;
-import frc.robot.subsystems.Mechanism.Mechanism;
-import frc.robot.subsystems.Mechanism.MechanismIO;
-import frc.robot.subsystems.Mechanism.MechanismIOHardware;
-import frc.robot.subsystems.Mechanism.MechanismIONoop;
+import frc.robot.framework.RobotClock;
+import frc.robot.lib.mechanism.MechanismConfig;
+import frc.robot.lib.mechanism.MotorIO;
+import frc.robot.lib.mechanism.MotorIONoop;
+import frc.robot.lib.mechanism.MotorIOTalonFX;
+import frc.robot.subsystems.Xxx.Xxx;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -47,21 +52,23 @@ public final class XxxConfig implements RobotConfig {
 
   @Override
   public Set<Feature> features() {
-    // GUIDE: only flags shared code asks about; absent mechanical hardware is a Noop below.
-    // A control-strategy difference (e.g. a bang-bang flywheel) is a flag here or a field on the
-    // robot's data record — never an `if` inside the mechanism or its FSM (§7).
+    // GUIDE: only flags shared code asks about. Absent mechanical hardware is a notInstalled()
+    // MechanismConfig built with MotorIONoop below. A control-strategy difference (e.g. a bang-bang
+    // flywheel) is a flag here or a field on the robot's data record — never an `if` inside the
+    // mechanism or its FSM (§7).
     return EnumSet.of(Feature.KICKER);
   }
 
   @Override
   public RobotData data() {
-    // GUIDE: this robot's calibration records — swerve limits, shot/pass tables, transforms.
-    // Every number comes from this robot's calibration record; empty tables must fail here (§6).
-    RobotData.DrivetrainData drivetrain =
-        new RobotData.DrivetrainData(
+    // GUIDE: this robot's calibration records — swerve limits, shot/pass tables, transforms, and
+    // each mechanism's MechanismConfig. Every number comes from this robot's calibration record;
+    // empty tables and missing required fields must fail here (§6).
+    DrivetrainData drivetrain =
+        new DrivetrainData(
             /* maxSpeed m/s */ 0.0, /* maxAngular rps */ 0.0, /* neutral swerve data */ null);
-    RobotData.ShootingData shooting =
-        new RobotData.ShootingData(
+    ShootingData shooting =
+        new ShootingData(
             /* robotToShooter */ null,
             /* shotHoodAngleMap */ null,
             /* shotFlywheelSpeedMap */ null,
@@ -74,32 +81,60 @@ public final class XxxConfig implements RobotConfig {
             /* velocityCompensationFactor */ 0.0,
             /* indexerToFlywheelSeconds */ 0.0,
             /* preShotUnjamSeconds */ 0.0);
-    return new RobotData(drivetrain, shooting);
+    Mechanisms mechanisms = new Mechanisms(xxxRollerConfig(), xxxTwoConfig());
+    return new RobotData(drivetrain, shooting, mechanisms);
+  }
+
+  /**
+   * One mechanism's numbers. Units are mechanism units; goals and their tuning ranges live here
+   * too. CAN IDs (leader and followers) go through CanMap.of(bus, id).
+   */
+  private static MechanismConfig xxxRollerConfig() {
+    return MechanismConfig.builder("Xxx", CanMap.of(CanMap.Bus.RIO, /* configured CAN ID */ 0))
+        .rotations()
+        .reduction(/* configured reduction */ 1.0)
+        .brakeMode(/* configured */ false)
+        .currentLimits(/* configured stator A */ 0.0, /* configured supply A */ 0.0)
+        .goal("OFF", 0.0, 0.0, 0.0)
+        .goal("INTAKE", /* configured volts */ 0.0, /* tuning min */ 0.0, /* tuning max */ 0.0)
+        .goal("EJECT", /* configured volts */ 0.0, /* tuning min */ 0.0, /* tuning max */ 0.0)
+        .settleTime(/* configured s */ 0.0)
+        .moveTimeout(/* configured s */ 0.0)
+        .simRoller(/* configured sim motor */ null, /* configured MOI */ 0.0)
+        .build();
+  }
+
+  private static MechanismConfig xxxTwoConfig() {
+    // GUIDE: e.g. a position mechanism: .degrees().reduction(...).kP(...).kV(...).kG(...)
+    //   .gravity(GravityType.ARM).motionMagic(...).softLimits(...).tolerance(...)
+    //   .moveTimeout(...).homing(volts, hardStop, timeout, stall).simArm(...)
+    // GUIDE: absent on this robot: xxxRollerConfig().toBuilder().notInstalled().build();
+    return MechanismConfig.builder("XxxTwo", CanMap.of(CanMap.Bus.RIO, /* configured CAN ID */ 0))
+        .notInstalled()
+        .build();
   }
 
   @Override
   public SuperStructure createSuperStructure() {
-    // Every config constructs every mechanism; absent hardware gets a Noop IO — no null, no omission.
-    boolean present = features().contains(Feature.KICKER);
-    MechanismIO mechanismIO =
-        present
-            ? new MechanismIOHardware(
-                CanMap.of(CanMap.Bus.RIO, /* configured CAN ID */ 0), CanMap.Bus.RIO)
-            : new MechanismIONoop();
-    // Strategy variant (architecture#7-layer-1-io-layer-hardened): one XxxIO interface, a second
-    // implementation selected by data — for example a PID and a bang-bang flywheel chosen by a
-    // Feature flag or a record field. Never an `if` inside the mechanism or FSM, and delete a
-    // variant nothing selects.
-    Mechanism mechanism = new Mechanism(mechanismIO, this::gamePhase, present);
+    // Every config constructs every mechanism; absent hardware gets MotorIONoop via motorIO() —
+    // no null, no omission. A strategy variant is a second IO implementation selected by data.
+    Mechanisms m = data().mechanisms();
+    Xxx xxx = new Xxx(m.xXx(), motorIO(m.xXx()), this::gamePhase);
     GameState gameState = new GameState();
-    XxxFSM fsm = new XxxFSM(mechanism);
+    XxxFSM fsm = new XxxFSM(xxx);
     ShootingData shooting = data().shooting();
     ShotCalculator hubCalculator =
         new ShotCalculator("hub", posSupplier, targetSupplier, commandedVelocitySupplier, shooting);
     ShotCalculator passCalculator =
         new ShotCalculator("pass", posSupplier, targetSupplier, commandedVelocitySupplier, shooting);
-    ControlBus controlBus = new ControlBus(List.of(mechanism));
-    return new SuperStructure(gameState, createDrivetrain(), fsm, hubCalculator, passCalculator, controlBus);
+    ControlBus controlBus = new ControlBus(List.of(xxx));
+    return new SuperStructure(
+        gameState, createDrivetrain(), fsm, hubCalculator, passCalculator, controlBus);
+  }
+
+  /** REAL robot IO selection: hardware IO when installed, MotorIONoop when absent. */
+  private static MotorIO motorIO(MechanismConfig config) {
+    return config.installed ? new MotorIOTalonFX(config) : new MotorIONoop();
   }
 
   @Override
@@ -113,13 +148,20 @@ public final class XxxConfig implements RobotConfig {
   @Override
   public void validate() {
     CanMap.validate();
-    // GUIDE: also assert required features are present, every declared mechanism was constructed
-    // and every named command is registered (assembly-time checks run after RobotContainer builds).
+    // GUIDE: also assert required features are present, every MechanismConfig built with its
+    // required fields (MechanismConfig.build() already throws naming the field), every declared
+    // mechanism was constructed and every named command is registered (assembly-time checks run
+    // after RobotContainer builds). Every goal in each Goal enum must have a configured value.
   }
 
   private GamePhase gamePhase() {
     // GUIDE: derive from the injected RobotClock/Robot mode, not DriverStation calls scattered here.
     return GamePhase.DISABLED;
+  }
+
+  private static RobotClock clock() {
+    // GUIDE: the one injected clock shared by mechanisms and sim IO; tests pass a fake source.
+    return RobotClock.monotonic();
   }
 
   // GUIDE: no setpoint literals in the coordinator or the mechanisms — values come from data()

@@ -2,7 +2,7 @@
 // Copy to: src/main/java/frc/robot/coordination/SuperStructure.java
 // Governing spec: docs/architecture/architecture.md §2, §9, §10, §15, §20
 // GUIDE: target ≤150 lines. No switch. Never reads a child's internal state (read inputs() or
-// settled() only). No concrete `subsystems.*.Xxx` imports — hold the coordination FSMs/IO types
+// atGoal() only). No concrete `subsystems.*.Xxx` imports — hold the coordination FSMs/IO types
 // (architecture#146-architecture-tests).
 package frc.robot.coordination;
 
@@ -108,7 +108,8 @@ public final class SuperStructure extends SubsystemBase implements Tickable {
   /** The single stop path: Robot.onDisable and SystemCheck both call this (spec §11). */
   public void stopAll() {
     xxxFSM.setWanted(XxxFSM.XxxFSMState.SAFE);
-    // GUIDE: grant every mechanism its stopped/safe wanted state here; no second stop path.
+    // GUIDE: grant every mechanism its rest/safe goal here (mechanism.requestGoal(restGoal)) or
+    // route through the single stop path; no second stop implementation.
   }
 
   private record SuperStructureContext(double nowSeconds, frc.robot.framework.GamePhase gamePhase)

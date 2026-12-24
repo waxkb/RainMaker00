@@ -1,0 +1,35 @@
+// TEMPLATE — subsystems/SensorXxx/SensorXxxIOHardware.java
+// Copy to: src/main/java/frc/robot/subsystems/SensorXxx/SensorXxxIOHardware.java
+// Governing spec: docs/architecture/architecture.md §7 ("The IO invariant")
+// GUIDE: real-hardware IO. Only this class talks to the vendor device SDK. If a robot needs a
+// different device/variant, add another SensorXxxIO implementation selected in its *Config.java —
+// never branch on robot type inside IO.
+package frc.robot.subsystems.SensorXxx;
+
+import frc.robot.config.CanMap;
+
+public final class SensorXxxIOHardware implements SensorXxxIO {
+
+  private final int canId;
+
+  public SensorXxxIOHardware(int canId, CanMap.Bus bus) {
+    this.canId = canId;
+    // GUIDE: build the vendor device with (bus, canId) and configure it from this robot's config
+    // record. No decisions here.
+  }
+
+  @Override
+  public void updateInputs(SensorXxxIOInputs inputs) {
+    // GUIDE: read device signals only into inputs. inputs.connected is a real connectivity check.
+    inputs.connected = true;
+  }
+
+  @Override
+  public void setDutyCycle(double dutyCycle) {
+    // GUIDE: write the hardware command only; no clamping or policy here.
+  }
+
+  public int canId() {
+    return canId;
+  }
+}

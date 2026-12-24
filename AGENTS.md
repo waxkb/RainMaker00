@@ -40,7 +40,8 @@ itself deliberately, and loading it all produces confident contradictions.
 ## 2. Retained baseline
 
 `architecture#2-retained-baseline-contracts` lists what V2 does **not** change: the IO pattern
-(`XxxIO` + `XxxIOInputs` + per-robot/Sim/Noop), the two-layer wanted/internal state system,
+(`XxxIO` + `XxxIOInputs` + per-robot/Sim/Noop, and the shared `MotorIO` capability for
+single-actuator mechanisms), the two-layer wanted/internal state system,
 `ControlState.SUPERSTRUCTURE`/`INDEPENDENT`, `SuperStructure` as coordinator, subsystems owning
 hardware, the command style, AdvantageKit logging/replay, simulation, and naming conventions. Do not
 relearn or re-litigate them. `architecture#3-v1-v2-terminology` maps each V1 concept to V2.
@@ -49,8 +50,8 @@ relearn or re-litigate them. `architecture#3-v1-v2-terminology` maps each V1 con
 
 | Task | Card | Minimum spec sections |
 | --- | --- | --- |
-| Robot config, serial selection, `Feature`, `CanMap`, robot data records, IO adapters, Noop/Sim, strategy variants, geometry, `FieldConstants`, flipping | `config-io` | `architecture#6-layer-0-robot-configuration-is-data`, `architecture#robot-data-records`, `architecture#7-layer-1-io-layer-hardened`, `architecture#mechanism-capability-contracts`, `architecture#16-geometry-one-source-of-truth` |
-| State machine, `StateSpec`, transition events, tick order and the scheduler frame, `Tickable`, clock, logging, alerts | `framework-runtime` | `architecture#8-layer-2-state-machine-framework`, `architecture#9-layer-3-explicit-tick-orchestration`, `architecture#15-layer-9-observability` |
+| Robot config, serial selection, `Feature`, `CanMap`, robot data records, `MechanismConfig`, `MotorIO` adapters, Noop/Sim, strategy variants, geometry, `FieldConstants`, flipping | `config-io` | `architecture#6-layer-0-robot-configuration-is-data`, `architecture#robot-data-records`, `architecture#7-layer-1-io-layer-hardened`, `architecture#single-actuator-mechanism-library`, `architecture#mechanism-capability-contracts`, `architecture#16-geometry-one-source-of-truth` |
+| State machine, `StateSpec`, mechanism goal states, transition events, tick order and the scheduler frame, `Tickable`, clock, logging, alerts | `framework-runtime` | `architecture#8-layer-2-state-machine-framework`, `architecture#mechanism-goal-states`, `architecture#9-layer-3-explicit-tick-orchestration`, `architecture#15-layer-9-observability` |
 | Coordinator, `SuperStructure`, `GameState` hub/shift lookahead, shot math, grants, `ControlBus`, commands, bindings, named commands | `coordination-commands` | `architecture#10-layer-4-coordination`, `architecture#gamestate`, `architecture#shot-math-contract`, `architecture#11-layer-5-commands-and-bindings` |
 | Drivetrain IO, swerve constants, vision acceptance policy, pose estimator, heading trust, BLine autos, chooser | `drive-vision-autos` | `architecture#12-layer-6-drivetrain-vision-pose`, `architecture#vision-acceptance-policy`, `architecture#13-layer-7-autonomous`, `architecture#16-geometry-one-source-of-truth` |
 | Maple-sim simulation, `SimulatedArena`, `DrivetrainIOSim`, `SimConfig`, intake/projectiles, sim test | `drive-vision-autos` | `architecture#simulation-with-maple-sim`, `architecture#12-layer-6-drivetrain-vision-pose` |
@@ -67,7 +68,11 @@ relearn or re-litigate them. `architecture#3-v1-v2-terminology` maps each V1 con
   `features().contains(Feature.X)`. Likewise no `WoodBotDrivetrain`/`CompBotDrivetrain`/
   `PracticeBotDrivetrain` import outside `config/`, and no `subsystems.*` import of `generated.*`.
 - **`periodic()` is input refresh and logging only.** No state resolution, no output writes. The
-  coordinator tick is the only place a mechanism's state machine ticks.
+  coordinator tick is the only place a mechanism's state machine ticks; a `Mechanism`'s `tick`
+  honors `INDEPENDENT` and joins `ControlBus`/`TickOrder`.
+- **Motor mechanisms are the shared library.** `MechanismConfig` + `MotorIO` + one of
+  `RollerMechanism`/`FlywheelMechanism`/`PositionMechanism` (`frc.robot.lib.mechanism`); a `Goal` enum
+  declares a rest goal and each goal is a `StateSpec`; `frc.robot.lib..` imports only `frc.robot.framework..` from robot code.
 - **No `switch` on a state enum outside `framework/`.** Transitions are `StateSpec` data.
 - **Every motion-commanding state declares a `timeout(...)`** — or `hold()` when it intentionally
   holds a setpoint/steady duty (the builder requires exactly one).
@@ -76,7 +81,8 @@ relearn or re-litigate them. `architecture#3-v1-v2-terminology` maps each V1 con
   debounce, fail-safe, soft limit) and vision acceptance are declared, tested policies; `GameState`
   and shot math are written contracts (§10, §12), never "unchanged" footnotes.
 - **IO contains no logic.** `updateInputs` reads hardware/physics into `inputs`; `applyOutputs` only
-  writes hardware. `updateInputs` is abstract on every `XxxIO`; `isNoop()` is not on IO.
+  writes hardware. `updateInputs` is abstract on `MotorIO` and every `XxxIO`; `isNoop()` is not on IO.
+  `REPLAY`/absent hardware use `MotorIONoop`; no `Notifier`/thread in sim IO.
 - **Fail loud, never default.** Unknown serial, duplicate CAN ID, missing path, missing baseline set:
   throw or raise an `Alert` at startup.
 - **Business logic never lives in a binding lambda.** It lives in `commands/XxxCommands`.
@@ -106,15 +112,20 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 - [ ] Build, tests, format and the architecture tests pass (`architecture#145-ci-gates`).
 - [ ] Every `Tickable` appears exactly once in `TickOrder.ORDER`; `TickOrderTest` passes.
 - [ ] New states are `StateSpec`s with exactly one of `timeout(...)`/`hold()`, and a golden scenario
-      covers them.
+      covers them; mechanism goals declare a rest state and no nullable goal exists.
 - [ ] Per-robot numbers came from that robot's data record; no setpoint literal entered a coordinator.
 - [ ] The scheduler frame and per-cycle cache invalidation are unchanged; no cache outlives its cycle.
 - [ ] A new log root is in `docs/LoggingOrganization.md`; a new baseline came from the generator script.
-- [ ] New IO implementations have a `*IONoop` and a `*IOSim`, and no logic.
+- [ ] New IO implementations have a `*IONoop` and a `*IOSim`, and no logic; `MotorIO` has
+      `MotorIONoop` and every vendor adapter has a sim counterpart.
+- [ ] New single-actuator mechanisms use `MechanismConfig` in the robot's `RobotData.mechanisms()` and
+      `MotorIO`; no `XxxConfigs` class outside `config/`; every number came from the robot record.
 - [ ] New CAN IDs/features go through `CanMap`/`validate()`; no `getRobotType()` outside `config/`.
-- [ ] New named commands are registered in the manifest and pass the finiteness test.
+- [ ] New named commands are registered in `commands/XxxCommands` through the manifest and pass the
+      finiteness test; no `com.pathplanner..` import.
 - [ ] Maple-sim simulation: vendordep installed, arena ticked only from `Robot.simulationPeriodic()`,
-      no maple-sim imports outside sim IO/config/tests, and the sim auto test passes.
+      no maple-sim imports outside sim IO/config/tests, and the sim auto test passes; mechanism
+      physics step once per cycle from the injected clock with no background thread.
 - [ ] Log keys derive from `logKey`; transitions are logged as events, not every cycle.
 - [ ] No placeholder calibration, dead code or unused Noop/IO implementation is left behind.
 - [ ] `./scripts/check_agents_docs.sh` passes.

@@ -1,0 +1,68 @@
+// TEMPLATE — lib/mechanism/MotorIOTalonFXSim.java
+// Copy to: src/main/java/frc/robot/lib/mechanism/MotorIOTalonFXSim.java
+// Governing spec: docs/architecture/architecture.md §12 ("Simulation with maple-sim" — mechanism
+// physics), §7 ("Single-actuator mechanism library")
+// GUIDE: simulated MotorIO. The real TalonFX code and its onboard closed loop run unchanged; only
+// the physical plant is replaced by a WPILib model chosen from the MechanismConfig. Physics steps
+// once per robot cycle inside updateInputs, sub-stepped from the injected per-cycle dt. There is no
+// Notifier or background thread. REPLAY and absent hardware use MotorIONoop, never this class.
+package frc.robot.lib.mechanism;
+
+import com.ctre.phoenix6.sim.ChassisReference;
+import com.ctre.phoenix6.sim.TalonFXSimState;
+import edu.wpi.first.math.system.plant.LinearSystemId;
+import edu.wpi.first.wpilibj.RobotController;
+import edu.wpi.first.wpilibj.simulation.DCMotorSim;
+import edu.wpi.first.wpilibj.simulation.ElevatorSim;
+import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
+import java.util.function.DoubleSupplier;
+
+public class MotorIOTalonFXSim extends MotorIOTalonFX {
+
+  /** Fixed sub-step so 50 Hz gives smooth motion without a separate thread. */
+  private static final double SUBSTEP_SECONDS = 0.005;
+
+  private final TalonFXSimState simState;
+  private final double startRotations;
+  private final DoubleSupplier cycleDtSeconds; // injected RobotClock per-cycle dt
+  private PhysicsModel model;
+
+  private interface PhysicsModel {
+    void step(double volts, double dt);
+
+    double positionRotations();
+
+    double velocityRps();
+  }
+
+  public MotorIOTalonFXSim(MechanismConfig config, DoubleSupplier cycleDtSeconds) {
+    super(config);
+    this.cycleDtSeconds = cycleDtSeconds;
+    simState = leader.getSimState();
+    simState.Orientation =
+        config.inverted
+            ? ChassisReference.Clockwise_Positive
+            : ChassisReference.CounterClockwise_Positive;
+    startRotations = config.startingPosition / config.unitsPerRotation;
+    // GUIDE: build the plant from config.simType:
+    //   ARM       -> SingleJointedArmSim (hard stops from soft limits, position 0 horizontal)
+    //   ELEVATOR  -> ElevatorSim (drum radius = unitsPerRotation / 2pi, positions in meters)
+    //   ROLLER    -> DCMotorSim from config.simMotor / simMoiKgMetersSq / reduction
+    throw new UnsupportedOperationException("TODO: create the physics model from the config");
+  }
+
+  @Override
+  public void updateInputs(MotorIOInputs inputs) {
+    // GUIDE: step the model for the injected cycle dt in SUBSTEP_SECONDS increments, feeding
+    // simState.getMotorVoltage() and simState.setSupplyVoltage(RobotController.getBatteryVoltage()).
+    // Then push the resulting rotor position/velocity (in motor rotations, relative to
+    // startRotations) into simState.setRawRotorPosition/setRotorVelocity so the TalonFX closed loop
+    // sees smooth motion, and call super.updateInputs(inputs) to read the real status signals.
+    throw new UnsupportedOperationException("TODO: step the model and call super.updateInputs");
+  }
+
+  /** Physics steps per cycle for a given dt; exposed so tests can assert the sub-step count. */
+  public static int substeps(double dtSeconds) {
+    return Math.max(1, (int) Math.round(dtSeconds / SUBSTEP_SECONDS));
+  }
+}

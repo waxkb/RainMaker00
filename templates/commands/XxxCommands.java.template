@@ -1,43 +1,56 @@
 // TEMPLATE — commands/XxxCommands.java
 // Copy to: src/main/java/frc/robot/commands/XxxCommands.java
 // Governing spec: docs/architecture/architecture.md §11, §14.4
-// GUIDE: Xxx = mechanism/concern. Business logic lives here in factories; a button binding only
-// calls a factory or sets a wanted state. Every named command is registered via the manifest and
-// must terminate (or be declared PERSISTENT, which no auto may use).
+// GUIDE: business logic lives here in factories; a button binding only calls a factory or sets a
+// wanted state. Single-actuator mechanisms use the standard command set from the mechanism base
+// (setGoal, goToAndWait, runGoal, stop, runVoltage, home). Named-command registration happens here
+// through NamedCommandManifest — never in the mechanism/library and never through PathPlanner.
+// Every named command must terminate (NamedCommandFinitenessTest) or be declared PERSISTENT,
+// which no auto may use.
 package frc.robot.commands;
 
 import edu.wpi.first.wpilibj2.command.Command;
-import edu.wpi.first.wpilibj2.command.Commands;
 import frc.robot.autos.NamedCommandManifest;
 import frc.robot.subsystems.Xxx.Xxx;
-import frc.robot.subsystems.Xxx.Xxx.XxxState;
+import frc.robot.subsystems.Xxx.Xxx.Goal;
 
 public final class XxxCommands {
 
   private XxxCommands() {}
 
-  /** Fire-and-forget grant: returns immediately, so it terminates. */
-  public static Command activate(Xxx mechanism) {
-    return Commands.runOnce(
-        () -> mechanism.setWanted(XxxState.ACTIVE), mechanism);
+  /** Fire-and-forget grant: latches the goal and returns immediately, so it terminates. */
+  public static Command intake(Xxx mechanism) {
+    return mechanism.setGoal(Goal.INTAKE);
   }
 
   public static Command stop(Xxx mechanism) {
-    return Commands.runOnce(
-        () -> mechanism.setWanted(XxxState.IDLE), mechanism);
+    return mechanism.stop();
+  }
+
+  /** Move and wait; the mechanism base bounds it with the configured move timeout. */
+  public static Command intakeAndWait(Xxx mechanism) {
+    return mechanism.goToAndWait(Goal.INTAKE);
   }
 
   /** Example of an intentional non-terminating command: declare it PERSISTENT. */
   public static Command runUntilInterrupted(Xxx mechanism) {
-    return Commands.runEnd(
-        () -> mechanism.setWanted(XxxState.ACTIVE),
-        () -> mechanism.setWanted(XxxState.IDLE),
-        mechanism);
+    return mechanism.runGoal(Goal.INTAKE);
   }
 
-  /** Registration happens once during container assembly, never inside a binding lambda. */
-  public static void registerNamedCommands(Xxx mechanism) {
-    NamedCommandManifest.registerNamedCommand("xxx activate", activate(mechanism));
-    NamedCommandManifest.registerNamedCommand("xxx stop", stop(mechanism));
+  /**
+   * Registers the mechanism's named commands once during container assembly, before autos are
+   * built. Goals come from the enum; only bounded commands are registered (never runGoal/runVoltage).
+   */
+  public static void registerNamedCommands(Xxx mechanism, String prefix) {
+    for (Goal goal : Goal.values()) {
+      NamedCommandManifest.registerNamedCommand(
+          prefix + " " + goal.name(), mechanism.setGoal(goal));
+      if (!goal.steady()) {
+        NamedCommandManifest.registerNamedCommand(
+            prefix + " " + goal.name() + " and wait", mechanism.goToAndWait(goal));
+      }
+    }
+    NamedCommandManifest.registerNamedCommand(prefix + " stop", mechanism.stop());
+    // GUIDE: register "<prefix> home" with mechanism.home() only when homing is configured.
   }
 }

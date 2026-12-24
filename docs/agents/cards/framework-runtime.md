@@ -20,6 +20,15 @@ involved.
 ## Rules that bite
 
 - **`StateMachine<S>` is a plain object**, not a subsystem, and there is exactly one implementation.
+- **Single-actuator mechanisms use the shared library.** `MechanismConfig` + `MotorIO` + one of
+  `RollerMechanism` / `FlywheelMechanism` / `PositionMechanism` (`frc.robot.lib.mechanism`). A simple
+  mechanism's `Goal` enum is its state enum: a declared rest goal (`STOW`/`OFF`/`IDLE`), one
+  `StateSpec` per goal, `setGoal`/`stop` are `setWanted`. A multi-phase mechanism keeps a richer
+  `StateMachine<XxxState>` and uses goals as setpoint sources. `HOMING` and `HOLD` are `StateSpec`s
+  with data-driven thresholds.
+- **Multi-phase mechanisms use the shared library too.** `Mechanism` is a `SubsystemBase`, `Tickable`
+  on the `MECHANISMS` layer and `Controllable` (registered in `ControlBus`); its `tick(now)` is the
+  only place its state machine resolves and IO is applied, and it returns early on `INDEPENDENT`.
 - **`tick` is pure:** no hardware, no I/O, no scheduler, no allocation. It resolves `current` toward
   `wanted`, runs entry/exit actions, and enforces timeouts.
 - **Every motion-commanding state declares `timeout(Duration, safeState)`**; an intentional
@@ -34,8 +43,9 @@ involved.
 - **Adding a state is adding one `StateSpec`.** The builder rejects unreachable states.
 - **No `switch` on a state enum outside `framework/`.**
 - **Transition events are logged on change**, not every cycle: from/to/wanted/reason/time.
-- **`periodic()` only refreshes inputs and logs.** It calls `io.updateInputs(inputs)` and logging only;
-  no state resolution and no output writes.
+- **`periodic()` only refreshes inputs and logs.** `Mechanism.periodic()` calls `io.updateInputs(inputs)`
+  and `Logger.processInputs(logKey, inputs)` only; no state resolution, no output writes, no
+  `DriverStation` reads. Output application lives in `tick(now)` (the `StateSpec`'s `onTick`/`onEnter`).
 - **Execution order lives in `TickOrder.ORDER`** as a single list literal. It never depends on
   constructor line order.
 - **The coordinator tick is the only place a mechanism's state machine ticks.** Grant-to-actuation
@@ -55,6 +65,12 @@ involved.
   called once per cycle from `Robot.simulationPeriodic()` (or `LoggedRobot.simulationPeriodic()`),
   never from `periodic()`/`robotPeriodic()` and never on a real robot. It adds no `TickLayer` and
   does not change `TickOrder`; keep default arena timings under AdvantageKit.
+- **Simulation boundary:** mechanism physics (`MotorIOTalonFXSim`) advances inside `updateInputs` in
+  sub-steps from the injected per-cycle `RobotClock` dt; no `Notifier`/thread in any sim IO; `REPLAY`
+  and absent hardware use `MotorIONoop`.
+- **Live tuning:** bounded `LoggedNetworkNumber` under `/Tuning/<Mechanism>/<Knob>`, gated by
+  `Feature.TUNING`; gains/soft limits apply from a tuning command or `afterScheduler()`, never
+  `periodic()`/tick; settled values move into the robot's `MechanismConfig`.
 
 ## Tests and evidence
 
@@ -67,7 +83,13 @@ assert every `Tickable` is in the order and that no state-enum `switch` exists o
 ## Checklist
 
 - [ ] A new state is a `StateSpec` with exactly one of `timeout(...)` or `hold()`.
-- [ ] No state resolution or output write was added to `periodic()`.
+- [ ] A mechanism goal is a declared `Goal` enum value with a rest goal; no nullable goal, no switch.
+- [ ] No state resolution or output write was added to `periodic()`; the mechanism's `tick` is the only
+      place it resolves and applies IO, and `INDEPENDENT` returns early.
+- [ ] Mechanism physics step from the injected clock with no background thread; `REPLAY`/absent
+      hardware use `MotorIONoop`.
+- [ ] A new tunable is bounded, keyed `/Tuning/<Mechanism>/...`, gated by `Feature.TUNING`, and no
+      gain/soft-limit write was added to `periodic()`/tick.
 - [ ] A new `Tickable` is added to `TickOrder.ORDER` and covered by `TickOrderTest`.
 - [ ] No per-cycle cache survives the cycle; it is cleared once at the top of `beforeScheduler()`, not
       in a mechanism or command.

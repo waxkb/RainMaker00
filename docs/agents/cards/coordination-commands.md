@@ -42,19 +42,24 @@ involved.
 - **`INDEPENDENT` is honored:** the coordinator skips the tick for those mechanisms **and** does not
   command their sensors.
 - **`ControlState` propagates through a `ControlBus`** (one list of `Controllable`), not hand-written
-  setter lines. `ControlBusTest` asserts every mechanism is registered.
+  setter lines. `ControlBusTest` asserts every mechanism is registered. A `Mechanism` from
+  `frc.robot.lib.mechanism` is `Controllable`/`Tickable` directly and returns early on `INDEPENDENT`.
 - **Shadow states (`DEFENSE`, `X_OUT`, `EJECTING`) have a `StateSpec` or are removed** from the enum.
 - **`GameState` is pure and single:** hub/shift facts are pure functions tested with a fake clock, and
   both consumers (shooter gate, dashboard) read the one cached instance.
 - **Zone questions go to `PositionUtils`** (§16), never an inline rectangle test in a coordinator,
   command or calculator.
-- **Command logic lives in `commands/XxxCommands` factories**, one per subsystem or concern.
+- **Command logic lives in `commands/XxxCommands` factories**, one per subsystem or concern. A
+  single-actuator mechanism uses the library's standard command set (`setGoal`, `goToAndWait`,
+  `runGoal`, `stop`, `runVoltage`, `home`); `goToAndWait` and `home` are bounded by the configured move
+  timeout, and `runGoal`/`runVoltage` are never registered as named commands.
 - **A binding lambda contains no business logic.** A binding may only call a factory or set a wanted
   state, and is guarded by `ControlState` at bind time.
 - **`RobotContainer` is ≤150 lines:** assembly plus `driver.bind()`; split out `Bindings.java` if
   needed.
 - **Every BLine event-trigger command is registered** through `registerNamedCommand(name, cmd)` into
-  the manifest.
+  the manifest, from `commands/XxxCommands` — never from a mechanism or library constructor
+  (`com.pathplanner..` does not appear anywhere).
 - **One stop path:** `onDisable` calls `superStructure.stopAll()`; `SystemCheck` calls the same method.
 - **Commands and the coordinator never import maple-sim.** Game-piece collection and launching are
   mechanism IO concerns inside `*IOSim`; the coordinator and command factories only set wanted
@@ -80,7 +85,9 @@ non-terminating command must be declared `PERSISTENT`, and no auto may then use 
 - [ ] Firing states all gate on hub activity; the default is inactive.
 - [ ] A new command is a factory method; the binding only calls it or sets a wanted state.
 - [ ] `RobotContainer` stayed within its line limit.
-- [ ] A new named command is registered and passes the finiteness test, or is `PERSISTENT`.
+- [ ] A new named command is registered in `commands/XxxCommands` through `NamedCommandManifest` and
+      passes the finiteness test, or is `PERSISTENT`; `goToAndWait`/`home` carry a configured timeout
+      and `runGoal`/`runVoltage` are not registered.
 - [ ] `stopAll()` is still the only stop implementation.
 - [ ] No maple-sim import, arena tick, or game-piece type string lives in the coordinator or
       commands; intake/projectile simulation stays in `*IOSim`.

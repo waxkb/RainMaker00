@@ -1,0 +1,44 @@
+// TEMPLATE — lib/mechanism/FlywheelMechanism.java
+// Copy to: src/main/java/frc/robot/lib/mechanism/FlywheelMechanism.java
+// Governing spec: docs/architecture/architecture.md §7, §8 ("Mechanism goal states")
+// GUIDE: base for a closed-loop speed mechanism: shooters, flywheels. Goal values are velocity in
+// mechanism units per second. A zero goal coasts/brakes instead of actively holding 0; a non-zero
+// goal is a steady (hold) goal. A mechanism with several control phases (bang-bang spinup/hold,
+// underspeed recovery) keeps its own richer StateMachine<XxxState> and uses goals as setpoints.
+package frc.robot.lib.mechanism;
+
+public abstract class FlywheelMechanism<G extends Enum<G> & Mechanism.Goal> extends Mechanism<G> {
+
+  protected FlywheelMechanism(
+      MechanismConfig config,
+      MotorIO io,
+      Class<G> goalType,
+      G restGoal,
+      java.util.function.Supplier<frc.robot.framework.GamePhase> gamePhase) {
+    super(config, io, goalType, restGoal, gamePhase);
+  }
+
+  @Override
+  protected void applySetpoint(double velocity) {
+    if (velocity == 0.0) {
+      io.stop();
+    } else {
+      io.setVelocity(velocity);
+    }
+  }
+
+  @Override
+  protected void applyIdle() {
+    io.stop();
+  }
+
+  @Override
+  protected boolean isNear(double velocity) {
+    return Math.abs(inputs.velocity - velocity) <= config.velocityTolerance;
+  }
+
+  /** Whether the flywheel has settled at its goal speed. */
+  public boolean atSpeed() {
+    return atGoal();
+  }
+}

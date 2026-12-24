@@ -1,22 +1,25 @@
 // TEMPLATE — config/RobotData.java
 // Copy to: src/main/java/frc/robot/config/RobotData.java  (once)
-// Governing spec: docs/architecture/architecture.md §6 ("Robot data records"), §10, §12, §16
+// Governing spec: docs/architecture/architecture.md §6 ("Robot data records"), §7, §10, §12, §16
 // GUIDE: one file holding the immutable data records this robot owns. Every concrete number comes
 // from THIS robot's calibration record — never copied from another robot or a template default.
 // Each consumer receives only the record it needs (ShootingData into the calculators,
-// DrivetrainData into the drivetrain and SimConfig); nothing reaches for a whole-config bag.
+// DrivetrainData into the drivetrain and SimConfig, Mechanisms into the mechanism construction);
+// nothing reaches for a whole-config bag.
 package frc.robot.config;
 
 import edu.wpi.first.math.geometry.Transform2d;
 import edu.wpi.first.math.interpolation.InterpolatingDoubleTreeMap;
+import frc.robot.lib.mechanism.MechanismConfig;
 import java.util.Objects;
 
 /** The robot's calibration records, reached through RobotConfig.data(). */
-public record RobotData(DrivetrainData drivetrain, ShootingData shooting) {
+public record RobotData(DrivetrainData drivetrain, ShootingData shooting, Mechanisms mechanisms) {
 
   public RobotData {
     Objects.requireNonNull(drivetrain, "drivetrain");
     Objects.requireNonNull(shooting, "shooting");
+    Objects.requireNonNull(mechanisms, "mechanisms");
   }
 
   /**
@@ -90,6 +93,21 @@ public record RobotData(DrivetrainData drivetrain, ShootingData shooting) {
       if (!(minPassDistanceMeters < maxPassDistanceMeters)) {
         throw new IllegalArgumentException("Pass distance band must be min < max");
       }
+    }
+  }
+
+  /**
+   * Every motor mechanism's MechanismConfig for this robot, one field per mechanism, built in this
+   * robot's config file. A mechanism not installed on this robot still has a record (notInstalled()
+   * or an explicit absent record); its MotorIO is MotorIONoop. Add a field per mechanism so every
+   * config constructs every mechanism.
+   */
+  public record Mechanisms(MechanismConfig xXx, MechanismConfig xXxTwo) {
+    // GUIDE: rename to the robot's real mechanisms (e.g. intakeRoller, flywheel, hood). Replace the
+    // sample fields; keep one field per mechanism and require every one in the compact constructor.
+    public Mechanisms {
+      Objects.requireNonNull(xXx, "xXx");
+      Objects.requireNonNull(xXxTwo, "xXxTwo");
     }
   }
 }

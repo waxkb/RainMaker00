@@ -1,0 +1,68 @@
+// TEMPLATE — lib/mechanism/PositionMechanism.java
+// Copy to: src/main/java/frc/robot/lib/mechanism/PositionMechanism.java
+// Governing spec: docs/architecture/architecture.md §7 ("Homing", "Mechanism capability
+// contracts"), §8 ("Mechanism goal states")
+// GUIDE: base for a mechanism that moves to positions: arms, pivots, wrists, elevators. Goal
+// values are positions in mechanism units. With no goal the mechanism holds its last position
+// (`HOLD` StateSpec). If homing is configured the mechanism starts un-homed: motion goals are
+// refused with an Alert until HOMING succeeds. Homing is a StateSpec with the configured timeout,
+// drive voltage, hard-stop position and stall debounce — never a print-and-succeed command.
+package frc.robot.lib.mechanism;
+
+import edu.wpi.first.wpilibj2.command.Command;
+import java.util.function.Supplier;
+import frc.robot.framework.GamePhase;
+
+public abstract class PositionMechanism<G extends Enum<G> & Mechanism.Goal> extends Mechanism<G> {
+
+  private boolean homed;
+  private double holdPosition;
+
+  protected PositionMechanism(
+      MechanismConfig config,
+      MotorIO io,
+      Class<G> goalType,
+      G restGoal,
+      Supplier<GamePhase> gamePhase) {
+    super(config, io, goalType, restGoal, gamePhase);
+    homed = config.homingVolts == 0.0;
+    holdPosition = config.startingPosition;
+  }
+
+  @Override
+  protected void applySetpoint(double position) {
+    io.setPosition(position);
+  }
+
+  @Override
+  protected void applyIdle() {
+    io.setPosition(holdPosition);
+  }
+
+  @Override
+  protected boolean isNear(double position) {
+    return Math.abs(inputs.position - position) <= config.positionTolerance;
+  }
+
+  @Override
+  protected void onGoalCleared() {
+    holdPosition = inputs.position; // captured when a goal is cleared, applied by the HOLD state
+  }
+
+  public boolean isHomed() {
+    return homed;
+  }
+
+  /**
+   * HOMING StateSpec action: drive gently into the hard stop at config.homingVolts until stall is
+   * debounced for config.homingStallSeconds, bounded by config.homingTimeoutSeconds. On success call
+   * io.resetPosition(config.homePosition) and mark homed; on failure leave un-homed and raise an
+   * Alert. Soft limits are disabled only for the duration of this state.
+   */
+  public Command home() {
+    // GUIDE: build the command from the HOMING StateSpec (timeout from config.moveTimeoutSeconds or
+    // homingTimeoutSeconds). If config.homingVolts == 0 there is no homing: do not return a
+    // print-and-succeed command; omit the named command and expose no home action.
+    throw new UnsupportedOperationException("TODO: HOMING StateSpec / command");
+  }
+}

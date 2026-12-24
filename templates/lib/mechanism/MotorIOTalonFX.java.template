@@ -1,0 +1,156 @@
+// TEMPLATE — lib/mechanism/MotorIOTalonFX.java
+// Copy to: src/main/java/frc/robot/lib/mechanism/MotorIOTalonFX.java
+// Governing spec: docs/architecture/architecture.md §7 ("Single-actuator mechanism library",
+// "The IO invariant")
+// GUIDE: the only class that talks to the TalonFX SDK for a mechanism. It converts mechanism units
+// to motor rotations and back, applies the MechanismConfig once at construction, and refreshes
+// status signals in updateInputs. No clamping, no mode selection, no safety policy lives here.
+package frc.robot.lib.mechanism;
+
+import com.ctre.phoenix6.BaseStatusSignal;
+import com.ctre.phoenix6.StatusSignal;
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
+import com.ctre.phoenix6.controls.MotionMagicVoltage;
+import com.ctre.phoenix6.controls.NeutralOut;
+import com.ctre.phoenix6.controls.PositionVoltage;
+import com.ctre.phoenix6.controls.VelocityVoltage;
+import com.ctre.phoenix6.controls.VoltageOut;
+import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.signals.GravityTypeValue;
+import com.ctre.phoenix6.signals.InvertedValue;
+import com.ctre.phoenix6.signals.MotorAlignmentValue;
+import com.ctre.phoenix6.signals.NeutralModeValue;
+import java.util.function.Supplier;
+
+public class MotorIOTalonFX implements MotorIO {
+
+  protected final MechanismConfig config;
+  protected final TalonFX leader;
+  protected final TalonFX[] followers;
+  private final TalonFXConfiguration talonConfig;
+
+  private final VoltageOut voltageRequest = new VoltageOut(0.0);
+  private final MotionMagicVoltage motionMagicRequest = new MotionMagicVoltage(0.0);
+  private final PositionVoltage positionRequest = new PositionVoltage(0.0);
+  private final VelocityVoltage velocityRequest = new VelocityVoltage(0.0);
+  private final NeutralOut neutralRequest = new NeutralOut();
+
+  public MotorIOTalonFX(MechanismConfig config) {
+    this.config = config;
+    leader = new TalonFX(config.canId);
+    talonConfig = buildTalonConfig(config);
+    // GUIDE: apply once with retry; set the encoder to toRotations(config.startingPosition) when
+    // config.hasStartingPosition. Build and configure every follower with the same config, apply
+    // MotorAlignmentValue.Opposed/Aligned, and read its stator current status signal.
+    // GUIDE: set status-signal update frequencies and optimize bus utilization for leader+followers.
+    throw new UnsupportedOperationException("TODO: TalonFX leader/follower setup");
+  }
+
+  private static TalonFXConfiguration buildTalonConfig(MechanismConfig config) {
+    var c = new TalonFXConfiguration();
+    c.MotorOutput.Inverted =
+        config.inverted ? InvertedValue.Clockwise_Positive : InvertedValue.CounterClockwise_Positive;
+    c.MotorOutput.NeutralMode = config.brakeMode ? NeutralModeValue.Brake : NeutralModeValue.Coast;
+    c.CurrentLimits.StatorCurrentLimit = config.statorCurrentLimitAmps;
+    c.CurrentLimits.StatorCurrentLimitEnable = true;
+    c.CurrentLimits.SupplyCurrentLimit = config.supplyCurrentLimitAmps;
+    c.CurrentLimits.SupplyCurrentLimitEnable = true;
+    c.Feedback.SensorToMechanismRatio = config.reduction;
+    c.Slot0 = slot0(config, config.gains);
+    c.MotionMagic.MotionMagicCruiseVelocity = config.cruiseVelocity / config.unitsPerRotation;
+    c.MotionMagic.MotionMagicAcceleration = config.acceleration / config.unitsPerRotation;
+    c.SoftwareLimitSwitch = softLimits(config, true);
+    return c;
+  }
+
+  /** Converts gains in mechanism units to the TalonFX's per-rotation gains. */
+  private static com.ctre.phoenix6.configs.Slot0Configs slot0(
+      MechanismConfig config, MechanismConfig.Gains gains) {
+    double upr = config.unitsPerRotation;
+    var slot = new com.ctre.phoenix6.configs.Slot0Configs();
+    slot.kP = gains.kP() * upr;
+    slot.kI = gains.kI() * upr;
+    slot.kD = gains.kD() * upr;
+    slot.kS = gains.kS();
+    slot.kV = gains.kV() * upr;
+    slot.kA = gains.kA() * upr;
+    slot.kG = gains.kG();
+    slot.GravityType =
+        config.gravityType == MechanismConfig.GravityType.ARM
+            ? GravityTypeValue.Arm_Cosine
+            : GravityTypeValue.Elevator_Static;
+    if (config.gravityType == MechanismConfig.GravityType.NONE) {
+      slot.kG = 0.0;
+    }
+    return slot;
+  }
+
+  private static com.ctre.phoenix6.configs.SoftwareLimitSwitchConfigs softLimits(
+      MechanismConfig config, boolean enabled) {
+    // GUIDE: convert minPosition/maxPosition through toRotations and enable only finite bounds.
+    throw new UnsupportedOperationException("TODO");
+  }
+
+  @Override
+  public void updateInputs(MotorIOInputs inputs) {
+    // GUIDE: refresh all status signals once, debounce `connected`, set followersConnected[i] for
+    // each configured follower, and write position/velocity in mechanism units + raw signals.
+    // Fixed-size array: never allocate here. No decisions, no state.
+    throw new UnsupportedOperationException("TODO");
+  }
+
+  @Override
+  public void setVoltage(double volts) {
+    leader.setControl(voltageRequest.withOutput(volts));
+  }
+
+  @Override
+  public void setPosition(double position) {
+    // GUIDE: write the setpoint only. Soft limits/clamping/safety are the mechanism's StateSpec.
+    if (config.cruiseVelocity > 0.0) {
+      leader.setControl(motionMagicRequest.withPosition(toRotations(position)));
+    } else {
+      leader.setControl(positionRequest.withPosition(toRotations(position)));
+    }
+  }
+
+  @Override
+  public void setVelocity(double velocity) {
+    leader.setControl(velocityRequest.withVelocity(toRotations(velocity)));
+  }
+
+  @Override
+  public void stop() {
+    leader.setControl(neutralRequest);
+  }
+
+  @Override
+  public void resetPosition(double position) {
+    leader.setPosition(toRotations(position));
+  }
+
+  @Override
+  public void setGains(MechanismConfig.Gains gains) {
+    leader.getConfigurator().apply(slot0(config, gains));
+  }
+
+  @Override
+  public void setSoftLimitsEnabled(boolean enabled) {
+    if (config.hasSoftLimits()) {
+      leader.getConfigurator().apply(softLimits(config, enabled));
+    }
+  }
+
+  /** Converts mechanism units to motor rotations. The only conversion point in the library. */
+  protected double toRotations(double units) {
+    return units / config.unitsPerRotation;
+  }
+
+  private static void tryUntilOk(Supplier<com.ctre.phoenix6.StatusCode> command) {
+    for (int i = 0; i < 5; i++) {
+      if (command.get().isOK()) {
+        return;
+      }
+    }
+  }
+}

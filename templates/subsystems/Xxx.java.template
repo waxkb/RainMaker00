@@ -1,126 +1,54 @@
-// TEMPLATE — subsystems/Xxx/Xxx.java  (mechanism = SubsystemBase + composed StateMachine)
+// TEMPLATE — subsystems/Xxx/Xxx.java
 // Copy to: src/main/java/frc/robot/subsystems/Xxx/Xxx.java
-// Governing spec: docs/architecture/architecture.md §7, §8, §9, §10, §15
-// GUIDE: Xxx = mechanism name. Rename the illustrative states IDLE/ACTIVE and fill in the specs.
+// Governing spec: docs/architecture/architecture.md §7 ("Single-actuator mechanism library"), §8
+// ("Mechanism goal states"), §17
+// GUIDE: Xxx = mechanism name. Pick the base by actuator type:
+//   RollerMechanism    intake, indexer, conveyor  (goal values = volts)
+//   FlywheelMechanism  shooter flywheel           (goal values = units/s)
+//   PositionMechanism  arm, pivot, wrist, elevator(goal values = position units; homing)
+// The per-robot numbers (CAN ID, gearing, gains, limits, tolerances, homing, move timeout, goal
+// values and tuning ranges, sim plant) live in that robot's RobotData.mechanisms(); the IO is
+// MotorIOTalonFX / MotorIOTalonFXSim / MotorIONoop. Nothing else belongs in this class except the
+// Goal enum and mechanism-specific helpers.
+// GUIDE: a mechanism with several control phases (e.g. bang-bang flywheel spinup/hold/underspeed,
+// or an intake pivot+roller interlock) divides this file: keep its own StateMachine<XxxState> and
+// XxxContext, use the Goal enum values as setpoint sources, and still use MechanismConfig/MotorIO.
 package frc.robot.subsystems.Xxx;
 
-import edu.wpi.first.wpilibj2.command.SubsystemBase;
-import frc.robot.framework.ControlState;
-import frc.robot.framework.Controllable;
 import frc.robot.framework.GamePhase;
-import frc.robot.framework.StateMachine;
-import frc.robot.framework.StateSpec;
-import frc.robot.framework.Tickable;
-import frc.robot.framework.TickLayer;
-import frc.robot.framework.TransitionEvent;
-import java.time.Duration;
-import java.util.List;
+import frc.robot.lib.mechanism.Mechanism;
+import frc.robot.lib.mechanism.MechanismConfig;
+import frc.robot.lib.mechanism.MotorIO;
+import frc.robot.lib.mechanism.RollerMechanism; // GUIDE: or FlywheelMechanism / PositionMechanism
 import java.util.function.Supplier;
-import org.littletonrobotics.junction.Logger;
 
-public class Xxx extends SubsystemBase implements Tickable, Controllable {
+public class Xxx extends RollerMechanism<Xxx.Goal> {
 
-  public enum XxxState {
-    IDLE,
-    ACTIVE
-  }
+  /**
+   * Goal names. Every enum constant must have a value and tuning range in the robot's
+   * MechanismConfig — the mechanism constructor throws at startup when one is missing. OFF/STOW/IDLE
+   * is the declared rest goal; steady=false marks a motion goal that times out to the rest goal.
+   */
+  public enum Goal implements Mechanism.Goal {
+    OFF(true),
+    INTAKE(true),
+    EJECT(true);
 
-  private final XxxIO io;
-  private final XxxIOInputsAutoLogged inputs = new XxxIOInputsAutoLogged();
-  private final StateMachine<XxxState> fsm;
-  private final Supplier<GamePhase> gamePhase;
-  private final boolean present;
-  private final String logKey = "Subsystems/Xxx";
-  private ControlState controlState = ControlState.SUPERSTRUCTURE;
+    private final boolean steady;
 
-  public Xxx(XxxIO io, Supplier<GamePhase> gamePhase, boolean present) {
-    this.io = io;
-    this.gamePhase = gamePhase;
-    this.present = present;
-    this.fsm =
-        new StateMachine<>(
-            XxxState.class,
-            XxxState.IDLE,
-            List.of(
-                StateSpec.of(XxxState.IDLE)
-                    .onTick(c -> io.setDutyCycle(0.0))
-                    .transitionsTo(XxxState.ACTIVE, c -> fsm.wanted() == XxxState.ACTIVE)
-                    .build(),
-                StateSpec.of(XxxState.ACTIVE)
-                    .onEnter(c -> io.setVelocityRadPerSec(/* configured setpoint */ 0.0))
-                    .onTick(c -> io.setVelocityRadPerSec(/* configured setpoint */ 0.0))
-                    .transitionsTo(XxxState.IDLE, c -> fsm.wanted() == XxxState.IDLE)
-                    // Mandatory for any state that commands motion (spec §8).
-                    .timeout(Duration.ofSeconds(/* configured timeout */ 0.1), XxxState.IDLE)
-                    // (or .hold() for a deliberate indefinite hold state — exactly one of the two)
-                    .build()));
-  }
-
-  @Override
-  public String logKey() {
-    return logKey;
-  }
-
-  @Override
-  public ControlState controlState() {
-    return controlState;
-  }
-
-  @Override
-  public void setControlState(ControlState controlState) {
-    this.controlState = controlState;
-  }
-
-  @Override
-  public TickLayer layer() {
-    return TickLayer.MECHANISMS;
-  }
-
-  /** Input refresh and logging only — no state resolution, no output writes (spec §9). */
-  @Override
-  public void periodic() {
-    io.updateInputs(inputs);
-    Logger.processInputs(logKey, inputs);
-  }
-
-  /** Called by the tick orchestration only; never resolve state from periodic(). */
-  @Override
-  public void tick(double nowSeconds) {
-    if (controlState == ControlState.INDEPENDENT) {
-      // INDEPENDENT must be honored by the coordinator too (skip grants and sensor commands).
-      return;
+    Goal(boolean steady) {
+      this.steady = steady;
     }
-    fsm.tick(nowSeconds, XxxContext.from(inputs, gamePhase.get(), nowSeconds));
-    List<TransitionEvent<XxxState>> events = fsm.drainEvents();
-    if (!events.isEmpty()) {
-      Logger.recordOutput(logKey + "/Transitions", events.toArray(TransitionEvent[]::new));
+
+    @Override
+    public boolean steady() {
+      return steady;
     }
   }
 
-  // Wanted-state API used by commands and the coordinator. Do not expose internal resolution.
-  public void setWanted(XxxState state) {
-    fsm.setWanted(state);
+  public Xxx(MechanismConfig config, MotorIO io, Supplier<GamePhase> gamePhase) {
+    super(config, io, Goal.class, Goal.OFF, gamePhase);
   }
 
-  public XxxState current() {
-    return fsm.current();
-  }
-
-  public XxxState wanted() {
-    return fsm.wanted();
-  }
-
-  public boolean settled() {
-    return fsm.settled();
-  }
-
-  /** Read-only input view for the coordinator; never read internal state to decide its own. */
-  public XxxIOInputs inputs() {
-    return inputs;
-  }
-
-  /** Presence is a config fact, not isNoop() on the IO. */
-  public boolean isPresent() {
-    return present;
-  }
+  /** GUIDE: mechanism-specific helpers only, e.g. a sensor-derived predicate for the coordinator. */
 }

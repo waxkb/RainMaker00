@@ -1,0 +1,27 @@
+// TEMPLATE — subsystems/SensorXxx/SensorXxxIO.java
+// Copy to: src/main/java/frc/robot/subsystems/SensorXxx/SensorXxxIO.java
+// Governing spec: docs/architecture/architecture.md §7 (§7 "Sensor / multi-actuator mechanism IO",
+// "The IO invariant")
+// GUIDE: the IO interface for a sensor-only or multi-actuator mechanism (e.g. HopperSensor, a
+// vision adapter, a custom multi-motor rig). A single-actuator motor mechanism uses MotorIO and
+// MechanismConfig instead of this file. updateInputs is abstract on purpose; presence is a config
+// fact, there is no isNoop().
+package frc.robot.subsystems.SensorXxx;
+
+import org.littletonrobotics.junction.AutoLog;
+
+/** Hardware boundary for a sensor or multi-actuator mechanism. */
+public interface SensorXxxIO {
+
+  @AutoLog
+  public static class SensorXxxIOInputs {
+    public boolean connected = false;
+    // GUIDE: add the fields the StateSpecs/coordinator read (e.g. distanceMeters, seesGamePiece).
+  }
+
+  /** Reads hardware (or the physics model) into inputs. No logic, no state, no decisions. */
+  void updateInputs(SensorXxxIOInputs inputs);
+
+  // Outputs (applyOutputs): only write hardware. No logic, no state, no decisions.
+  void setDutyCycle(double dutyCycle);
+}

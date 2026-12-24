@@ -1,0 +1,31 @@
+// TEMPLATE — subsystems/SensorXxx/SensorXxxIOSim.java
+// Copy to: src/main/java/frc/robot/subsystems/SensorXxx/SensorXxxIOSim.java
+// Governing spec: docs/architecture/architecture.md §2, §7, §12 ("Simulation with maple-sim")
+// GUIDE: physics/behaviour model IO for a sensor or multi-actuator mechanism. Keep WPILib physics
+// plants; maple-sim game-piece types belong here or in config/SimConfig only. No background thread:
+// advance the model inside updateInputs from the injected per-cycle dt. All numbers from config.
+package frc.robot.subsystems.SensorXxx;
+
+import java.util.function.DoubleSupplier;
+
+public final class SensorXxxIOSim implements SensorXxxIO {
+
+  private final DoubleSupplier cycleDtSeconds;
+  private double commandedDutyCycle = 0.0;
+
+  public SensorXxxIOSim(DoubleSupplier cycleDtSeconds) {
+    this.cycleDtSeconds = cycleDtSeconds;
+  }
+
+  @Override
+  public void updateInputs(SensorXxxIOInputs inputs) {
+    // GUIDE: advance the model by cycleDtSeconds() in fixed sub-steps, then write resulting sensor
+    // values into inputs only. Never allocate in updateInputs.
+    inputs.connected = true;
+  }
+
+  @Override
+  public void setDutyCycle(double dutyCycle) {
+    commandedDutyCycle = dutyCycle;
+  }
+}
