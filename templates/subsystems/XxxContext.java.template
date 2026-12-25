@@ -1,6 +1,6 @@
 // TEMPLATE — subsystems/Xxx/XxxContext.java
 // Copy to: src/main/java/frc/robot/subsystems/Xxx/XxxContext.java
-// Governing spec: docs/architecture/architecture.md §8 ("TransitionContext"), §7
+// Governing spec: docs/architecture/LONG_SPEC.md §7 ("TransitionContext"), §6
 // GUIDE: typed snapshot for a mechanism's rich StateMachine<XxxState> over MotorIO inputs (a
 // multi-phase mechanism). A simple single-actuator mechanism uses the base GoalContext and does
 // not need this file. A golden test can construct the context directly, so the machine ticks

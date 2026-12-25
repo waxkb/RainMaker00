@@ -1,6 +1,6 @@
 // TEMPLATE — framework/Tickable.java
 // Copy to: src/main/java/frc/robot/framework/Tickable.java
-// Governing spec: docs/architecture/architecture.md §9
+// Governing spec: docs/architecture/LONG_SPEC.md §8
 package frc.robot.framework;
 
 /** A unit of explicit per-cycle work. Registered exactly once in the TickOrder list. */

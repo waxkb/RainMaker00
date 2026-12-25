@@ -1,6 +1,6 @@
 // TEMPLATE — autos/PathManifest.java
 // Copy to: src/main/java/frc/robot/autos/PathManifest.java
-// Governing spec: docs/architecture/architecture.md §13 ("Path names come from a manifest")
+// Governing spec: docs/architecture/LONG_SPEC.md §12 ("Path names come from a manifest")
 // GUIDE: BLine is the only path library. Manifest keys name files in
 // src/main/deploy/autos/paths/<name>.json. A missing/corrupt path throws at init; a broken auto is
 // excluded from the chooser with an Alert (never "!!!NO PATH!!!").

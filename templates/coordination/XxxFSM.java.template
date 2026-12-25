@@ -1,6 +1,6 @@
 // TEMPLATE — coordination/XxxFSM.java  (table-driven coordinator state machine)
 // Copy to: src/main/java/frc/robot/coordination/XxxFSM.java
-// Governing spec: docs/architecture/architecture.md §8, §10, §11, §15
+// Governing spec: docs/architecture/LONG_SPEC.md §7, §9, §10, §14
 // GUIDE: Xxx = coordinator machine name (e.g. ShooterFSM, IntakeFSM, TargetFSM). No switch on a
 // state enum anywhere in this file; every transition is a StateSpec row.
 package frc.robot.coordination;
@@ -60,7 +60,7 @@ public final class XxxFSM {
                     .requires(c -> canShootToTarget.test((Context) c))
                     .transitionsTo(
                         XxxFSMState.IDLE, c -> fsm.wanted() == XxxFSMState.IDLE)
-                    // Motion-commanding state: timeout is mandatory (spec §8).
+                    // Motion-commanding state: timeout is mandatory (spec §7).
                     .timeout(Duration.ofSeconds(/* configured timeout */ 0.1), XxxFSMState.SAFE)
                     // (or .hold() for a deliberate indefinite hold state — exactly one of the two)
                     .build(),

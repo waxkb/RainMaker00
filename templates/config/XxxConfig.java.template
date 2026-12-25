@@ -1,6 +1,6 @@
 // TEMPLATE — config/XxxConfig.java
 // Copy to: src/main/java/frc/robot/config/<Robot>Config.java  (one file per robot; Xxx = robot name)
-// Governing spec: docs/architecture/architecture.md §6, §7 ("Single-actuator mechanism library"), §16, §18
+// Governing spec: docs/architecture/LONG_SPEC.md §5, §6 ("Single-actuator mechanism library"), §15, §17
 // GUIDE: e.g. CompBotConfig. Every concrete number (CAN ID, gain, limit, tolerance, homing, sim
 // plant) comes from this robot's configuration record/calibration — never copy one from another
 // robot or a template default. The MechanismConfig records returned by data().mechanisms() are the
@@ -55,7 +55,7 @@ public final class XxxConfig implements RobotConfig {
     // GUIDE: only flags shared code asks about. Absent mechanical hardware is a notInstalled()
     // MechanismConfig built with MotorIONoop below. A control-strategy difference (e.g. a bang-bang
     // flywheel) is a flag here or a field on the robot's data record — never an `if` inside the
-    // mechanism or its FSM (§7).
+    // mechanism or its FSM (§6).
     return EnumSet.of(Feature.KICKER);
   }
 
@@ -63,7 +63,7 @@ public final class XxxConfig implements RobotConfig {
   public RobotData data() {
     // GUIDE: this robot's calibration records — swerve limits, shot/pass tables, transforms, and
     // each mechanism's MechanismConfig. Every number comes from this robot's calibration record;
-    // empty tables and missing required fields must fail here (§6).
+    // empty tables and missing required fields must fail here (§5).
     DrivetrainData drivetrain =
         new DrivetrainData(
             /* maxSpeed m/s */ 0.0, /* maxAngular rps */ 0.0, /* neutral swerve data */ null);

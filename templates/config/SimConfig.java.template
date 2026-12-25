@@ -1,7 +1,7 @@
 // TEMPLATE — config/SimConfig.java
 // Copy to: src/main/java/frc/robot/config/SimConfig.java
-// Governing spec: docs/architecture/architecture.md §6, §12 ("Simulation with maple-sim", "Mechanism
-// physics"), §18
+// Governing spec: docs/architecture/LONG_SPEC.md §5, §11 ("Simulation with maple-sim", "Mechanism
+// physics"), §17
 // GUIDE: the one simulation-only RobotConfig (RobotConfigs.SIM). It owns this robot's maple-sim
 // drivetrain data and returns simulation IO implementations. Maple-sim imports are legal here and
 // in *IOSim only. Every concrete number (geometry, motors, mass, gear ratios, mechanism sim plants)

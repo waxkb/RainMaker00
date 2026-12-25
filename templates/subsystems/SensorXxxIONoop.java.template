@@ -1,6 +1,6 @@
 // TEMPLATE — subsystems/SensorXxx/SensorXxxIONoop.java
 // Copy to: src/main/java/frc/robot/subsystems/SensorXxx/SensorXxxIONoop.java
-// Governing spec: docs/architecture/architecture.md §6, §7
+// Governing spec: docs/architecture/LONG_SPEC.md §5, §6
 // GUIDE: explicit empty IO for a config where this mechanism has no hardware, and for REPLAY.
 // No isNoop(): presence is a config fact.
 package frc.robot.subsystems.SensorXxx;

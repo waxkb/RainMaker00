@@ -1,8 +1,8 @@
-# Architecture V2 — Spec Sheet
+# Architecture V2 — Long Specification
 
 **Status:** normative target architecture for the 2027 season
 **Reference implementation:** 2026 season ("REBUILT")
-**Audience:** anyone who knows V1 — read this once and keep most of the mental model
+**Companion:** `SHORT_SPEC.md` is a shorter, higher-level guide to the same architecture that does not enumerate every rule and invariant. This document is the complete normative specification; if the two differ, this document wins.
 
 ---
 
@@ -10,32 +10,35 @@
 
 1. [Purpose and scope](#1-purpose-and-scope)
 2. [Retained baseline contracts](#2-retained-baseline-contracts)
-3. [V1 → V2 terminology](#3-v1--v2-terminology)
-4. [Design constitution](#4-design-constitution)
-5. [Architecture at a glance](#5-architecture-at-a-glance)
-6. [Layer 0: Robot configuration is data](#6-layer-0-robot-configuration-is-data)
-7. [Layer 1: IO layer, hardened](#7-layer-1-io-layer-hardened)
-8. [Layer 2: State machine framework](#8-layer-2-state-machine-framework)
-9. [Layer 3: Explicit tick orchestration](#9-layer-3-explicit-tick-orchestration)
-10. [Layer 4: Coordination](#10-layer-4-coordination)
-11. [Layer 5: Commands and bindings](#11-layer-5-commands-and-bindings)
-12. [Layer 6: Drivetrain, vision, pose](#12-layer-6-drivetrain-vision-pose)
-13. [Layer 7: Autonomous](#13-layer-7-autonomous)
-14. [Layer 8: Verification](#14-layer-8-verification)
-15. [Layer 9: Observability](#15-layer-9-observability)
-16. [Geometry: one source of truth](#16-geometry-one-source-of-truth)
-17. [Folder layout](#17-folder-layout)
-18. [Conventions](#18-conventions)
-19. [Non-goals](#19-non-goals)
-20. [Definition of done](#20-definition-of-done)
-21. [Open questions](#21-open-questions)
+3. [Design constitution](#3-design-constitution)
+4. [Architecture at a glance](#4-architecture-at-a-glance)
+5. [Layer 0: Robot configuration is data](#5-layer-0-robot-configuration-is-data)
+6. [Layer 1: IO layer, hardened](#6-layer-1-io-layer-hardened)
+7. [Layer 2: State machine framework](#7-layer-2-state-machine-framework)
+8. [Layer 3: Explicit tick orchestration](#8-layer-3-explicit-tick-orchestration)
+9. [Layer 4: Coordination](#9-layer-4-coordination)
+10. [Layer 5: Commands and bindings](#10-layer-5-commands-and-bindings)
+11. [Layer 6: Drivetrain, vision, pose](#11-layer-6-drivetrain-vision-pose)
+12. [Layer 7: Autonomous](#12-layer-7-autonomous)
+13. [Layer 8: Verification](#13-layer-8-verification)
+14. [Layer 9: Observability](#14-layer-9-observability)
+15. [Geometry: one source of truth](#15-geometry-one-source-of-truth)
+16. [Folder layout](#16-folder-layout)
+17. [Conventions](#17-conventions)
+18. [Non-goals](#18-non-goals)
+19. [Definition of done](#19-definition-of-done)
+20. [Open questions](#20-open-questions)
 
 ---
 
 ## 1. Purpose and scope
 
-V2 fixes V1's missing enforcement without replacing its successful layering. It is defined by four
-changes:
+**What's new:** four target changes define this architecture: a tested state-machine framework,
+explicit sources of truth for order/pose/geometry, robot differences as data, and verification gates
+that enforce the constitution.
+
+This specification defines the target architecture through four changes on top of the existing
+layering:
 
 1. **Build the missing framework.** The abstraction the design hangs on is a real, tested
    `StateMachine<S>` value, not a one-off base class.
@@ -46,80 +49,55 @@ changes:
 4. **Make verification actually gate.** Tests, manifests, alerts, and CI gates enforce the
    constitution, not document intentions.
 
-V2 is not a rewrite. The IO layer, the two-layer state system, the coordinator's responsibility, the
+This is not a rewrite. The IO layer, the two-layer state system, the coordinator's responsibility, the
 command style, logging, and simulation keep the contracts in §2.
 
 ---
 
 ## 2. Retained baseline contracts
 
-These contracts are unchanged. Do not relearn or re-litigate them.
+**What's new:** the baseline contracts are stated once here as commitments; the sections below list
+the V2 deltas to each.
+
+These baseline contracts remain in force:
 
 - **IO layer pattern.** `XxxIO` interface + `XxxIOInputs` (`@AutoLog`) + per-robot / Sim / Noop
   implementations. FRC 6328 style. Single-actuator mechanisms share one `MotorIO` capability with
-  `@AutoLog` inputs and hardware/sim/noop adapters (§7).
+  `@AutoLog` inputs and hardware/sim/noop adapters (§6).
 - **Mechanism library.** `frc.robot.lib.mechanism` supplies `MechanismConfig` (one immutable record for a
   motor mechanism's per-robot numbers), the `MotorIO` capability, and the `RollerMechanism`,
   `FlywheelMechanism` and `PositionMechanism` bases with named goal enums, bounded live tunables,
-  homing and a standard command set (§7).
+  homing and a standard command set (§6).
 - **Two-layer state system.** "Wanted" state (what commands and the supervisor ask for) versus
   "internal" state (what the machine resolves to).
-- **`ControlState.SUPERSTRUCTURE` / `INDEPENDENT`.** Same enum, same meaning, same tuning workflow.
+- **`ControlState.SUPERSTRUCTURE` / `INDEPENDENT`.** The two control states keep their existing
+  semantics and tuning workflow.
 - **`SuperStructure` as the coordinator** that owns non-drivetrain mechanisms and holds game logic.
-  Same responsibility; smaller body.
 - **Subsystems own hardware; commands request states; the supervisor coordinates.** The task-graph /
   command-composition style, `InstantCommand` fire-and-forget grants, and `runEnd` / `runOnce` idioms
-  are retained.
+  stay in force.
 - **AdvantageKit logging in `Robot.java`**, the replay workflow, `Logger.recordOutput`, and
   `Logger.processInputs`.
 - **Simulation architecture.** WPILib mechanism models (`TalonFX` + `SingleJointedArmSim`,
   SparkMax + `FlywheelSim`), PhotonVision simulation, and **maple-sim** for the drivetrain, field and
   game pieces. Maple-sim layers alongside WPILib simulation and AdvantageKit; it replaces only the
-  hand-assembled swerve `DCMotorSim` plant. One vendordep, one arena, simulation builds only (§12).
+  hand-assembled swerve `DCMotorSim` plant. One vendordep, one arena, simulation builds only (§11).
 - **Naming conventions.** The existing naming rules remain in force.
 - **Mechanism behavior that is not structure.** Shoot-on-the-move shot math, mechanism safety behaviors
   (jam detection with bounded retries, stall backoff, debounce/hysteresis, disconnect fail-safe,
-  soft-limit smoothing) and the per-mechanism state enums are retained; V2 writes their contracts down
-  (§10 shot math, §7 mechanism capability contracts); none are left implicit.
+  soft-limit smoothing) and the per-mechanism state enums stay in place; their contracts are written
+  down in §9 (shot math) and §6 (mechanism capability contracts); none is left implicit.
 
-§3 and later sections specify every V2 delta to these contracts.
-
----
-
-## 3. V1 → V2 terminology
-
-One row per retained V1 concept. "Same" means do not change your habits.
-
-| V1 thing | V2 | Change? |
-| --- | --- | --- |
-| `XxxIO` / `XxxIOInputs` / `XxxIOSim` / `XxxIONoop` (sensor, vision, drivetrain) | identical | **Same** |
-| Hand-rolled motor subsystem with `XxxIO` per mechanism | `MechanismConfig` + `MotorIO` + one of `RollerMechanism` / `FlywheelMechanism` / `PositionMechanism` with a `Goal` enum | **Shared capability** |
-| Per-mechanism `Xxx` subsystem with wanted/internal enums | identical enums; transitions move into a `StateMachine` table | **Same idea, new home** |
-| `ControlState.SUPERSTRUCTURE` / `INDEPENDENT` | identical, propagated by one `ControlBus`, not seven manual lines | **Same enum** |
-| `StateMachineSubsystem<I, IO>` | deleted, replaced by `SubsystemBase` + composed `StateMachine<S>` | **Removed** |
-| `updateState()` / `applyState()` switches | `StateSpec` table entries | **Rewritten** |
-| `SuperStructure` | same role, split into `SuperStructure` (logic) + `SuperStructureLoop` (tick) + grants in `StateSpec`s | **Same class, smaller** |
-| `ShooterStateMachine` / `IntakeStateMachine` / `TargetSelectionStateMachine` | renamed `*FSM`, same states, table-driven | **Same states** |
-| `ShotCalculator` | identical algorithm; contract and data spelled out in §10 (`Shot math contract`) | **Same math, written contract** |
-| `CommandSwerveDrivetrain` | identical internals, behind a `DrivetrainIO` contract and no longer extending `WoodBotDrivetrain` | **Same class, decoupled** |
-| Swerve sim assembled from per-module `DCMotorSim`s | `DrivetrainIOSim` drives `SelfControlledSwerveDriveSimulation` (maple-sim) | **Replaced** |
-| No field or game-piece simulation | `SimulatedArena` + season game pieces registered in sim IO | **Added** |
-| `RobotContainer` config switch | replaced by `config/*Config.java`, one file per robot | **Rewritten** |
-| Per-mechanism `subsystems/*/XxxConfigs.java` | that robot's `MechanismConfig` records in `RobotData.mechanisms()`, built in `config/` | **Moved to config** |
-| `Constants.getRobotType()` | `features.contains(Feature.X)` in shared code; `getRobotType()` banned outside `config/` | **Changed** |
-| `Constants.java` CAN IDs | stay in `Constants.java`, now validated at startup | **Same + validated** |
-| `AutoChooser` | same idea, rebuilds options in place, not by recreating the chooser | **Same, fixed** |
-| `BLineAutos` | the only auto path system; PathPlanner is removed | **Simplified** |
-| `SystemCheck` | same framework, baselines now typed and CI-gated | **Same, activated** |
-| `utils/AllianceFlipUtil` | the only flip implementation | **Same, enforced** |
-| `FieldConstants` | generated from the AprilTag layout + checked lookups | **Same, hardened** |
-| `Logger.recordOutput("Subsystem/Value", …)` | same, with a transition event stream added | **Same + events** |
+The remaining sections specify every V2 delta to these contracts.
 
 ---
 
-## 4. Design constitution
+## 3. Design constitution
 
-Six rules define V2. Every change is judged against them, and they are enforced by tests (§14.6).
+**What's new:** the six rules are enforced by architecture tests and CI gates (§13.6), not left to
+convention.
+
+Six rules define V2. Every change is judged against them, and they are enforced by tests (§13.6).
 
 1. **One source of truth per fact.** Ordering, geometry, robot configuration, and state transitions
    each live in exactly one declared place and are derived, never re-implemented.
@@ -136,7 +114,10 @@ Six rules define V2. Every change is judged against them, and they are enforced 
 
 ---
 
-## 5. Architecture at a glance
+## 4. Architecture at a glance
+
+**What's new:** execution order and robot features are explicit cross-cutting axes, and the
+framework, mechanism library and configuration layers are named explicitly.
 
 ```text
 ┌──────────────────────────────────────────────────────────┐
@@ -150,7 +131,7 @@ Six rules define V2. Every change is judged against them, and they are enforced 
 ├──────────────────────────────────────────────────────────┤
 │  lib/mechanism  MechanismConfig · MotorIO · XxxMechanism │  ← motor mechanisms
 ├──────────────────────────────────────────────────────────┤
-│  framework/   StateMachine · StateSpec · TickOrder       │  ← the missing layer
+│  framework/   StateMachine · StateSpec · TickOrder       │  ← state-machine framework
 ├──────────────────────────────────────────────────────────┤
 │  IO layer  MotorIO / XxxIO / Inputs (@AutoLog)           │  ← hardware abstraction
 │            Sim / Noop adapters                           │
@@ -181,7 +162,10 @@ accident of constructor line order.
 
 ---
 
-## 6. Layer 0: Robot configuration is data
+## 5. Layer 0: Robot configuration is data
+
+**What's new:** one config file per robot, a `Feature` set replacing robot-type branches, typed
+`RobotData` records, immutable `MechanismConfig` records, and startup `CanMap` validation.
 
 Configuration is an object whose sole job is to produce a fully wired superstructure.
 
@@ -232,7 +216,7 @@ public final class CompBotConfig implements RobotConfig {
 | `RobotType.REPLAY` is produced during replay, not the serial switch. Or delete it. | An enum value nobody can reach is a lie in the logs. |
 | Generated swerve constants are **data only**, in one neutral package. Nothing extends another robot's generated class. | `CommandSwerveDrivetrain` must never import `WoodBotDrivetrain`. |
 | Per-robot numbers live in that robot's **data records**, reached through `RobotConfig.data()`. Nested `Constants.<Robot>Constants` classes and robot-type-switched getters (`getMaxSpeed()`, `getMaxAngularVelocity()`) are deleted. | One place per robot for swerve limits, shooting tables, transforms and mechanism configs; shared code receives a record, never asks who the robot is. |
-| A motor mechanism's per-robot numbers are its `MechanismConfig` record (§7), held in `RobotData.mechanisms()`. That robot's config file builds it once with `MechanismConfig.builder(...)` (or `.toBuilder()` from another robot's record), registers every CAN ID through `CanMap`, and `validate()` rejects any value the mechanism type requires that was left unset. | The record is the single source for CAN ID, gearing, gains, limits, tolerances, homing and sim plant; no `subsystems/.../XxxConfigs.java` class and no robot-type switch exists. |
+| A motor mechanism's per-robot numbers are its `MechanismConfig` record (§6), held in `RobotData.mechanisms()`. That robot's config file builds it once with `MechanismConfig.builder(...)` (or `.toBuilder()` from another robot's record), registers every CAN ID through `CanMap`, and `validate()` rejects any value the mechanism type requires that was left unset. | The record is the single source for CAN ID, gearing, gains, limits, tolerances, homing and sim plant; no `subsystems/.../XxxConfigs.java` class and no robot-type switch exists. |
 
 ### Robot data records
 
@@ -266,7 +250,7 @@ public record ShootingData(
 | --- | --- |
 | Each consumer takes only the record it needs (`ShootingData` into the shot calculators, `DrivetrainData` into the drivetrain and `SimConfig`), never a whole-config grab bag. | Records are testable in isolation and cannot drag hardware wiring into a pure test. |
 | Every value is calibrated for **that** robot, with the sources named in a comment or the calibration record. A table entry with no calibration source is a placeholder and must fail `validate()`. | Stops a placeholder number from reaching a match; nothing in the repo may be a silent sample default. |
-| Immutable records only; no mutable statics for robot data. `AUTO_WINNER` and friends are gone (§18). | Replay must reproduce from inputs, and mutable statics break that. |
+| Immutable records only; no mutable statics for robot data. `AUTO_WINNER` and friends are gone (§17). | Replay must reproduce from inputs, and mutable statics break that. |
 
 ### `CanMap`
 
@@ -282,9 +266,13 @@ startup, preventing a brownout.
 
 ---
 
-## 7. Layer 1: IO layer, hardened
+## 6. Layer 1: IO layer, hardened
 
-The V1 pattern is retained for sensors, vision and drivetrain; single-actuator mechanisms share one
+**What's new:** `updateInputs` is abstract on every IO interface, `isNoop()` is removed,
+single-actuator mechanisms share the `MechanismConfig`/`MotorIO` library, safety behavior is a
+declared contract, and strategy variants are data-selected.
+
+The IO pattern is used for sensors, vision and the drivetrain; single-actuator mechanisms share one
 capability interface. V2 tightens the contract leaks and standardizes the outlier.
 
 | Change | Requirement |
@@ -296,14 +284,14 @@ capability interface. V2 tightens the contract leaks and standardizes the outlie
 | `IndexerIOInputs` | Nested `@AutoLog` record like every other subsystem. The top-level marker file and `StateMachineSubsystemIO` are deleted. |
 | Control-strategy variants | A mechanism may have more than one implementation when the difference is a control strategy (for example a torque-current PID flywheel and a bang-bang flywheel). The **selection is data** — a `Feature` flag or a field on the robot's data record — never an `if` inside the mechanism or its FSM, and variants nothing selects are deleted. |
 | Strategy facts the FSM must know | If a strategy changes what the FSM may tolerate (a bang-bang flywheel oscillates around setpoint), the fact is exposed as data on the injected record (`boolean bangBang`) and read by the `requires` guard — not by importing the IO class. |
-| Simulation-only physics | Maple-sim is imported only in `*IOSim` and `config/SimConfig`; hardware IO and shared code never import it (§12). |
+| Simulation-only physics | Maple-sim is imported only in `*IOSim` and `config/SimConfig`; hardware IO and shared code never import it (§11). |
 | Sim/tunable test hooks in IO | Kept, but **test scenarios** move to `frc.robot.test`; IO contains only physics and injection ports. |
 
 ### The IO invariant
 
 `updateInputs` may only read from hardware (or a physics model) and write into `inputs`. `applyOutputs`
 may only write to hardware. No logic, no state, no decisions — no clamping, no mode selection, no
-soft-limit policy inside IO. This is a review rule and an architecture test (§14.6).
+soft-limit policy inside IO. This is a review rule and an architecture test (§13.6).
 
 ### Single-actuator mechanism library
 
@@ -316,10 +304,10 @@ Every mechanism driven by one leader motor (with any number of followers) uses t
 | Units | Every position, velocity, limit, tolerance and gain in `MechanismConfig` is in mechanism units. The IO adapter converts to and from motor rotations; nothing above the IO layer sees motor rotations. |
 | `MotorIO` | One `@AutoLog` inputs struct (`connected`, fixed-size `followersConnected`, `position`, `velocity`, `appliedVolts`, stator/supply current, temp) and the output set `setVoltage`, `setPosition`, `setVelocity`, `stop`, `resetPosition`, `setGains`, `setSoftLimitsEnabled`. `updateInputs` is abstract. |
 | Adapters | `MotorIOTalonFX` (leader + followers, Slot0/MotionMagic/soft limits from the config), `MotorIOTalonFXSim` (the same TalonFX code over a `SingleJointedArmSim` / `ElevatorSim` / `DCMotorSim` chosen by the config), `MotorIONoop` (absent hardware and replay). The vendor adapter owns unit conversion and status-signal refresh; it makes no decisions. |
-| Mechanism bases | `RollerMechanism` (goal = volts), `FlywheelMechanism` (goal = units/s, tolerance on velocity, zero goal coasts), `PositionMechanism` (goal = position, holds position when no goal is set, homing). Each subclass declares a `Goal` enum implementing `Mechanism.Goal` and nothing else; a mechanism with several control phases keeps a richer `StateMachine<XxxState>` and uses goals as setpoint sources (§8). |
+| Mechanism bases | `RollerMechanism` (goal = volts), `FlywheelMechanism` (goal = units/s, tolerance on velocity, zero goal coasts), `PositionMechanism` (goal = position, holds position when no goal is set, homing). Each subclass declares a `Goal` enum implementing `Mechanism.Goal` and nothing else; a mechanism with several control phases keeps a richer `StateMachine<XxxState>` and uses goals as setpoint sources (§7). |
 | Goal enum | Every enum declares a real rest state (`STOW` / `OFF` / `IDLE`) and marks which goals are steady; every goal's value and tuning range live in that robot's `MechanismConfig`, and the mechanism constructor throws if the enum and config disagree. There is no nullable goal. |
 | Homing | A declared `StateSpec` (`HOMING`) with the configured timeout, drive-into-the-hard-stop voltage, home position and stall debounce. A position mechanism with homing configured starts un-homed, raises an `Alert` and refuses motion goals until homed; homing is not a `Commands.print` fallback. |
-| Standard commands | `setGoal(G)` (command) and `requestGoal(G)` (allocation-free coordinator/FSM grant), `goToAndWait(G)`, `runGoal(G)`, `stop()`, `runVoltage(supplier)`, and `home()` for position mechanisms. `goToAndWait` and `home` carry the configured move timeout so they always terminate; `runGoal` / `runVoltage` are never registered as named commands. Named-command registration lives in `commands/XxxCommands` through `NamedCommandManifest` (§11). |
+| Standard commands | `setGoal(G)` (command) and `requestGoal(G)` (allocation-free coordinator/FSM grant), `goToAndWait(G)`, `runGoal(G)`, `stop()`, `runVoltage(supplier)`, and `home()` for position mechanisms. `goToAndWait` and `home` carry the configured move timeout so they always terminate; `runGoal` / `runVoltage` are never registered as named commands. Named-command registration lives in `commands/XxxCommands` through `NamedCommandManifest` (§10). |
 | Package boundary | `frc.robot.lib.mechanism` (and `frc.robot.lib.util.LoggedTunableNumber`) imports only `frc.robot.framework..` from robot code — no `config`, no `Constants`, no `subsystems`, no `DriverStation`, no `getRobotType()`. Vendor types appear only in `MotorIOTalonFX` / `MotorIOTalonFXSim`; no `com.pathplanner..` import. The tuning flag is injected (`Feature.TUNING`). |
 
 ### Mechanism capability contracts
@@ -335,7 +323,7 @@ A mechanism's safety behavior is a declared, tested contract, not an accident of
 | Disconnect fail-safe | When `inputs.connected` is false (or a follower reports disconnected) a mechanism resolves to its **safe direction** (sensor: report the state that stops feeding, not the state that keeps feeding) and raises an `Alert`. The fail-safe state is named in the StateSpec, not a default branch. |
 | Soft-limit smoothing | Motion near a soft limit may switch to a slower controlled profile; the switch is a StateSpec transition on a configured proximity, never a hidden `if` in the IO. |
 | Multi-motor inputs | A mechanism with several motors declares `MAX_MOTORS` / `MAX_FOLLOWERS` and uses fixed-size arrays in its inputs; `updateInputs` allocates nothing. |
-| Sensors | A sensor-only mechanism has the same IO pattern and its wanted state is set **only** by the coordinator (or the owning mechanism's FSM); `INDEPENDENT` skips the coordinator's sensor commands too (§10). |
+| Sensors | A sensor-only mechanism has the same IO pattern and its wanted state is set **only** by the coordinator (or the owning mechanism's FSM); `INDEPENDENT` skips the coordinator's sensor commands too (§9). |
 | Evidence | Each of the above has a test at the right layer (pure for debounce/hysteresis, sim for stall/jam) or it is not a contract. |
 
 ### Live tuning
@@ -349,7 +337,11 @@ from a tuning command or `afterScheduler()`, never from `periodic()` or a tick.
 
 ---
 
-## 8. Layer 2: State machine framework
+## 7. Layer 2: State machine framework
+
+**What's new:** `StateMachine<S>` and `StateSpec<S>` are the single table-driven implementation;
+motion states declare `timeout` or `hold`; goal enums are state machines; golden traces replace
+switch logic.
 
 `StateMachine<S>` is a plain object, not a subsystem.
 
@@ -460,7 +452,7 @@ exposes goals as setpoint sources; it obeys the same table and golden-trace rule
 | Guards | A state's stay condition is a declared `requires(Predicate<ctx>)`, not an `if` buried in `applyState`. |
 | Adding a state | Add one `StateSpec`; the builder rejects unreachable states. |
 | Duplication | There is one `StateMachine` implementation. |
-| Scope | No hierarchical states, parallel regions, or history pseudostates. Want those? Compose a second `StateMachine` from the coordinator, as V1 already does with `ShooterStateMachine` / `TargetSelectionStateMachine`. |
+| Scope | No hierarchical states, parallel regions, or history pseudostates. Compose a second `StateMachine` from the coordinator when needed (for example `ShooterFSM` and `TargetFSM`). |
 | State enums | No `switch` on a state enum outside `framework/`. |
 | Goal states | Every mechanism goal has exactly one `StateSpec` and the enum declares a rest goal; `setGoal` / `stop` are `setWanted` on the machine, never a nullable field. |
 
@@ -469,7 +461,7 @@ exposes goals as setpoint sources; it obeys the same table and golden-trace rule
 ```java
 public interface TransitionContext {
   double nowSeconds();
-  GamePhase gamePhase();      // AUTO / TELEOP / DISABLED (§15 clock)
+  GamePhase gamePhase();      // AUTO / TELEOP / DISABLED (§14 clock)
   // Mechanism-specific typed views implement this interface:
   // IntakeContext ic = IntakeContext.from(inputs, gamePhase)
 }
@@ -477,7 +469,11 @@ public interface TransitionContext {
 
 `ctx` is a small, typed, immutable snapshot, so a golden test can replay a whole match offline.
 
-## 9. Layer 3: Explicit tick orchestration
+## 8. Layer 3: Explicit tick orchestration
+
+**What's new:** `Robot.robotPeriodic()` has a fixed three-call frame around the scheduler,
+`TickOrder.ORDER` is the only execution-order declaration, the coordinator tick is the only
+mechanism tick, and per-cycle caches are invalidated once.
 
 Execution order has one declaration and one executor.
 
@@ -540,7 +536,7 @@ architecture test asserts `robotPeriodic()` contains exactly these three calls.
    `periodic()` or a command. Grant to actuation latency is deterministically one cycle.
 4. **Per-cycle caches are invalidated once, at the top of `beforeScheduler()`** — never inside a
    mechanism, never by a command. A value that must be refreshed per cycle is cleared in exactly one
-   place so a cache cannot outlive its cycle inside the tick order (§10 shot cache, §12 drivetrain
+   place so a cache cannot outlive its cycle inside the tick order (§9 shot cache, §11 drivetrain
    state cache).
 5. **Deferred NetworkTables writes are flushed in `afterScheduler()`.** Any write that must be issued
    but not sent mid-cycle uses the vendor's `_NoFlush` form during the tick and is flushed once in
@@ -551,7 +547,7 @@ architecture test asserts `robotPeriodic()` contains exactly these three calls.
 
 ### Why keep `SubsystemBase`
 
-Command `requires()` semantics and scheduler interrupts are retained. Mechanisms stay
+Command `requires()` semantics and scheduler interrupts stay in force. Mechanisms stay
 `SubsystemBase`s, but do no state work in `periodic()`. `RobotContainer.beforeScheduler()` ticks them
 explicitly (`afterScheduler()` drains their events); `periodic()` is input refresh only. This makes
 order explicit while preserving command behavior. A `Mechanism` from `frc.robot.lib.mechanism` implements
@@ -560,13 +556,17 @@ adapter.
 
 ---
 
-## 10. Layer 4: Coordination
+## 9. Layer 4: Coordination
+
+**What's new:** `SuperStructure` becomes a `StateMachine<SuperState>` with no switches, `GameState`
+owns hub/shift lookahead and grace windows, and `ShotCalculator` has a per-family contract with a
+per-cycle cache.
 
 `SuperStructure` is split into four roles, one per file or concern.
 
 | Role | Class | Responsibility |
 | --- | --- | --- |
-| **Goal selection** | `SuperStructure` | `setWantedSuperState()` / `getCurrentSuperState()`, superstate→grant translation, `ControlBus` propagation. Target ~120 lines; never more than §20's limit. |
+| **Goal selection** | `SuperStructure` | `setWantedSuperState()` / `getCurrentSuperState()`, superstate→grant translation, `ControlBus` propagation. Target ~120 lines; never more than §19's limit. |
 | **Game facts** | `GameState` | Hub active **now** and hub active **when a shot lands**, shift phase, alliance, match time, auto winner, countdown. Pure functions; fully unit-tested; one implementation (see `GameState` below). |
 | **Shot math** | `ShotCalculator` | One calculator per target family (`hub`, `pass`), fed by that robot's `ShootingData` record, cached per cycle (see `Shot math contract` below). |
 | **Actuation grants** | Inside `StateSpec`s | `Indexer` / `HopperRoller` / `ShooterFSM` wanted states are set from `onEnter` / `onTick` of the superstate. |
@@ -584,7 +584,7 @@ adapter.
 | `INDEPENDENT` is honored by the coordinator: it skips the tick for mechanisms in `INDEPENDENT` **and** does not command their sensors. | `INDEPENDENT` must mean independent for the coordinator and sensors too. |
 | `ControlState` propagation goes through a `ControlBus` (one list of `Controllable`), not hand-written setter lines. `ControlBusTest` asserts every mechanism is registered. | A new mechanism cannot be forgotten. |
 | Shadow states (`DEFENSE`, `X_OUT`, `EJECTING`) either have a `StateSpec` or are removed from the enum. | No silently resolved states that report otherwise. |
-| No concrete setpoint literals in `SuperStructure`. Forced-shot setpoints, tolerances and gains come from the robot's records (§6). | Keeps the coordinator pure logic and keeps calibrated numbers in the calibrated place. |
+| No concrete setpoint literals in `SuperStructure`. Forced-shot setpoints, tolerances and gains come from the robot's records (§5). | Keeps the coordinator pure logic and keeps calibrated numbers in the calibrated place. |
 | A pre-shot or between-shots behavior (a short reverse while preparing to fire, a feed only on `FIRING`) is a **grant inside the relevant `StateSpec`**, with its duration a named constant in the robot record. | Coordination behavior is declared, reviewable and golden-tested, not hidden in an `if`. |
 
 ### `GameState`
@@ -627,7 +627,7 @@ public enum ShiftPhase { AUTO, TRANSITION, SHIFT_1, SHIFT_2, SHIFT_3, SHIFT_4, E
 ### Shot math contract
 
 `ShotCalculator` is the one implementation of the shooting solution, and its data is robot data
-(§6 `ShootingData`). It is not re-derived per target family: construct one instance per target
+(§5 `ShootingData`). It is not re-derived per target family: construct one instance per target
 family (`hub`, `pass`) with that family's tables.
 
 | Element | Contract |
@@ -637,14 +637,18 @@ family (`hub`, `pass`) with that family's tables.
 | Shoot-on-the-move | Shooter position = robot pose + `robotToShooter`; shooter velocity = robot field velocity + ω × offset. Time-of-flight is a **bounded fixed-point iteration** (fixed iteration cap) against the time-of-flight map; the effective distance is clamped to that family's `[min, max]` band; heading is `angleToTarget − robotToShooter.getRotation()`. |
 | Tables | Hood angle, flywheel speed and time-of-flight are interpolating maps per family, from the robot record. Flywheel speed may carry the configured velocity-compensation term (`currentSpeed / maxSpeed × factor`); the factor is robot data (zero for robots without it). |
 | Validity | `isValid` is false when the lookahead distance falls outside the family's band; the coordinator treats `isValid == false` as "do not fire". |
-| Caching | The solution is cached for the cycle and cleared **once** in `beforeScheduler()` (§9); the cache cannot outlive its cycle. |
+| Caching | The solution is cached for the cycle and cleared **once** in `beforeScheduler()` (§8); the cache cannot outlive its cycle. |
 | Setpoint source | The coordinator installs the `Supplier<Shot>` on the mechanism (`flywheel.setShootVelocitySupplier(...)`, `hood.setHoodAngleSupplier(...)`) resolved in its tick before the mechanism ticks; a forced-shot superstate overrides it with values from the robot record, never literals. |
-| Target selection | Hub vs pass is a `StateMachine` (`TargetFSM`) resolving `AUTO` from the field zone; the active calculator is `getActiveCalculator()`. Zones come from `PositionUtils` (§16). |
+| Target selection | Hub vs pass is a `StateMachine` (`TargetFSM`) resolving `AUTO` from the field zone; the active calculator is `getActiveCalculator()`. Zones come from `PositionUtils` (§15). |
 | Evidence | `ShotCalculator` unit tests: static shot, convergence on a moving target, cache invalidation, clamping at both band edges, `isValid` at the edges. `TargetFSM`/`ShooterFSM` have golden traces. |
 
 ---
 
-## 11. Layer 5: Commands and bindings
+## 10. Layer 5: Commands and bindings
+
+**What's new:** command logic moves into `XxxCommands` factories, bindings stay trivial,
+`RobotContainer` has a size limit, named commands go through a manifest with a finiteness test, and
+there is one stop path.
 
 Command logic lives in command factories; bindings stay trivial.
 
@@ -671,7 +675,7 @@ public final class ShootingCommands {
 | Single-actuator mechanisms get their standard command set from `Mechanism`: `setGoal(G)`, `goToAndWait(G)`, `runGoal(G)`, `stop()`, `runVoltage(supplier)`, and `home()` for position mechanisms. `goToAndWait` and `home` carry the configured move timeout so they always terminate; `runGoal` / `runVoltage` are never registered as named commands. Named-command registration lives in `commands/XxxCommands` and goes through `NamedCommandManifest` — never in the mechanism or a vendor library. | One command definition per behavior, bounded by data, and no path-library dependency inside `subsystems/` or `frc.robot.lib`. |
 | **Business logic never lives in a binding lambda.** A binding may only call a factory or set a wanted state. | Bindings cannot become the hidden control path. |
 | `RobotContainer` targets **≤150 lines**: assembly + `driver.bind()`. Split into `Bindings.java` if needed. | Reviewable in one screen. |
-| Every command a BLine path event trigger can invoke goes through `registerNamedCommand(name, cmd)`, which registers the name into a manifest and with BLine's `FollowPath.registerEventTrigger`. | §14.4 asserts every named command terminates. |
+| Every command a BLine path event trigger can invoke goes through `registerNamedCommand(name, cmd)`, which registers the name into a manifest and with BLine's `FollowPath.registerEventTrigger`. | §13.4 asserts every named command terminates. |
 | One stop path. `onDisable` calls `superStructure.stopAll()`; `SystemCheck` calls the same method. | No second stop implementation to drift. |
 | Bindings are **guarded** by `ControlState` at bind time, not by asking every subsystem. | Removes leaky `INDEPENDENT` behavior. |
 
@@ -688,7 +692,11 @@ may then use it in a sequence.
 
 ---
 
-## 12. Layer 6: Drivetrain, vision, pose
+## 11. Layer 6: Drivetrain, vision, pose
+
+**What's new:** the drivetrain moves behind `DrivetrainIO` with neutral generated constants; vision
+acceptance becomes a declared policy with named thresholds and std-dev tables; maple-sim joins as
+the arena/swerve simulation layer.
 
 ```text
 DrivetrainIO  (pose, velocity, module state, addVisionMeasurement, isAligned)
@@ -702,7 +710,7 @@ DrivetrainIO  (pose, velocity, module state, addVisionMeasurement, isAligned)
 | Rule | Rationale |
 | --- | --- |
 | Generated swerve constants are **data**, in one neutral package. `CommandSwerveDrivetrain` extends the CTRE base class directly and takes a config record. `TunerConstants.java` is deleted. | Cross-config coupling dies. |
-| Drivetrain limits are robot data. Max speed and max angular velocity come from `RobotConfig.data().drivetrain()` and are passed to the drivetrain, `SimConfig` and the shot calculators; a robot-type-switched `getMaxSpeed()` is deleted (§6). | One owner for the limits the drivetrain and the shot math must agree on. |
+| Drivetrain limits are robot data. Max speed and max angular velocity come from `RobotConfig.data().drivetrain()` and are passed to the drivetrain, `SimConfig` and the shot calculators; a robot-type-switched `getMaxSpeed()` is deleted (§5). | One owner for the limits the drivetrain and the shot math must agree on. |
 | `DrivetrainIO` exposes only what the coordinator needs (`Pose2d`, velocity, `addVisionMeasurement`, alignment). | `SuperStructure` is testable with a fake pose source and no drivetrain. |
 | `SuperStructure` depends on `DrivetrainIO` (or a `PoseSource` interface), never on `CommandSwerveDrivetrain`. | Dependency inversion at the boundary that matters for tests. |
 | Vision fusion stays in the drivetrain. `Vision` produces `VisionMeasurement`s; the drivetrain owns the estimator. | The estimator has one owner. |
@@ -725,7 +733,7 @@ public record VisionMeasurement(
 | Rule | Contract |
 | --- | --- |
 | Camera capability is explicit on `VisionIO`. | `VisionIO` exposes what the adapter can do (`hasIMU()`, `setThrottle(...)`, IMU-assist configuration) and the manager never casts to a vendor class to find out. A 3G-class camera and an IMU-equipped 4-class camera are two `VisionIO` implementations with the same interface. |
-| Pose-estimate flavour is fixed. | MegaTag2 (or the season's equivalent robot-heading-seeded estimate) is required; a single-tag/unseeded estimate is rejected, not blended. Robot orientation is written to the camera every cycle (`_NoFlush` during the tick, flushed in `afterScheduler()`, §9). |
+| Pose-estimate flavour is fixed. | MegaTag2 (or the season's equivalent robot-heading-seeded estimate) is required; a single-tag/unseeded estimate is rejected, not blended. Robot orientation is written to the camera every cycle (`_NoFlush` during the tick, flushed in `afterScheduler()`, §8). |
 | Rejection rules, each with a named threshold in the season record | No pose estimate; zero visible tags; zero targets; robot angular rate above the configured ceiling; pose heading disagreeing with the gyro/IMU heading beyond the configured angle; pose outside the field bounds. A rejected measurement is counted and logged, never silently dropped. |
 | Std-dev source | Translation std dev comes from a distance→std-dev table (interpolated); rotation std dev from the heading table (§ above). Both tables are robot/season data, never constants inlined at the call site. |
 | Multi-camera | `Vision` owns a list of `VisionIO` keyed by `getName()`, one measurement stream per camera, and one fused hand-off to the drivetrain. `Vision` logs per-camera detection counts, rejection counts and rejection rate. |
@@ -756,7 +764,10 @@ Maple-sim replaces only the swerve plant and adds the field/game-piece world.
 
 ---
 
-## 13. Layer 7: Autonomous
+## 12. Layer 7: Autonomous
+
+**What's new:** BLine becomes the only path library, path names come from manifests, the chooser
+filters by alliance and pose-derived zone, broken autos are excluded, and variants are generated.
 
 BLine (`vendordeps/BLine-Lib.json`) is the only autonomous path system; PathPlanner is removed. Path
 geometry is authored as BLine deploy assets (`src/main/deploy/autos/paths/*.json`) and loaded by
@@ -776,16 +787,20 @@ name; `BLineAutos` composes the routine commands and `AutoChooser` publishes the
 | `hasAutoRun` is set **and reset** — reset in `disabledInit()` or removed entirely. | State must not stay stuck after the first auto. |
 | BLine is the only path library. | No PathPlanner import, vendordep, or auto builder anywhere; `PathProvider`, `AutoBuilder`, and the PathPlanner flip/mirror/audit scripts are deleted in the same change. No dual-stack period. |
 | Variants are generated, not hand-authored. | `MASTER Red Right <name>` is the only hand-edited routine; `scripts/generate_bline_variants.py` produces `MIRRORED`, `FLIPPED`, `FLIPPED MIRRORED` for both path JSON and routine name, swapping `Red↔Blue` / `Left↔Right`. Generated files are never hand-edited. |
-| Path-generation math is unit-tested in Python. | `scripts/tests/` covers the variant math (mirror/flip identity, rotation wrap, tag rename); the Python suite is a CI gate (§14.5). |
+| Path-generation math is unit-tested in Python. | `scripts/tests/` covers the variant math (mirror/flip identity, rotation wrap, tag rename); the Python suite is a CI gate (§13.5). |
 | `BLinePaths` contains only what is used and takes field dimensions from `FieldConstants`. | No unused or hard-coded geometry. |
 
 ---
 
-## 14. Layer 8: Verification
+## 13. Layer 8: Verification
+
+**What's new:** six verification gates become mandatory: framework tests, golden traces, enum-keyed
+generated SystemCheck baselines, named-command finiteness, a failing headless sim-auto gate, and
+architecture tests plus a coverage ratchet.
 
 Six gates, all enforced.
 
-### 14.1 State machine framework tests
+### 13.1 State machine framework tests
 
 `StateMachineTest` covers:
 
@@ -799,7 +814,7 @@ Six gates, all enforced.
 
 The framework gets the best tests in the repo.
 
-### 14.2 State machine golden tests
+### 13.2 State machine golden tests
 
 For every machine (`SuperStructure`, `ShooterFSM`, `IntakeFSM`, `TargetFSM`, each mechanism), a
 golden scenario drives the machine with a scripted `TransitionContext` and asserts the emitted
@@ -816,11 +831,11 @@ t=2.00  rpm recovers                      -> FIRING
 
 Golden files are reviewable diffs.
 
-### 14.3 SystemCheck gates
+### 13.3 SystemCheck gates
 
-The SystemCheck framework is retained and made capable of failing.
+SystemCheck is an enforced pass/fail check, not just a telemetry log.
 
-**Run model (retained).** A run takes a mode and executes each step in order:
+**Run model.** A run takes a mode and executes each step in order:
 
 | Piece | Contract |
 | --- | --- |
@@ -846,12 +861,12 @@ generated table produced offline from known-good `CAPTURE` logs:
 | Capture workflow is documented. | Document end-to-end in `docs/system-check-baselines.md` and run at least once per robot before the first event. The doc also states the current state of the generated table. |
 | Baselines have a deadline. | If no baselines exist by the cutoff, gate the framework behind a feature flag and document it. |
 
-### 14.4 Named-command finiteness
+### 13.4 Named-command finiteness
 
 Every named command (a BLine path event trigger) is scheduled in simulation and asserted to terminate
-(§11).
+(§10).
 
-### 14.5 CI gates
+### 13.5 CI gates
 
 | Gate | Requirement |
 | --- | --- |
@@ -859,8 +874,8 @@ Every named command (a BLine path event trigger) is scheduled in simulation and 
 | Test | `./gradlew test` |
 | Format | `./gradlew spotlessCheck` |
 | Sim test | Runs `SimConfig` on the maple-sim arena with a **named non-empty auto**; asserts pose progressed ≥ 1 m and no exceptions; **fails the Gradle task** (throw, don't just log). Runs headless in CI (xvfb or an offscreen/headless JUnit sim test), never requires a GUI. |
-| Named commands | §14.4 manifest test |
-| Architecture | §14.6 tests |
+| Named commands | §13.4 manifest test |
+| Architecture | §13.6 tests |
 | Python tooling | `python -m unittest discover` over `scripts/tests/`, same CI as the Java gates. |
 | Docs kit | `./scripts/check_agents_docs.sh` — budgets, citations, links and card coverage. |
 | Coverage | Ratchet on `framework/` and `coordination/` only (≥ 70% line), not repo-wide. JaCoCo must have a `jacocoTestCoverageVerification` rule; a report with no threshold is not a gate. |
@@ -869,7 +884,7 @@ Advisory checks that run but do not block merging: SpotBugs, OpenRewrite static 
 PR review. A pre-commit hook runs formatting. Version metadata (`BuildConstants`) is generated at
 build time and never hand-edited.
 
-### 14.6 Architecture tests
+### 13.6 Architecture tests
 
 Plain JUnit tests read `.java` sources or bytecode and assert the constitution:
 
@@ -898,7 +913,11 @@ Plain JUnit tests read `.java` sources or bytecode and assert the constitution:
 
 ---
 
-## 15. Layer 9: Observability
+## 14. Layer 9: Observability
+
+**What's new:** transition events are logged on change, `logKey` is the single prefix, log roots are
+documented, per-layer loop timing is recorded, silent failures raise alerts, and tuning keys are
+bounded and replayable.
 
 | Requirement | Contract |
 | --- | --- |
@@ -910,18 +929,22 @@ Plain JUnit tests read `.java` sources or bytecode and assert the constitution:
 | Alerts for silent failures | Unknown robot serial; unevaluated SystemCheck metrics; vision camera dead > `N` seconds; loop overrun cumulative count (threshold configured, not defaulted); CAN bus utilization / brownout. |
 | Per-layer loop timing | Drivetrain / vision / coordination / mechanisms, each in milliseconds, recorded in `afterScheduler()` under `Robot/LoopTiming/*`; loop-overrun count is the sum of cycles over threshold. |
 | Log receivers | The `LoggedRobot` runs with the standard AdvantageKit sink order: a `.wpilog` writer to a writable USB stick if present, otherwise the on-robot log directory; the NetworkTables sink; power-distribution logging; and under replay a log reader with a `_sim` output. The power distribution adds real current/brownout data, and an alert fires on a configured brownout threshold. |
-| Deferred NT writes | Camera orientation and similar per-cycle writes use the non-flushing form during the tick and are flushed in `afterScheduler()` (§9). |
+| Deferred NT writes | Camera orientation and similar per-cycle writes use the non-flushing form during the tick and are flushed in `afterScheduler()` (§8). |
 | Tuning keys | Live-tunable values are bounded `LoggedNetworkNumber` values under `/Tuning/<Mechanism>/<Knob>`, gated by `Feature.TUNING`, and are therefore recorded and replayable. Gains and soft-limit writes are applied from a tuning command or `afterScheduler()`, never `periodic()`/tick; settled values move into the robot's `MechanismConfig`. |
 | Injected clock and game phase | `GamePhase` and the clock come from an injected `RobotClock` (with `dtSeconds()` for sim sub-stepping), not `DriverStation.getMatchTime()` read in five places. |
 | Auto state logged | `hasAutoRun` and its consequences are logged. |
 
 AdvantageKit logging in `Robot.java`, `Logger.recordOutput`, `Logger.processInputs`, and the replay
-workflow are retained. Any doc that defines a log or workflow contract is owned by this repo and kept
+workflow stay in place. Any doc that defines a log or workflow contract is owned by this repo and kept
 in sync by the change that alters it.
 
 ---
 
-## 16. Geometry: one source of truth
+## 15. Geometry: one source of truth
+
+**What's new:** field and game geometry, zone predicates, flips, tag poses and the shift schedule
+each have one declared home and checks; `FieldConstants` owns season geometry and `PositionUtils`
+owns zone predicates.
 
 | Fact | Requirement |
 | --- | --- |
@@ -939,16 +962,19 @@ in sync by the change that alters it.
 
 ---
 
-## 17. Folder layout
+## 16. Folder layout
+
+**What's new:** `framework/`, `config/`, `drivetrain/` and `commands/` are explicit packages;
+scripts, generated baselines and operated docs have named homes.
 
 ```text
 src/main/java/frc/robot/
-├── Robot.java                       # unchanged shape
+├── Robot.java                       # assembly entry point
 ├── RobotContainer.java              # ≤150 lines: assembly + bindings only
 ├── config/                          # NEW — one file per robot
 │   ├── RobotConfig.java
 │   ├── RobotConfigs.java            # serial → config, fail-loud
-│   ├── RobotData.java               # data records: DrivetrainData, ShootingData, Mechanisms (§6)
+│   ├── RobotData.java               # data records: DrivetrainData, ShootingData, Mechanisms (§5)
 │   ├── CompBotConfig.java           # one file per robot; each holds that robot's data records
 │   ├── PracticeBotConfig.java
 │   ├── WoodBotConfig.java
@@ -963,7 +989,7 @@ src/main/java/frc/robot/
 │   ├── RobotClock.java
 │   ├── ControlBus.java
 │   └── Feature.java
-├── subsystems/                      # same names, IO pattern retained for sensors/vision
+├── subsystems/                      # mechanism implementations; IO pattern for sensors/vision
 │   ├── Intake/{IntakePivot,IntakeRoller}/…   # thin Mechanism<Goal> classes
 │   ├── Shooter/{Flywheel,Hood,FlywheelKicker}/…
 │   ├── Indexer/…
@@ -983,7 +1009,7 @@ src/main/java/frc/robot/
 │   │   └── PositionMechanism.java
 │   └── util/
 │       └── LoggedTunableNumber.java # bounded, replayable /Tuning number
-├── coordination/                    # renamed from scattered state machines
+├── coordination/                    # coordinator state machines
 │   ├── SuperStructure.java
 │   ├── GameState.java
 │   ├── ShooterFSM.java
@@ -1013,8 +1039,8 @@ src/main/java/frc/robot/
 ├── test/                            # automated test robot (simulation-only, not a second robot)
 └── utils/
     ├── AllianceFlipUtil.java        # the only flip implementation
-    ├── FieldConstants.java          # checked lookups + season element geometry (§16)
-    ├── PositionUtils.java           # the only zone predicates (§16)
+    ├── FieldConstants.java          # checked lookups + season element geometry (§15)
+    ├── PositionUtils.java           # the only zone predicates (§15)
     └── RobotUtils.java              # shift schedule table, hub math helpers
 
 src/test/java/frc/
@@ -1026,29 +1052,32 @@ src/test/java/frc/
 ├── SystemCheckKeySetTest.java
 ├── NamedCommandFinitenessTest.java
 ├── MechanismSimTest.java
-└── (existing tests retained)
+└── (existing tests)
 ```
 
 `vendordeps/maple-sim.json` is installed through the WPILib vendordep mechanism. Maple-sim is a
-simulation-only dependency; its imports are confined per §12 and the arena ticks only from
+simulation-only dependency; its imports are confined per §11 and the arena ticks only from
 `Robot.simulationPeriodic()`. `vendordeps/BLine-Lib.json` is the only path library; there is no
 PathPlanner vendordep. The robot's scripts (`scripts/generate_bline_variants.py`, the baseline
 generator, the log fetch script) keep their unit tests in `scripts/tests/`. Operated docs that hold a
 contract (`docs/LoggingOrganization.md`, `docs/system-check-baselines.md`) are owned by this repo and
-updated with the code that changes them; superseded V1 docs are annotated, not silently left to drift.
+updated with the code that changes them; superseded docs are annotated, not silently left to drift.
 
 ---
 
-## 18. Conventions
+## 17. Conventions
 
-The retained naming conventions apply. Additions and changes:
+**What's new:** the additions tighten state-machine representation, motion-state termination,
+ordering, IO contracts, the library boundary, data selection, logging and dead-code sweeps.
+
+The existing naming conventions apply, with these additions and changes:
 
 | Topic | Rule |
 | --- | --- |
 | State machines | A state machine is a `StateMachine<S>` value, not inheritance. No `switch` on a state enum outside `framework/`. |
 | Motion states | Every state that commands motion **must** declare a `timeout(...)`, or `hold()` when it is an intentional indefinite hold (setpoint hold, steady duty). The builder requires exactly one of the two; no state builds without one. |
-| Ordering | Only `TickOrder.ORDER` may express it; the scheduler frame is `beforeScheduler()` → `CommandScheduler.run()` → `afterScheduler()` (§9). |
-| Robot data | Concrete numbers live in robot data records (§6), never as literals in a coordinator or a mechanism class; live tuning is `/Tuning/<Mechanism>/<Knob>`, bounded, gated by `Feature.TUNING`, and replayable. |
+| Ordering | Only `TickOrder.ORDER` may express it; the scheduler frame is `beforeScheduler()` → `CommandScheduler.run()` → `afterScheduler()` (§8). |
+| Robot data | Concrete numbers live in robot data records (§5), never as literals in a coordinator or a mechanism class; live tuning is `/Tuning/<Mechanism>/<Knob>`, bounded, gated by `Feature.TUNING`, and replayable. |
 | Motor mechanisms | Single-actuator mechanisms use `MechanismConfig` + `MotorIO` + one of `RollerMechanism` / `FlywheelMechanism` / `PositionMechanism`; all numbers (including goal values and their tuning ranges) are in the config's mechanism units and only the IO adapter converts. A `Goal` enum declares a rest goal and which goals are steady; `setGoal` / `stop` are `wanted` states on the mechanism's `StateMachine`. |
 | Library boundary | `frc.robot.lib.mechanism` imports only `frc.robot.framework..` from robot code; its hardware/sim/noop adapters own vendor types; it never imports `config`, `Constants`, `com.pathplanner..`, or reads `DriverStation`. |
 | Robot differences | `Feature` flags and `RobotConfig`, never `getRobotType()`. A control-strategy difference is data, never a branch inside a mechanism or FSM. |
@@ -1065,7 +1094,10 @@ The retained naming conventions apply. Additions and changes:
 
 ---
 
-## 19. Non-goals
+## 18. Non-goals
+
+**What's new:** the non-goals state explicitly what V2 does not attempt, bounding the change to the
+framework, data and verification gaps.
 
 | Not doing | Why |
 | --- | --- |
@@ -1075,12 +1107,15 @@ The retained naming conventions apply. Additions and changes:
 | A code generator for state machines | A hand-written `List.of(StateSpec.of(…))` is readable and greppable. |
 | Adding a second path library | BLine is the only auto path system; PathPlanner is removed. |
 | Rewriting tests to a new framework | Existing `SystemCheckTest`, `AutoChooserTest`, `PositionUtilsTest`, `TestWhenCanShootInHubLogic`, `TestShotCalculator`, `TestVision`, `TestShooterStateMachine`, `TestIndexer`, and `TestTargetSelectionStateMachine` are the model. Keep and expand them. |
-| Re-architecting the shot math or the vision estimator | `ShotCalculator` and the drivetrain-owned estimator keep their algorithms; V2 writes down their contracts (§10, §12) and gives them data and caches, it does not replace the math. |
+| Re-architecting the shot math or the vision estimator | `ShotCalculator` and the drivetrain-owned estimator keep their algorithms; V2 writes down their contracts (§9, §11) and gives them data and caches, it does not replace the math. |
 | A new `SuperStructure` abstraction layer | It stays a class with a `StateMachine`. The change is that it stops being a god object. |
 
 ---
 
-## 20. Definition of done
+## 19. Definition of done
+
+**What's new:** completion is an evidenced checklist tied to the architecture tests, golden
+scenarios, generated baselines and CI gates.
 
 - [ ] Every single-actuator mechanism uses `MechanismConfig` + `MotorIO` + one of `RollerMechanism`
       / `FlywheelMechanism` / `PositionMechanism`; its per-robot numbers live in that robot's
@@ -1118,7 +1153,7 @@ The retained naming conventions apply. Additions and changes:
       manifest; broken autos are excluded; no `"!!!NO PATH!!!"` path is reachable.
 - [ ] SystemCheck keys are enums; a test asserts the factory's key set equals the generated table; unevaluated metrics raise an alert; the baseline table is generated from CAPTURE logs by the script (never hand-edited), the generator emits enum keys, and `docs/system-check-baselines.md` states the table's current state.
 - [ ] `AllianceFlipUtil` is the only flip; `FieldConstants` lookups are checked and own the season element geometry; zone predicates live only in `PositionUtils`.
-- [ ] Mechanism capability contracts from §7 (jam with bounded retries, stall backoff, homing,
+- [ ] Mechanism capability contracts from §6 (jam with bounded retries, stall backoff, homing,
       debounce/hysteresis, disconnect fail-safe, soft-limit smoothing) are each declared in a
       StateSpec and tested at the right layer.
 - [ ] Any control-strategy variant (e.g. bang-bang flywheel) is selected by data, the FSM learns the strategy fact from the injected record, and unselected variants are deleted.
@@ -1130,12 +1165,15 @@ The retained naming conventions apply. Additions and changes:
       `Robot.simulationPeriodic()` only; timings are not overridden under AdvantageKit.
 - [ ] Intake/game-piece/projectile simulation lives in the owning `*IOSim`, game pieces are logged
       through AdvantageKit, and the CI sim auto fails hard below 1 m.
-- [ ] Every superseded V1 doc section is annotated with a pointer to this file; `docs/LoggingOrganization.md` lists every log root and is updated by the change that adds one.
+- [ ] Every superseded doc section is annotated with a pointer to this file; `docs/LoggingOrganization.md` lists every log root and is updated by the change that adds one.
 - [ ] No placeholder calibration, dead code, or unselected IO implementation is left behind; every live tunable either has a range and a replay-visible key or has been folded into the robot's data record.
 
 ---
 
-## 21. Open questions
+## 20. Open questions
+
+**What's new:** remaining decisions that affect the config shape are listed with proposals; answered
+items stay recorded with their resolution.
 
 Answer before the config shape is finalized; they change that shape.
 
@@ -1148,13 +1186,13 @@ Answer before the config shape is finalized; they change that shape.
    (believed yaw is unreliable) or a leftover? This determines whether the rotation std dev work is a
    fix or a non-issue. **Answered (2026 reference code):** deliberate — heading comes from the Pigeon 2
    / camera IMU and vision's rotation term is effectively disabled. V2 still requires a real rotation
-   table (§12) so heading correction is *available*; the current behaviour is the zero-weight end of
+   table (§11) so heading correction is *available*; the current behaviour is the zero-weight end of
    that table, not a special case.
 4. **SystemCheck baselines.** Are we committing to capturing logs for all three robots before the
    first event, or gating the framework behind a flag this season? The answer changes verification
    scope materially.
 5. **Where does the `controlState` vocabulary go?** `ControlState.SUPERSTRUCTURE` / `INDEPENDENT` is
-   retained verbatim. Do we want a third value (for example, `DISABLED_HOLD`), or is `INDEPENDENT` +
+   keep the same values. Do we want a third value (for example, `DISABLED_HOLD`), or is `INDEPENDENT` +
    a hold command enough? **Answered (2026 reference code):** two values are enough; a third is not
    needed. A dangling JavaDoc reference to a non-existent `ControlState#COMMAND` is removed, not
    turned into a value.
@@ -1164,10 +1202,10 @@ Answer before the config shape is finalized; they change that shape.
    simulation, or only the competition robot? Proposal: every config gets the drivetrain arena;
    game-piece mechanisms are simulated wherever the mechanism exists (absent hardware uses `MotorIONoop` / `XxxIONoop`).
 8. **Where do per-robot numbers live?** Proposal: robot data records returned by `RobotConfig.data()`
-   (§6), with shot tables as `ShootingData`. Is there a second data record family (for example a
+   (§5), with shot tables as `ShootingData`. Is there a second data record family (for example a
    mechanism-tuning record per mechanism) or is one `ShootingData` + `DrivetrainData` enough for the
    season?
-9. **Which mechanism capability contracts apply?** §7 names jam/stall/debounce/fail-safe/soft-limit as
+9. **Which mechanism capability contracts apply?** §6 names jam/stall/debounce/fail-safe/soft-limit as
    the contract set. Confirm each against the 2027 mechanisms so no mechanism ships a safety behavior
    that is neither declared nor tested.
 10. **How is the vendored mechanism library synced?** Proposal: `frc.robot.lib.mechanism` and

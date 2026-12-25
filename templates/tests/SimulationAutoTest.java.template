@@ -1,6 +1,6 @@
 // TEMPLATE — test/SimulationAutoTest.java
 // Copy to: src/test/java/frc/SimulationAutoTest.java
-// Governing spec: docs/architecture/architecture.md §12 ("Simulation with maple-sim"), §14.5
+// Governing spec: docs/architecture/LONG_SPEC.md §11 ("Simulation with maple-sim"), §13.5
 // GUIDE: the CI sim gate. It must run in SimConfig on the maple-sim arena and FAIL the Gradle task
 // (throw/assert, never just log) when the auto does not move the robot at least 1 m.
 package frc;

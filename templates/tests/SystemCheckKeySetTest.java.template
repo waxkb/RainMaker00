@@ -1,6 +1,6 @@
 // TEMPLATE — test/SystemCheckKeySetTest.java
 // Copy to: src/test/java/frc/SystemCheckKeySetTest.java
-// Governing spec: docs/architecture/architecture.md §14.3
+// Governing spec: docs/architecture/LONG_SPEC.md §13.3
 package frc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

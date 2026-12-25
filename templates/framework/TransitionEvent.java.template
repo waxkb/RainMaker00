@@ -1,6 +1,6 @@
 // TEMPLATE — framework/TransitionEvent.java
 // Copy to: src/main/java/frc/robot/framework/TransitionEvent.java
-// Governing spec: docs/architecture/architecture.md §8, §15
+// Governing spec: docs/architecture/LONG_SPEC.md §7, §14
 package frc.robot.framework;
 
 /** One state change, emitted by StateMachine.drainEvents() and logged as an event stream. */

@@ -1,7 +1,7 @@
 // TEMPLATE — lib/mechanism/Mechanism.java
 // Copy to: src/main/java/frc/robot/lib/mechanism/Mechanism.java
-// Governing spec: docs/architecture/architecture.md §7 ("Single-actuator mechanism library"), §8
-// ("Mechanism goal states"), §9 ("Rules"), §11, §15
+// Governing spec: docs/architecture/LONG_SPEC.md §6 ("Single-actuator mechanism library"), §7
+// ("Mechanism goal states"), §8 ("Rules"), §10, §14
 // GUIDE: hub for every single-actuator mechanism. It owns the StateMachine, logKey, bounded
 // tunables, alerts and standard commands; periodic() only refreshes inputs and logs, tick() is the
 // only place the state machine resolves and IO is applied. Subclasses (Roller/Flywheel/Position)

@@ -1,6 +1,6 @@
 // TEMPLATE — coordination/GameState.java
 // Copy to: src/main/java/frc/robot/coordination/GameState.java
-// Governing spec: docs/architecture/architecture.md §10 ("GameState"), §16
+// Governing spec: docs/architecture/LONG_SPEC.md §9 ("GameState"), §15
 // GUIDE: the one implementation of hub/shift/alliance facts. The shooter gate and the dashboard
 // BOTH read this object, so they cannot disagree. Hub gating is a LOOKAHEAD: the shooter asks
 // hubActiveAtShotLanding(), the dashboard asks shiftPhase()/secondsLeftInPhase().

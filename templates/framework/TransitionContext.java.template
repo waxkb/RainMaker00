@@ -1,6 +1,6 @@
 // TEMPLATE — framework/TransitionContext.java
 // Copy to: src/main/java/frc/robot/framework/TransitionContext.java
-// Governing spec: docs/architecture/architecture.md §8 ("TransitionContext")
+// Governing spec: docs/architecture/LONG_SPEC.md §7 ("TransitionContext")
 package frc.robot.framework;
 
 /**

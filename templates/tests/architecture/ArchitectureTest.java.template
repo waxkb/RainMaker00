@@ -1,8 +1,8 @@
 // TEMPLATE — test/architecture/ArchitectureTest.java
 // Copy to: src/test/java/frc/architecture/ArchitectureTest.java
-// Governing spec: docs/architecture/architecture.md §14.6
+// Governing spec: docs/architecture/LONG_SPEC.md §13.6
 // GUIDE: plain JUnit tests reading sources/bytecode; each assertion fails when a constitution rule
-// drifts. Add one @Test per bullet in §14.6; the sample helpers below are the pattern.
+// drifts. Add one @Test per bullet in §13.6; the sample helpers below are the pattern.
 package frc.architecture;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -184,7 +184,7 @@ class ArchitectureTest {
 
   @Test
   void noPathPlannerImports() throws IOException {
-    // Spec §13: BLine is the only path library; PathPlanner is removed.
+    // Spec §12: BLine is the only path library; PathPlanner is removed.
     Pattern pattern = Pattern.compile("import\\s+com\\.pathplanner\\.");
     for (Path path : sources()) {
       assertFalse(
@@ -195,7 +195,7 @@ class ArchitectureTest {
 
   @Test
   void mapleSimImportsStayInSimulationCode() throws IOException {
-    // Spec §12 ("Simulation with maple-sim"): maple-sim is imported only by *IOSim,
+    // Spec §11 ("Simulation with maple-sim"): maple-sim is imported only by *IOSim,
     // config/SimConfig, and tests (tests live outside MAIN, so only main sources are walked here).
     Pattern pattern = Pattern.compile("import\\s+org\\.ironmaple\\.");
     for (Path path : sources()) {
@@ -213,7 +213,7 @@ class ArchitectureTest {
 
   @Test
   void arenaTicksOnlyFromSimulationPeriodic() throws IOException {
-    // Spec §12: SimulatedArena.simulationPeriodic() is called exactly once per cycle from
+    // Spec §11: SimulatedArena.simulationPeriodic() is called exactly once per cycle from
     // Robot.simulationPeriodic() (or LoggedRobot.simulationPeriodic()) and nowhere else.
     Pattern tick = Pattern.compile("SimulatedArena\\.getInstance\\(\\)\\.simulationPeriodic\\(\\)");
     for (Path path : sources()) {

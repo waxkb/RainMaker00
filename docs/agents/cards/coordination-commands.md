@@ -3,17 +3,17 @@
 **Load when:** `SuperStructure`, `GameState`, hub/shift logic, shot calculation, actuator grants,
 `ControlBus`, `ControlState`, command factories, button bindings, the stop path, or named commands are
 involved.
-**Governing spec:** [`architecture.md`](../../architecture/architecture.md) §10, §11; also §5
-(architecture at a glance), §12 (`### Simulation with maple-sim`), §15 and §18.
+**Governing spec:** [`LONG_SPEC.md`](../../architecture/LONG_SPEC.md) §9, §10; also §4
+(architecture at a glance), §11 (`### Simulation with maple-sim`), §14 and §17.
 
 ## Read in this order
 
-1. `architecture#4-design-constitution`.
-2. `architecture#5-architecture-at-a-glance`.
-3. `architecture#10-layer-4-coordination`.
-4. `architecture#11-layer-5-commands-and-bindings` and
+1. `architecture#3-design-constitution`.
+2. `architecture#4-architecture-at-a-glance`.
+3. `architecture#9-layer-4-coordination`.
+4. `architecture#10-layer-5-commands-and-bindings` and
    `architecture#named-command-finiteness-contract`.
-5. `architecture#15-layer-9-observability` for the transition and game-state logging.
+5. `architecture#14-layer-9-observability` for the transition and game-state logging.
 
 ## Rules that bite
 
@@ -24,7 +24,7 @@ involved.
   phase, auto-winner alternation, grace windows, alliance (read once per cycle) and the dashboard
   countdown. The shooter gate and the dashboard read the same object; the shift schedule is one table
   in `RobotUtils`; unknown alliance/auto-winner/disabled ⇒ inactive (fail-safe).
-- **Shot math has a written contract** (§10 `Shot math contract`): one `ShotCalculator` per target
+- **Shot math has a written contract** (§9 `Shot math contract`): one `ShotCalculator` per target
   family (`hub`, `pass`) fed by that robot's `ShootingData`; `Shot(targetHeading, hoodAngle,
   flywheelSpeed, timeOfFlightSeconds, isValid)`; bounded shoot-on-the-move fixed point; distance
   clamped to that family's band; cache cleared once in `beforeScheduler()`; `isValid == false` means do
@@ -47,7 +47,7 @@ involved.
 - **Shadow states (`DEFENSE`, `X_OUT`, `EJECTING`) have a `StateSpec` or are removed** from the enum.
 - **`GameState` is pure and single:** hub/shift facts are pure functions tested with a fake clock, and
   both consumers (shooter gate, dashboard) read the one cached instance.
-- **Zone questions go to `PositionUtils`** (§16), never an inline rectangle test in a coordinator,
+- **Zone questions go to `PositionUtils`** (§15), never an inline rectangle test in a coordinator,
   command or calculator.
 - **Command logic lives in `commands/XxxCommands` factories**, one per subsystem or concern. A
   single-actuator mechanism uses the library's standard command set (`setGoal`, `goToAndWait`,
@@ -69,8 +69,8 @@ involved.
 
 `ControlBusTest` proves every mechanism is registered. `GameState` needs unit tests for the hub/shift
 functions. Every coordinator and FSM machine needs a golden test
-(`architecture#142-state-machine-golden-tests`) that asserts its emitted `TransitionEvent` trace.
-`architecture#144-named-command-finiteness` requires the manifest test: each named command is
+(`architecture#132-state-machine-golden-tests`) that asserts its emitted `TransitionEvent` trace.
+`architecture#134-named-command-finiteness` requires the manifest test: each named command is
 scheduled in simulation with a fake clock and must reach `isFinished()` within a bound; a
 non-terminating command must be declared `PERSISTENT`, and no auto may then use it.
 

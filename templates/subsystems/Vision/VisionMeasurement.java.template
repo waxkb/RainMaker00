@@ -1,6 +1,6 @@
 // TEMPLATE — subsystems/Vision/VisionMeasurement.java
 // Copy to: src/main/java/frc/robot/subsystems/Vision/VisionMeasurement.java
-// Governing spec: docs/architecture/architecture.md §12
+// Governing spec: docs/architecture/LONG_SPEC.md §11
 package frc.robot.subsystems.Vision;
 
 import edu.wpi.first.math.Matrix;

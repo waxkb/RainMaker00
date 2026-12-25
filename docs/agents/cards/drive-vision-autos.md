@@ -3,24 +3,24 @@
 **Load when:** `DrivetrainIO`, swerve constants, pose estimator, vision measurements, heading trust,
 dead cameras, `FieldConstants` tag poses, BLine autos, `AutoChooser`, path manifests, or starting
 poses are involved.
-**Governing spec:** [`architecture.md`](../../architecture/architecture.md) §12 (including
-`### Simulation with maple-sim`), §13, §16; also §17 (folder layout) and §18.
+**Governing spec:** [`LONG_SPEC.md`](../../architecture/LONG_SPEC.md) §11 (including
+`### Simulation with maple-sim`), §12, §15; also §16 (folder layout) and §17.
 
 ## Read in this order
 
-1. `architecture#4-design-constitution`.
-2. `architecture#12-layer-6-drivetrain-vision-pose` and
+1. `architecture#3-design-constitution`.
+2. `architecture#11-layer-6-drivetrain-vision-pose` and
    `architecture#simulation-with-maple-sim`.
-3. `architecture#13-layer-7-autonomous`.
-4. `architecture#16-geometry-one-source-of-truth`.
-5. `architecture#17-folder-layout` for where drivetrain, vision and autos live.
+3. `architecture#12-layer-7-autonomous`.
+4. `architecture#15-geometry-one-source-of-truth`.
+5. `architecture#16-folder-layout` for where drivetrain, vision and autos live.
 
 ## Rules that bite
 
 - **Generated swerve constants are data**, in one neutral package. `CommandSwerveDrivetrain` extends
   the CTRE base class directly and takes a config record; `TunerConstants.java` is deleted. Speed and
   angular-rate limits come from `RobotConfig.data().drivetrain()`, not a robot-type switch.
-- **Vision acceptance is a declared, tested policy** (§12 `Vision acceptance policy`): robot-heading-seeded
+- **Vision acceptance is a declared, tested policy** (§11 `Vision acceptance policy`): robot-heading-seeded
   (MegaTag2-class) estimate required; reject no-estimate / zero-tags / over-rate / heading-disagrees-
   with-gyro / out-of-field poses using **named thresholds**; count and log rejections; std devs from
   distance and heading tables (robot/season data). Camera capability (`hasIMU`, `setThrottle`, IMU
@@ -41,7 +41,7 @@ poses are involved.
 - **`FieldConstants` lookups are checked:** `requireTagPose(int id)` throws with a clear message at
   class-init, and a test asserts every referenced tag ID exists in the season layout. `FieldConstants`
   also owns the season element geometry (hub, bump, trench, tower, passing points); zone predicates
-  live only in `PositionUtils` (§16).
+  live only in `PositionUtils` (§15).
 - **`AllianceFlipUtil` is the only flip implementation.** Hand-rolled flips are deleted;
   `FieldMirroringUtils` is only an arena-boundary conversion of already-flipped poses, never a second
   flip implementation.

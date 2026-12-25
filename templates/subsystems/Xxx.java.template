@@ -1,7 +1,7 @@
 // TEMPLATE — subsystems/Xxx/Xxx.java
 // Copy to: src/main/java/frc/robot/subsystems/Xxx/Xxx.java
-// Governing spec: docs/architecture/architecture.md §7 ("Single-actuator mechanism library"), §8
-// ("Mechanism goal states"), §17
+// Governing spec: docs/architecture/LONG_SPEC.md §6 ("Single-actuator mechanism library"), §7
+// ("Mechanism goal states"), §16
 // GUIDE: Xxx = mechanism name. Pick the base by actuator type:
 //   RollerMechanism    intake, indexer, conveyor  (goal values = volts)
 //   FlywheelMechanism  shooter flywheel           (goal values = units/s)

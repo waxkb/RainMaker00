@@ -1,6 +1,6 @@
 // TEMPLATE — config/RobotConfigs.java
 // Copy to: src/main/java/frc/robot/config/RobotConfigs.java
-// Governing spec: docs/architecture/architecture.md §6
+// Governing spec: docs/architecture/LONG_SPEC.md §5
 package frc.robot.config;
 
 import frc.robot.framework.RobotClock;

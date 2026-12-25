@@ -1,6 +1,6 @@
 // TEMPLATE — framework/StateMachine.java
 // Copy to: src/main/java/frc/robot/framework/StateMachine.java
-// Governing spec: docs/architecture/architecture.md §8, §14.1
+// Governing spec: docs/architecture/LONG_SPEC.md §7, §13.1
 // Contract skeleton only: implement the TODOs and make StateMachineTest prove every bullet.
 // Delete every `GUIDE:` comment after adapting; never copy a number from this file.
 package frc.robot.framework;
@@ -33,7 +33,7 @@ public final class StateMachine<S extends Enum<S>> {
     this.current = Objects.requireNonNull(initial, "initial");
     this.wanted = initial;
     this.previous = initial;
-    // GUIDE: fail loud at construction (spec §8 framework requirements):
+    // GUIDE: fail loud at construction (spec §7 framework requirements):
     //   * every enum constant of `type` has exactly one StateSpec
     //   * every transitionsTo/timeout target names a declared StateSpec
     //   * a state that commands motion declares timeout(Duration, safeState)

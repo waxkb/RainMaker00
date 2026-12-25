@@ -1,15 +1,16 @@
 # AGENTS.md — FRC robot work under the RainMaker V2 architecture
 
 This file is a **router, not a spec**: the rules that apply to every change, plus where to read the
-rest. The one normative specification is `docs/architecture/architecture.md`. Do not read it
-wholesale; read the named sections.
+rest. The one normative specification is `docs/architecture/LONG_SPEC.md` (the higher-level
+companion is `docs/architecture/SHORT_SPEC.md`). Do not read either wholesale; read the named
+sections.
 
 ## How to use this file
 
 1. Classify the task with the routing table in §3 or with `docs/agents/index.md`.
 2. Read that area's card: `docs/agents/cards/<area>.md` (300–900 words).
 3. Open **only** the spec sections the card cites. Get anchors with
-   `rg -n '^#{1,4} ' docs/architecture/architecture.md`.
+   `rg -n '^#{1,4} ' docs/architecture/LONG_SPEC.md`.
 4. Stop when the card + cited sections answer the question. If they do not, say what is missing instead
    of inventing a requirement, limit or number.
 5. Concrete numbers (gains, CAN IDs, travel limits, budgets, thresholds, tolerances) come from this
@@ -21,8 +22,8 @@ itself deliberately, and loading it all produces confident contradictions.
 
 ## 1. Design constitution
 
-`architecture#4-design-constitution` defines six rules; every change is judged against them and
-§14.6 tests enforce them. In short:
+`architecture#3-design-constitution` defines six rules; every change is judged against them and
+§13.6 tests enforce them. In short:
 
 1. **One source of truth per fact** — ordering, geometry, robot configuration, state transitions are
    declared once and derived, never re-implemented.
@@ -44,18 +45,18 @@ itself deliberately, and loading it all produces confident contradictions.
 single-actuator mechanisms), the two-layer wanted/internal state system,
 `ControlState.SUPERSTRUCTURE`/`INDEPENDENT`, `SuperStructure` as coordinator, subsystems owning
 hardware, the command style, AdvantageKit logging/replay, simulation, and naming conventions. Do not
-relearn or re-litigate them. `architecture#3-v1-v2-terminology` maps each V1 concept to V2.
+relearn or re-litigate them. Each `LONG_SPEC.md` section opens with a short **What's new** note for its V2 changes.
 
 ## 3. Routing table
 
 | Task | Card | Minimum spec sections |
 | --- | --- | --- |
-| Robot config, serial selection, `Feature`, `CanMap`, robot data records, `MechanismConfig`, `MotorIO` adapters, Noop/Sim, strategy variants, geometry, `FieldConstants`, flipping | `config-io` | `architecture#6-layer-0-robot-configuration-is-data`, `architecture#robot-data-records`, `architecture#7-layer-1-io-layer-hardened`, `architecture#single-actuator-mechanism-library`, `architecture#mechanism-capability-contracts`, `architecture#16-geometry-one-source-of-truth` |
-| State machine, `StateSpec`, mechanism goal states, transition events, tick order and the scheduler frame, `Tickable`, clock, logging, alerts | `framework-runtime` | `architecture#8-layer-2-state-machine-framework`, `architecture#mechanism-goal-states`, `architecture#9-layer-3-explicit-tick-orchestration`, `architecture#15-layer-9-observability` |
-| Coordinator, `SuperStructure`, `GameState` hub/shift lookahead, shot math, grants, `ControlBus`, commands, bindings, named commands | `coordination-commands` | `architecture#10-layer-4-coordination`, `architecture#gamestate`, `architecture#shot-math-contract`, `architecture#11-layer-5-commands-and-bindings` |
-| Drivetrain IO, swerve constants, vision acceptance policy, pose estimator, heading trust, BLine autos, chooser | `drive-vision-autos` | `architecture#12-layer-6-drivetrain-vision-pose`, `architecture#vision-acceptance-policy`, `architecture#13-layer-7-autonomous`, `architecture#16-geometry-one-source-of-truth` |
-| Maple-sim simulation, `SimulatedArena`, `DrivetrainIOSim`, `SimConfig`, intake/projectiles, sim test | `drive-vision-autos` | `architecture#simulation-with-maple-sim`, `architecture#12-layer-6-drivetrain-vision-pose` |
-| Tests, golden scenarios, SystemCheck baselines, named-command finiteness, CI gates, architecture tests, definition of done | `verification` | `architecture#14-layer-8-verification`, `architecture#143-systemcheck-gates`, `architecture#20-definition-of-done` |
+| Robot config, serial selection, `Feature`, `CanMap`, robot data records, `MechanismConfig`, `MotorIO` adapters, Noop/Sim, strategy variants, geometry, `FieldConstants`, flipping | `config-io` | `architecture#5-layer-0-robot-configuration-is-data`, `architecture#robot-data-records`, `architecture#6-layer-1-io-layer-hardened`, `architecture#single-actuator-mechanism-library`, `architecture#mechanism-capability-contracts`, `architecture#15-geometry-one-source-of-truth` |
+| State machine, `StateSpec`, mechanism goal states, transition events, tick order and the scheduler frame, `Tickable`, clock, logging, alerts | `framework-runtime` | `architecture#7-layer-2-state-machine-framework`, `architecture#mechanism-goal-states`, `architecture#8-layer-3-explicit-tick-orchestration`, `architecture#14-layer-9-observability` |
+| Coordinator, `SuperStructure`, `GameState` hub/shift lookahead, shot math, grants, `ControlBus`, commands, bindings, named commands | `coordination-commands` | `architecture#9-layer-4-coordination`, `architecture#gamestate`, `architecture#shot-math-contract`, `architecture#10-layer-5-commands-and-bindings` |
+| Drivetrain IO, swerve constants, vision acceptance policy, pose estimator, heading trust, BLine autos, chooser | `drive-vision-autos` | `architecture#11-layer-6-drivetrain-vision-pose`, `architecture#vision-acceptance-policy`, `architecture#12-layer-7-autonomous`, `architecture#15-geometry-one-source-of-truth` |
+| Maple-sim simulation, `SimulatedArena`, `DrivetrainIOSim`, `SimConfig`, intake/projectiles, sim test | `drive-vision-autos` | `architecture#simulation-with-maple-sim`, `architecture#11-layer-6-drivetrain-vision-pose` |
+| Tests, golden scenarios, SystemCheck baselines, named-command finiteness, CI gates, architecture tests, definition of done | `verification` | `architecture#13-layer-8-verification`, `architecture#133-systemcheck-gates`, `architecture#19-definition-of-done` |
 
 ## 4. Cross-cutting rules that bite in every change
 
@@ -79,7 +80,7 @@ relearn or re-litigate them. `architecture#3-v1-v2-terminology` maps each V1 con
 - **Numbers are data, behavior is contract.** Per-robot numbers live in the robot's data records
   (`RobotConfig.data()`); a control-strategy variant is data-selected; mechanism safety (jam, stall,
   debounce, fail-safe, soft limit) and vision acceptance are declared, tested policies; `GameState`
-  and shot math are written contracts (§10, §12), never "unchanged" footnotes.
+  and shot math are written contracts (§9, §11), never "unchanged" footnotes.
 - **IO contains no logic.** `updateInputs` reads hardware/physics into `inputs`; `applyOutputs` only
   writes hardware. `updateInputs` is abstract on `MotorIO` and every `XxxIO`; `isNoop()` is not on IO.
   `REPLAY`/absent hardware use `MotorIONoop`; no `Notifier`/thread in sim IO.
@@ -109,7 +110,7 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 
 ## 6. Before you call it done
 
-- [ ] Build, tests, format and the architecture tests pass (`architecture#145-ci-gates`).
+- [ ] Build, tests, format and the architecture tests pass (`architecture#135-ci-gates`).
 - [ ] Every `Tickable` appears exactly once in `TickOrder.ORDER`; `TickOrderTest` passes.
 - [ ] New states are `StateSpec`s with exactly one of `timeout(...)`/`hold()`, and a golden scenario
       covers them; mechanism goals declare a rest state and no nullable goal exists.
@@ -130,18 +131,19 @@ Most bugfixes are **local**. Do not refactor toward the spec inside a bugfix.
 - [ ] No placeholder calibration, dead code or unused Noop/IO implementation is left behind.
 - [ ] `./scripts/check_agents_docs.sh` passes.
 
-The authoritative completion list is `architecture#20-definition-of-done`.
+The authoritative completion list is `architecture#19-definition-of-done`.
 
 ## 7. Where things are
 
 | Path | Contents |
 | --- | --- |
-| `docs/architecture/architecture.md` | The one normative V2 spec, read by section |
+| `docs/architecture/LONG_SPEC.md` | The one normative V2 spec, read by section |
+| `docs/architecture/SHORT_SPEC.md` | Shorter, higher-level guide to the same architecture |
 | `docs/agents/index.md` | Task / path / keyword → card map |
 | `docs/agents/cards/` | Five area cards (300–900 words each) |
 | `docs/agents/README.md` | How the kit is maintained |
 | `templates/` | `.java.template` skeletons; copy order in `templates/README.md` |
 | `scripts/check_agents_docs.sh` | Validates budgets, citations, links and card coverage |
 | `vendordeps/maple-sim.json` | Simulation-only vendordep (maple-sim); keep alongside WPILib/AdvantageKit vendordeps |
-| `src/main/java/frc/robot/` | Robot code; folder layout is `architecture#17-folder-layout` |
-| `src/test/java/frc/` | Tests; verification layout is `architecture#14-layer-8-verification` |
+| `src/main/java/frc/robot/` | Robot code; folder layout is `architecture#16-folder-layout` |
+| `src/test/java/frc/` | Tests; verification layout is `architecture#13-layer-8-verification` |

@@ -1,7 +1,7 @@
 # RainMaker V2 templates
 
 Copy-ready skeletons for implementing the Architecture V2 spec in a robot repository. The single
-normative source is [`docs/architecture/architecture.md`](../docs/architecture/architecture.md);
+normative source is [`docs/architecture/LONG_SPEC.md`](../docs/architecture/LONG_SPEC.md);
 these files are **starting points**, not a second spec. If a template and a spec section disagree,
 the spec wins and the template is wrong.
 
@@ -59,7 +59,7 @@ framework/TickOrder.java.template      -> src/main/java/frc/robot/framework/Tick
 framework/RobotClock.java.template     -> src/main/java/frc/robot/framework/RobotClock.java
 ```
 
-Governing spec: §8 (Layer 2), §9 (Layer 3), §14.1. Then copy
+Governing spec: §7 (Layer 2), §8 (Layer 3), §13.1. Then copy
 `tests/framework/StateMachineTest.java.template` and `TickOrderTest.java.template`.
 
 > If an existing repo already keeps `ControlState` under `frc.robot.subsystems`, keep it there and
@@ -82,7 +82,7 @@ every mechanism; absent hardware gets `MotorIONoop` (motor mechanism) or `XxxION
 `RobotData` records (`DrivetrainData`, `ShootingData`, `Mechanisms`), reached through
 `RobotConfig.data()` — no nested `Constants.<Robot>Constants` classes and no robot-type-switched
 getters. Empty/placeholder tables and incomplete `MechanismConfig`s fail construction. Governing
-spec: §6 (`architecture#robot-data-records`).
+spec: §5 (`architecture#robot-data-records`).
 
 ### 2 — Mechanism library and a new mechanism
 
@@ -115,7 +115,7 @@ needs — no sample defaults. Pick the base: `RollerMechanism` (volts), `Flywhee
 flywheel spinup/hold/underspeed, intake interlock) keeps its own `StateMachine<XxxState>` and
 `XxxContext` and uses goals as setpoint sources.
 
-Rules baked into the templates (spec §7–§9): `updateInputs` is abstract on `MotorIO` and every
+Rules baked into the templates (spec §6–§8): `updateInputs` is abstract on `MotorIO` and every
 `XxxIO`; no `isNoop()`; no logic or clamping in IO; `periodic()` only refreshes inputs and logs
 (`Logger.processInputs(logKey, inputs)`); the mechanism's `tick(now)` ticks its `StateMachine`,
 applies the resolved state's IO, honors `ControlState.INDEPENDENT`, and is registered in
@@ -133,12 +133,12 @@ subsystems/SensorXxxIOSim.java.template         -> .../subsystems/SensorXxx/Sens
 subsystems/SensorXxxIONoop.java.template        -> .../subsystems/SensorXxx/SensorXxxIONoop.java
 ```
 
-**Control-strategy variants** (spec §7): a second IO implementation (e.g. bang-bang flywheel) is
+**Control-strategy variants** (spec §6): a second IO implementation (e.g. bang-bang flywheel) is
 selected by a `Feature` flag or a robot-data field, never an `if` inside the mechanism/FSM. Strategy
 facts the FSM needs (`bangBang` oscillation tolerance) come in through the injected record. Delete
 variants nothing selects.
 
-**Mechanism capability contracts** (spec §7 `architecture#mechanism-capability-contracts`): jam
+**Mechanism capability contracts** (spec §6 `architecture#mechanism-capability-contracts`): jam
 detection with bounded retries, stall backoff, homing, debounced edges, disconnect fail-safe to the
 safe direction, soft-limit smoothing, fixed-size multi-motor inputs — each a declared StateSpec/data
 fact with a test.
@@ -163,13 +163,13 @@ commands/XxxCommands.java.template     -> src/main/java/frc/robot/commands/XxxCo
 imports, and one stop path (`stopAll()`). `GameState` is the one pure hub/shift implementation: it
 answers `hubActiveNow()` and the lookahead `hubActiveAtShotLanding()` (match time minus time of flight
 minus feed delay), carries the shift phase, auto-winner alternation, grace windows and the dashboard
-countdown; unknown alliance/auto-winner ⇒ inactive. `ShotCalculator` has a written contract (§10
+countdown; unknown alliance/auto-winner ⇒ inactive. `ShotCalculator` has a written contract (§9
 `architecture#shot-math-contract`): one calculator per target family (`hub`, `pass`) fed by the robot's
 `ShootingData`, `Shot(targetHeading, hoodAngle, flywheelSpeed, timeOfFlight, isValid)`, bounded
 shoot-on-the-move fixed point, distance clamped to the family band, per-cycle cache cleared in
 `beforeScheduler()`. Business logic lives in `commands/XxxCommands`; bindings only call a factory or
 set a wanted state. No setpoint literals in the coordinator — values come from `RobotData`. Governing
-spec: §10, §11.
+spec: §9, §10.
 
 ### 4 — Drivetrain, vision, geometry, maple-sim
 
@@ -217,8 +217,8 @@ from distance and heading tables; camera capability on `VisionIO`, vendor helper
 adapter; placeholder sim camera config fails loud). All flips stay in `AllianceFlipUtil` (retained
 from the reference; the only flip implementation); `FieldMirroringUtils` is only an arena-boundary
 conversion. Checked tag lookups throw at class init and are covered by a tag test; `FieldConstants`
-owns the season element geometry and `PositionUtils` the zone predicates. Governing spec: §12
-(including `Simulation with maple-sim`, `architecture#vision-acceptance-policy`), §16.
+owns the season element geometry and `PositionUtils` the zone predicates. Governing spec: §11
+(including `Simulation with maple-sim`, `architecture#vision-acceptance-policy`), §15.
 
 ### 5 — Autonomous manifests
 
@@ -234,7 +234,7 @@ or import). Path files live in `src/main/deploy/autos/paths/*.json`; path names 
 `Alert`; `"!!!NO PATH!!!"` is never a chooser entry. `autoStartingPoses` derives only from
 `NamedAutoWithPose.startingPose`. Every command a BLine path event trigger can invoke goes through
 `registerNamedCommand`, and a non-terminating command is explicitly `PERSISTENT`. Governing spec:
-§11, §13.
+§10, §12.
 
 ### 6 — SystemCheck keys
 
@@ -248,7 +248,7 @@ a Driver Station alert. The table itself is **generated** by `scripts/build_syst
 from `.wpilog` `CAPTURE` runs (last completed run per log; min runs per metric, range margin fraction,
 percentile bounds, outlier trim, unit-aware margin floors) into `SystemCheckBaselines.java` — excluded
 from formatting, never hand-edited. The generator must emit enum-keyed tables. Log fetching is a
-script; both are tested in `scripts/tests/`. Governing spec: §14.3 (`architecture#143-systemcheck-gates`).
+script; both are tested in `scripts/tests/`. Governing spec: §13.3 (`architecture#133-systemcheck-gates`).
 
 ### 7 — Verification templates
 
@@ -267,37 +267,37 @@ scenarios/xxx_fsm.txt.template                    -> src/test/java/frc/scenarios
 
 Every state machine gets a golden trace (including each mechanism's goal machine); `MechanismSimTest`
 is a stepped, fake-clock, headless test of goals, homing, stall and disconnect; every test in
-§14.1–§14.6 is a gate, not a log line. The architecture tests read sources/bytecode and enforce the
+§13.1–§13.6 is a gate, not a log line. The architecture tests read sources/bytecode and enforce the
 constitution (including the mechanism library's import boundary, abstract `updateInputs`, no
 threads in sim IO, `MechanismConfig` built only in `config/`, and no configurator writes in
-`periodic()`/tick). Governing spec: §14, §20.
+`periodic()`/tick). Governing spec: §13, §19.
 
 ## Template map (what checks what)
 
 | Template | Governing spec | Verified by |
 | --- | --- | --- |
-| `framework/StateMachine`, `StateSpec`, `TransitionEvent`, `TransitionContext` | §8, §14.1 | `StateMachineTest` |
-| `framework/Tickable`, `TickLayer`, `TickOrder`, `RobotClock` | §9 | `TickOrderTest`, architecture tests |
-| `framework/Feature`, `ControlState`, `Controllable`, `ControlBus` | §6, §10 | `ControlBusTest`, architecture tests |
-| `config/RobotData`, `config/*` | §6 (`architecture#robot-data-records`) | uncalibrated value fails construction, architecture tests |
-| `config/SimConfig` | §6, §12 | `CanMap.validate()` at startup, architecture tests |
-| `lib/mechanism/*`, `lib/util/LoggedTunableNumber` | §7 (`architecture#single-actuator-mechanism-library`), §15 | architecture tests (import boundary, abstract `updateInputs`, no sim threads), `MechanismSimTest`, config-validation tests |
-| `subsystems/Xxx` (mechanism) | §7–§9 (`architecture#mechanism-goal-states`) | goal golden trace, `MechanismSimTest`, `ControlBusTest`, `TickOrderTest` |
-| `subsystems/SensorXxxIO*` | §7–§9 | IO-shape architecture assertions |
-| `coordination/XxxFSM`, `SuperStructure` | §8, §10 | golden traces, `ControlBusTest` |
-| `coordination/GameState` | §10, §16 | `GameStateTest` |
-| `commands/XxxCommands` | §11 | `NamedCommandFinitenessTest` |
-| `autos/*Manifest`, `NamedAutoWithPose` | §13 | `NamedCommandFinitenessTest`, chooser test |
-| `drivetrain/*`, `subsystems/Vision/*` | §12 (`architecture#vision-acceptance-policy`) | vision rejection and std-dev tests, architecture import assertions |
-| `tests/SimulationAutoTest` | §12, §14.5 | CI sim gate (named auto ≥ 1 m, fails hard) |
-| `SystemCheck/StepId`, `MetricId` | §14.3 | `SystemCheckKeySetTest` |
-| `utils/FieldConstants` | §12, §16 | tag-pose/geometry consistency test |
-| `tests/*` | §14 | CI gates (§14.5) |
+| `framework/StateMachine`, `StateSpec`, `TransitionEvent`, `TransitionContext` | §7, §13.1 | `StateMachineTest` |
+| `framework/Tickable`, `TickLayer`, `TickOrder`, `RobotClock` | §8 | `TickOrderTest`, architecture tests |
+| `framework/Feature`, `ControlState`, `Controllable`, `ControlBus` | §5, §9 | `ControlBusTest`, architecture tests |
+| `config/RobotData`, `config/*` | §5 (`architecture#robot-data-records`) | uncalibrated value fails construction, architecture tests |
+| `config/SimConfig` | §5, §11 | `CanMap.validate()` at startup, architecture tests |
+| `lib/mechanism/*`, `lib/util/LoggedTunableNumber` | §6 (`architecture#single-actuator-mechanism-library`), §14 | architecture tests (import boundary, abstract `updateInputs`, no sim threads), `MechanismSimTest`, config-validation tests |
+| `subsystems/Xxx` (mechanism) | §6–§8 (`architecture#mechanism-goal-states`) | goal golden trace, `MechanismSimTest`, `ControlBusTest`, `TickOrderTest` |
+| `subsystems/SensorXxxIO*` | §6–§8 | IO-shape architecture assertions |
+| `coordination/XxxFSM`, `SuperStructure` | §7, §9 | golden traces, `ControlBusTest` |
+| `coordination/GameState` | §9, §15 | `GameStateTest` |
+| `commands/XxxCommands` | §10 | `NamedCommandFinitenessTest` |
+| `autos/*Manifest`, `NamedAutoWithPose` | §12 | `NamedCommandFinitenessTest`, chooser test |
+| `drivetrain/*`, `subsystems/Vision/*` | §11 (`architecture#vision-acceptance-policy`) | vision rejection and std-dev tests, architecture import assertions |
+| `tests/SimulationAutoTest` | §11, §13.5 | CI sim gate (named auto ≥ 1 m, fails hard) |
+| `SystemCheck/StepId`, `MetricId` | §13.3 | `SystemCheckKeySetTest` |
+| `utils/FieldConstants` | §11, §15 | tag-pose/geometry consistency test |
+| `tests/*` | §13 | CI gates (§13.5) |
 
 ## Deliberately not templated
 
 The spec keeps these from the existing reference code; there is nothing new to skeleton:
-`ShotCalculator` (it has a written contract in §10 but its equations stay in the reference),
+`ShotCalculator` (it has a written contract in §9 but its equations stay in the reference),
 `PositionUtils`, `AllianceFlipUtil`, `AutoChooser` (fix in place), the existing `SystemCheck` runner,
 and retained vendor wiring (`TalonFX`/`SparkFlex`/PhotonVision setup) beyond the IO contracts. The
 mechanism library templates (`lib/mechanism/*`, `lib/util/LoggedTunableNumber`) carry the contract
@@ -341,4 +341,4 @@ robot repo's own configuration/wiring. The scheduler frame (`beforeScheduler()` 
 - [ ] `./scripts/check_agents_docs.sh` still passes.
 
 The authoritative completion list is
-[`architecture#20-definition-of-done`](../docs/architecture/architecture.md#20-definition-of-done).
+[`architecture#19-definition-of-done`](../docs/architecture/LONG_SPEC.md#19-definition-of-done).

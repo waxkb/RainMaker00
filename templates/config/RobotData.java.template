@@ -1,6 +1,6 @@
 // TEMPLATE — config/RobotData.java
 // Copy to: src/main/java/frc/robot/config/RobotData.java  (once)
-// Governing spec: docs/architecture/architecture.md §6 ("Robot data records"), §7, §10, §12, §16
+// Governing spec: docs/architecture/LONG_SPEC.md §5 ("Robot data records"), §6, §9, §11, §15
 // GUIDE: one file holding the immutable data records this robot owns. Every concrete number comes
 // from THIS robot's calibration record — never copied from another robot or a template default.
 // Each consumer receives only the record it needs (ShootingData into the calculators,

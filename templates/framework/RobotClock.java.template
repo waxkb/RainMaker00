@@ -1,6 +1,6 @@
 // TEMPLATE — framework/RobotClock.java
 // Copy to: src/main/java/frc/robot/framework/RobotClock.java
-// Governing spec: docs/architecture/architecture.md §9, §15
+// Governing spec: docs/architecture/LONG_SPEC.md §8, §14
 package frc.robot.framework;
 
 import edu.wpi.first.wpilibj.Timer;

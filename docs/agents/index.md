@@ -2,28 +2,29 @@
 
 Machine-friendly routing for the RainMaker V2 architecture. `AGENTS.md` is the always-loaded router;
 this file and `cards/` are loaded on demand. **Nothing here is normative** — every requirement lives in
-`docs/architecture/architecture.md`, and a card only tells you which section to read.
+`docs/architecture/LONG_SPEC.md`, and a card only tells you which section to read. A higher-level
+overview is in `docs/architecture/SHORT_SPEC.md`.
 
 ## Entry point 1 — you know what you are doing
 
 | Task | Card | Start with |
 | --- | --- | --- |
-| Robot config, serial selection, `Feature` flags | `config-io` | `architecture#6-layer-0-robot-configuration-is-data` |
+| Robot config, serial selection, `Feature` flags | `config-io` | `architecture#5-layer-0-robot-configuration-is-data` |
 | CAN ID map, duplicate validation | `config-io` | `architecture#canmap` |
-| New IO interface, Sim/Noop adapter, `updateInputs` | `config-io` | `architecture#7-layer-1-io-layer-hardened` |
+| New IO interface, Sim/Noop adapter, `updateInputs` | `config-io` | `architecture#6-layer-1-io-layer-hardened` |
 | `MechanismConfig`, `MotorIO`, mechanism I/O adapters | `config-io` | `architecture#single-actuator-mechanism-library` |
 | Mechanism class, goal enum, goal `StateSpec`, homing | `framework-runtime` | `architecture#mechanism-goal-states` |
-| Where a constant/geometry value belongs | `config-io` | `architecture#16-geometry-one-source-of-truth` |
-| `StateMachine`, `StateSpec`, guards, timeouts, transitions | `framework-runtime` | `architecture#8-layer-2-state-machine-framework` |
-| Execution order, `Tickable`, `RobotClock`, `periodic()` | `framework-runtime` | `architecture#9-layer-3-explicit-tick-orchestration` |
-| Log keys, transition events, alerts, loop timing | `framework-runtime` | `architecture#15-layer-9-observability` |
-| `SuperStructure`, `GameState`, hub/shift gating, shot math | `coordination-commands` | `architecture#10-layer-4-coordination` |
-| Commands, bindings, named commands, stop path | `coordination-commands` | `architecture#11-layer-5-commands-and-bindings` |
-| Drivetrain IO, swerve constants, pose estimator, vision trust | `drive-vision-autos` | `architecture#12-layer-6-drivetrain-vision-pose` |
+| Where a constant/geometry value belongs | `config-io` | `architecture#15-geometry-one-source-of-truth` |
+| `StateMachine`, `StateSpec`, guards, timeouts, transitions | `framework-runtime` | `architecture#7-layer-2-state-machine-framework` |
+| Execution order, `Tickable`, `RobotClock`, `periodic()` | `framework-runtime` | `architecture#8-layer-3-explicit-tick-orchestration` |
+| Log keys, transition events, alerts, loop timing | `framework-runtime` | `architecture#14-layer-9-observability` |
+| `SuperStructure`, `GameState`, hub/shift gating, shot math | `coordination-commands` | `architecture#9-layer-4-coordination` |
+| Commands, bindings, named commands, stop path | `coordination-commands` | `architecture#10-layer-5-commands-and-bindings` |
+| Drivetrain IO, swerve constants, pose estimator, vision trust | `drive-vision-autos` | `architecture#11-layer-6-drivetrain-vision-pose` |
 | Maple-sim simulation, `SimulatedArena` tick, `DrivetrainIOSim`, `SimConfig`, intake/projectiles | `drive-vision-autos` | `architecture#simulation-with-maple-sim` |
-| BLine autos, chooser, path manifests | `drive-vision-autos` | `architecture#13-layer-7-autonomous` |
-| Writing tests, golden traces, SystemCheck, CI gates | `verification` | `architecture#14-layer-8-verification` |
-| Is this change done? | `verification` | `architecture#20-definition-of-done` |
+| BLine autos, chooser, path manifests | `drive-vision-autos` | `architecture#12-layer-7-autonomous` |
+| Writing tests, golden traces, SystemCheck, CI gates | `verification` | `architecture#13-layer-8-verification` |
+| Is this change done? | `verification` | `architecture#19-definition-of-done` |
 
 ## Entry point 2 — you know which files you are touching
 
@@ -48,50 +49,49 @@ If your change spans two rows, read both cards; they are each under 900 words.
 
 | Keyword | Where it lives |
 | --- | --- |
-| one source of truth, data over branching | `architecture#4-design-constitution` |
+| one source of truth, data over branching | `architecture#3-design-constitution` |
 | what V2 keeps from V1 | `architecture#2-retained-baseline-contracts` |
-| V1 name → V2 name | `architecture#3-v1-v2-terminology` |
-| `getRobotType`, `Feature`, robot differences | `architecture#6-layer-0-robot-configuration-is-data` |
-| duplicate CAN ID, unknown serial, startup failure | `architecture#6-layer-0-robot-configuration-is-data`, `architecture#canmap` |
+| `getRobotType`, `Feature`, robot differences | `architecture#5-layer-0-robot-configuration-is-data` |
+| duplicate CAN ID, unknown serial, startup failure | `architecture#5-layer-0-robot-configuration-is-data`, `architecture#canmap` |
 | `isNoop`, abstract `updateInputs`, IO logic | `architecture#the-io-invariant` |
 | `MechanismConfig`, `MotorIO`, `MotorIONoop`, mechanism units, goal enum, homing | `architecture#single-actuator-mechanism-library`, `architecture#mechanism-goal-states` |
 | state machine, `StateSpec`, guard, timeout, unreachable state | `architecture#framework-requirements` |
 | `TransitionContext`, typed snapshot, golden replay | `architecture#transitioncontext` |
-| tick order, one-cycle latency, `periodic()` scope | `architecture#9-layer-3-explicit-tick-orchestration` |
-| scheduler frame, `beforeScheduler`/`afterScheduler`, per-cycle cache, NT flush | `architecture#9-layer-3-explicit-tick-orchestration` |
-| `SuperStructure` size, coordinator read-back | `architecture#10-layer-4-coordination` |
-| `cachedHubActive`, `DISTURBED`, `INDEPENDENT`, `ControlBus` | `architecture#10-layer-4-coordination` |
+| tick order, one-cycle latency, `periodic()` scope | `architecture#8-layer-3-explicit-tick-orchestration` |
+| scheduler frame, `beforeScheduler`/`afterScheduler`, per-cycle cache, NT flush | `architecture#8-layer-3-explicit-tick-orchestration` |
+| `SuperStructure` size, coordinator read-back | `architecture#9-layer-4-coordination` |
+| `cachedHubActive`, `DISTURBED`, `INDEPENDENT`, `ControlBus` | `architecture#9-layer-4-coordination` |
 | hub lookahead, hub active at shot landing, shift phase, grace window | `architecture#gamestate` |
 | shot math, `ShootingData`, `isValid`, shoot-on-the-move, shot cache | `architecture#shot-math-contract` |
 | per-robot data records, shot tables, swerve limits, transforms | `architecture#robot-data-records` |
-| control-strategy variant, bang-bang flywheel, one IO interface | `architecture#7-layer-1-io-layer-hardened` |
+| control-strategy variant, bang-bang flywheel, one IO interface | `architecture#6-layer-1-io-layer-hardened` |
 | jam, stall backoff, debounce, hysteresis, soft limit, disconnect fail-safe | `architecture#mechanism-capability-contracts` |
 | live tuning, `LoggedNetworkNumber`, `/Tuning` | `architecture#live-tuning` |
 | vision rejection, MegaTag2, camera capability, std-dev tables | `architecture#vision-acceptance-policy` |
-| binding lambda, `RobotContainer` size, one stop path | `architecture#11-layer-5-commands-and-bindings` |
+| binding lambda, `RobotContainer` size, one stop path | `architecture#10-layer-5-commands-and-bindings` |
 | named command that never finishes | `architecture#named-command-finiteness-contract` |
-| swerve constants, `TunerConstants`, `DrivetrainIO` | `architecture#12-layer-6-drivetrain-vision-pose` |
-| rotation std dev, dead camera alert, tag pose | `architecture#12-layer-6-drivetrain-vision-pose` |
+| swerve constants, `TunerConstants`, `DrivetrainIO` | `architecture#11-layer-6-drivetrain-vision-pose` |
+| rotation std dev, dead camera alert, tag pose | `architecture#11-layer-6-drivetrain-vision-pose` |
 | maple-sim, `SimulatedArena`, `DrivetrainIOSim`, `SimConfig`, game pieces, arena tick | `architecture#simulation-with-maple-sim` |
-| broken auto, chooser selection, `shootAtHub` twice | `architecture#13-layer-7-autonomous` |
-| `StateMachineTest`, golden traces | `architecture#141-state-machine-framework-tests`, `architecture#142-state-machine-golden-tests` |
-| SystemCheck typed keys, unevaluated metrics | `architecture#143-systemcheck-gates` |
-| CI gates, coverage ratchet, sim auto | `architecture#145-ci-gates` |
-| maple-sim import boundary, arena tick location | `architecture#146-architecture-tests` |
-| architecture tests (imports, switches, log keys) | `architecture#146-architecture-tests` |
-| folder layout | `architecture#17-folder-layout` |
-| conventions, dead-code sweep | `architecture#18-conventions` |
-| open questions | `architecture#21-open-questions` |
+| broken auto, chooser selection, `shootAtHub` twice | `architecture#12-layer-7-autonomous` |
+| `StateMachineTest`, golden traces | `architecture#131-state-machine-framework-tests`, `architecture#132-state-machine-golden-tests` |
+| SystemCheck typed keys, unevaluated metrics | `architecture#133-systemcheck-gates` |
+| CI gates, coverage ratchet, sim auto | `architecture#135-ci-gates` |
+| maple-sim import boundary, arena tick location | `architecture#136-architecture-tests` |
+| architecture tests (imports, switches, log keys) | `architecture#136-architecture-tests` |
+| folder layout | `architecture#16-folder-layout` |
+| conventions, dead-code sweep | `architecture#17-conventions` |
+| open questions | `architecture#20-open-questions` |
 
 ## Resolving a citation
 
-`architecture#8-layer-2-state-machine-framework` means: file `docs/architecture/architecture.md`,
-heading whose slug is `8-layer-2-state-machine-framework`.
+`architecture#7-layer-2-state-machine-framework` means: file `docs/architecture/LONG_SPEC.md`,
+heading whose slug is `7-layer-2-state-machine-framework`.
 
 ```bash
-spec=docs/architecture/architecture.md
+spec=docs/architecture/LONG_SPEC.md
 rg -n '^#{1,4} ' "$spec"                          # find the heading line
-rg -n -A 40 '^## 8\.' "$spec"                     # read that section
+rg -n -A 40 '^## 7\.' "$spec"                     # read that section
 ```
 
 `scripts/check_agents_docs.sh` verifies that every `architecture#<slug>` citation in this directory still

@@ -1,6 +1,6 @@
 // TEMPLATE — lib/mechanism/MotorIO.java
 // Copy to: src/main/java/frc/robot/lib/mechanism/MotorIO.java
-// Governing spec: docs/architecture/architecture.md §7 ("Single-actuator mechanism library",
+// Governing spec: docs/architecture/LONG_SPEC.md §6 ("Single-actuator mechanism library",
 // "The IO invariant")
 // GUIDE: the one capability interface for every single-actuator mechanism. updateInputs is abstract
 // on purpose; there are no empty defaults. Implementations: MotorIOTalonFX, MotorIOTalonFXSim,

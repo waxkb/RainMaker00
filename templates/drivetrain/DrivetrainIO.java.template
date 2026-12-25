@@ -1,6 +1,6 @@
 // TEMPLATE — drivetrain/DrivetrainIO.java
 // Copy to: src/main/java/frc/robot/drivetrain/DrivetrainIO.java
-// Governing spec: docs/architecture/architecture.md §12, §15
+// Governing spec: docs/architecture/LONG_SPEC.md §11, §14
 // GUIDE: DrivetrainIO exposes only what the coordinator needs: pose, velocity,
 // addVisionMeasurement, alignment. SuperStructure depends on this (or PoseSource), never on
 // CommandSwerveDrivetrain. Vision fusion stays in the drivetrain.

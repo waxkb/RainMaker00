@@ -1,6 +1,6 @@
 // TEMPLATE — test/coordination/GameStateTest.java
 // Copy to: src/test/java/frc/coordination/GameStateTest.java
-// Governing spec: docs/architecture/architecture.md §10 ("GameState"), §14.2, §16
+// Governing spec: docs/architecture/LONG_SPEC.md §9 ("GameState"), §13.2, §15
 package frc.coordination;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

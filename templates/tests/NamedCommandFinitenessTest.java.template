@@ -1,6 +1,6 @@
 // TEMPLATE — test/NamedCommandFinitenessTest.java
 // Copy to: src/test/java/frc/NamedCommandFinitenessTest.java
-// Governing spec: docs/architecture/architecture.md §11, §14.4
+// Governing spec: docs/architecture/LONG_SPEC.md §10, §13.4
 package frc;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;

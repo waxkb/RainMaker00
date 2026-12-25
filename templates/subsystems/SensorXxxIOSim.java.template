@@ -1,6 +1,6 @@
 // TEMPLATE — subsystems/SensorXxx/SensorXxxIOSim.java
 // Copy to: src/main/java/frc/robot/subsystems/SensorXxx/SensorXxxIOSim.java
-// Governing spec: docs/architecture/architecture.md §2, §7, §12 ("Simulation with maple-sim")
+// Governing spec: docs/architecture/LONG_SPEC.md §2, §6, §11 ("Simulation with maple-sim")
 // GUIDE: physics/behaviour model IO for a sensor or multi-actuator mechanism. Keep WPILib physics
 // plants; maple-sim game-piece types belong here or in config/SimConfig only. No background thread:
 // advance the model inside updateInputs from the injected per-cycle dt. All numbers from config.

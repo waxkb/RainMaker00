@@ -1,6 +1,6 @@
 // TEMPLATE — commands/XxxCommands.java
 // Copy to: src/main/java/frc/robot/commands/XxxCommands.java
-// Governing spec: docs/architecture/architecture.md §11, §14.4
+// Governing spec: docs/architecture/LONG_SPEC.md §10, §13.4
 // GUIDE: business logic lives here in factories; a button binding only calls a factory or sets a
 // wanted state. Single-actuator mechanisms use the standard command set from the mechanism base
 // (setGoal, goToAndWait, runGoal, stop, runVoltage, home). Named-command registration happens here

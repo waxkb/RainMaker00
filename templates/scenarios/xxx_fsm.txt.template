@@ -1,6 +1,6 @@
 # TEMPLATE — scenarios/<machine>_<scenario>.txt
 # Copy to: src/test/java/frc/scenarios/xxx_fsm.txt
-# Governing spec: docs/architecture/architecture.md §14.2
+# Governing spec: docs/architecture/LONG_SPEC.md §13.2
 # GUIDE: golden traces are reviewable diffs. Generate from current behavior before migrating a
 # machine; keep in sync with the machine's StateSpec table. Times/inputs here are illustrative
 # only — never copy a configured threshold into shared code from this file.

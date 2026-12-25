@@ -1,6 +1,6 @@
 // TEMPLATE — subsystems/SensorXxx/SensorXxxIO.java
 // Copy to: src/main/java/frc/robot/subsystems/SensorXxx/SensorXxxIO.java
-// Governing spec: docs/architecture/architecture.md §7 (§7 "Sensor / multi-actuator mechanism IO",
+// Governing spec: docs/architecture/LONG_SPEC.md §6 (§6 "Sensor / multi-actuator mechanism IO",
 // "The IO invariant")
 // GUIDE: the IO interface for a sensor-only or multi-actuator mechanism (e.g. HopperSensor, a
 // vision adapter, a custom multi-motor rig). A single-actuator motor mechanism uses MotorIO and

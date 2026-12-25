@@ -1,6 +1,6 @@
 // TEMPLATE — lib/mechanism/RollerMechanism.java
 // Copy to: src/main/java/frc/robot/lib/mechanism/RollerMechanism.java
-// Governing spec: docs/architecture/architecture.md §7, §8 ("Mechanism goal states")
+// Governing spec: docs/architecture/LONG_SPEC.md §6, §7 ("Mechanism goal states")
 // GUIDE: base for a mechanism driven by voltage: intakes, indexers, conveyors. Goal values are
 // volts. A roller is always at its goal, so every goal is a steady (hold) goal.
 package frc.robot.lib.mechanism;

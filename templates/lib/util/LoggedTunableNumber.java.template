@@ -1,6 +1,6 @@
 // TEMPLATE — lib/util/LoggedTunableNumber.java
 // Copy to: src/main/java/frc/robot/lib/util/LoggedTunableNumber.java
-// Governing spec: docs/architecture/architecture.md §7 ("Live tuning"), §15
+// Governing spec: docs/architecture/LONG_SPEC.md §6 ("Live tuning"), §14
 // GUIDE: bounded replayable tuning number. It is not a second config path: settle the value, move
 // it into the robot's MechanismConfig record, and delete or align the tunable. The tuning flag is
 // injected by the owner (features().contains(Feature.TUNING)); this class never reads Constants.

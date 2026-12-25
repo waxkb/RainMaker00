@@ -7,7 +7,8 @@ into every run.
 AGENTS.md                    always loaded   rules + router only
 docs/agents/index.md         on demand       task/path/keyword -> card
 docs/agents/cards/*.md       on demand       one area at a time
-docs/architecture/architecture.md   cited sections, read by section, never wholesale
+docs/architecture/SHORT_SPEC.md  on demand   higher-level overview
+docs/architecture/LONG_SPEC.md   cited sections, read by section, never wholesale
 ```
 
 The spec stays the single source of truth. The kit **routes**; it never restates a threshold, a
@@ -26,7 +27,8 @@ mkdir -p "$ROBOT/scripts" && cp scripts/check_agents_docs.sh "$ROBOT/scripts/"
 cd "$ROBOT" && ./scripts/check_agents_docs.sh
 ```
 
-The cards assume `docs/architecture/architecture.md`, `docs/agents/cards/*.md`, and optionally
+The cards assume `docs/architecture/LONG_SPEC.md` (with `SHORT_SPEC.md` as its higher-level
+companion), `docs/agents/cards/*.md`, and optionally
 `templates/...`. If your robot repo keeps code somewhere else, adjust the path table in
 `docs/agents/index.md` — that table is the only place that knows about `src/main/java/...`.
 
@@ -55,7 +57,7 @@ routed from `AGENTS.md`/`index.md`, and references to removed V1 spec files.
    cited. Re-run the checker; that is what catches renames.
 3. **Changing a spec heading:** run the checker. It resolves the slug, so a renamed heading shows up
    as a broken citation in the exact card that needs updating.
-4. **Changing a constitution rule:** edit `architecture#4-design-constitution`; nothing here needs
+4. **Changing a constitution rule:** edit `architecture#3-design-constitution`; nothing here needs
    syncing because the kit only points at it.
 5. **Never** commit a "summary of the spec". A summary rots silently and produces agents that quote
    the summary, not the requirement. Pointers and checklists only.

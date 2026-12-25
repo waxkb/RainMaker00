@@ -1,7 +1,7 @@
 // TEMPLATE — lib/mechanism/PositionMechanism.java
 // Copy to: src/main/java/frc/robot/lib/mechanism/PositionMechanism.java
-// Governing spec: docs/architecture/architecture.md §7 ("Homing", "Mechanism capability
-// contracts"), §8 ("Mechanism goal states")
+// Governing spec: docs/architecture/LONG_SPEC.md §6 ("Homing", "Mechanism capability
+// contracts"), §7 ("Mechanism goal states")
 // GUIDE: base for a mechanism that moves to positions: arms, pivots, wrists, elevators. Goal
 // values are positions in mechanism units. With no goal the mechanism holds its last position
 // (`HOLD` StateSpec). If homing is configured the mechanism starts un-homed: motion goals are

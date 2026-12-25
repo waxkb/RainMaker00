@@ -1,6 +1,6 @@
 // TEMPLATE — framework/StateSpec.java
 // Copy to: src/main/java/frc/robot/framework/StateSpec.java
-// Governing spec: docs/architecture/architecture.md §8 (framework requirements), §14.1
+// Governing spec: docs/architecture/LONG_SPEC.md §7 (framework requirements), §13.1
 package frc.robot.framework;
 
 import java.time.Duration;
@@ -113,7 +113,7 @@ public final class StateSpec<S extends Enum<S>> {
 
     public StateSpec<S> build() {
       // GUIDE: validate here and fail loud (architecture#framework-requirements):
-      //   * exactly one of timeout(...) / hold() is declared (architecture#8-layer-2-state-machine-framework)
+      //   * exactly one of timeout(...) / hold() is declared (architecture#7-layer-2-state-machine-framework)
       //   * timeout duration must be positive and finite; safeState != state
       //   * transitions must be non-empty? (a terminal state is allowed only if genuinely terminal)
       //   * reject duplicate transition targets or a transition to self

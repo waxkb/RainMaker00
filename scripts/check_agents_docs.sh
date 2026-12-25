@@ -13,7 +13,7 @@ set -euo pipefail
 export LC_ALL=C
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-spec="$root/docs/architecture/architecture.md"
+spec="$root/docs/architecture/LONG_SPEC.md"
 agents="$root/docs/agents"
 cards="$agents/cards"
 
@@ -65,7 +65,7 @@ check_citations() {
   while IFS=: read -r line token; do
     anchor=${token#architecture#}
     if ! has_anchor "$spec" "$anchor"; then
-      bad "${file#"$root"/}:${line}: '${token}' does not resolve to a heading in architecture.md"
+      bad "${file#"$root"/}:${line}: '${token}' does not resolve to a heading in LONG_SPEC.md"
     fi
   done < <(grep -noE '`architecture#[a-z0-9-]+`' "$file" | sed -E 's/`//g' || true)
 }
@@ -104,7 +104,7 @@ check_removed() {
   [ -e "$file" ] || return 0
   while IFS= read -r hit; do
     bad "${file#"$root"/}:${hit%%:*}: references a removed V1 spec file: ${hit#*:}"
-  done < <(grep -nE 'architecture/0[0-7]-|NewArchitecture\.md' "$file" || true)
+  done < <(grep -nE 'architecture/0[0-7]-|NewArchitecture\.md|architecture/architecture\.md|architecture/SPEC\.md' "$file" || true)
 }
 
 check_removed "$root/AGENTS.md"

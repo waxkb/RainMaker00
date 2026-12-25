@@ -1,6 +1,6 @@
 // TEMPLATE — framework/Feature.java
 // Copy to: src/main/java/frc/robot/framework/Feature.java
-// Governing spec: docs/architecture/architecture.md §4, §6, §21
+// Governing spec: docs/architecture/LONG_SPEC.md §3, §5, §20
 package frc.robot.framework;
 
 /**
@@ -8,7 +8,7 @@ package frc.robot.framework;
  * {@code features.contains(Feature.X)}; never {@code getRobotType() == ...}.
  *
  * <p>Add a value only when shared code actually needs the distinction — too fine and the set
- * becomes the robot (architecture#21-open-questions).
+ * becomes the robot (architecture#20-open-questions).
  */
 public enum Feature {
   // GUIDE: keep only the features this season's shared code branches on.

@@ -1,9 +1,9 @@
 // TEMPLATE — coordination/SuperStructure.java
 // Copy to: src/main/java/frc/robot/coordination/SuperStructure.java
-// Governing spec: docs/architecture/architecture.md §2, §9, §10, §15, §20
+// Governing spec: docs/architecture/LONG_SPEC.md §2, §8, §9, §14, §19
 // GUIDE: target ≤150 lines. No switch. Never reads a child's internal state (read inputs() or
 // atGoal() only). No concrete `subsystems.*.Xxx` imports — hold the coordination FSMs/IO types
-// (architecture#146-architecture-tests).
+// (architecture#136-architecture-tests).
 package frc.robot.coordination;
 
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
@@ -64,7 +64,7 @@ public final class SuperStructure extends SubsystemBase implements Tickable {
                 StateSpec.of(SuperState.AUTO_CYCLE_SHOOTING)
                     .onEnter(c -> xxxFSM.setWanted(XxxFSM.XxxFSMState.ACTIVE))
                     // Hub gating applies to every firing state and is a LOOKAHEAD: the shot must
-                    // land in an active window; leaving while the hub is open is not enough (spec §10).
+                    // land in an active window; leaving while the hub is open is not enough (spec §9).
                     .requires(c -> gameState.hubActiveAtShotLanding())
                     .transitionsTo(
                         SuperState.IDLE, c -> fsm.wanted() == SuperState.IDLE)
@@ -105,7 +105,7 @@ public final class SuperStructure extends SubsystemBase implements Tickable {
     }
   }
 
-  /** The single stop path: Robot.onDisable and SystemCheck both call this (spec §11). */
+  /** The single stop path: Robot.onDisable and SystemCheck both call this (spec §10). */
   public void stopAll() {
     xxxFSM.setWanted(XxxFSM.XxxFSMState.SAFE);
     // GUIDE: grant every mechanism its rest/safe goal here (mechanism.requestGoal(restGoal)) or

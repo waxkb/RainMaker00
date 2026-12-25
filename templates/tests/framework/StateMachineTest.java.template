@@ -1,7 +1,7 @@
 // TEMPLATE — test/framework/StateMachineTest.java
 // Copy to: src/test/java/frc/framework/StateMachineTest.java
-// Governing spec: docs/architecture/architecture.md §14.1
-// GUIDE: the framework gets the best tests in the repo. Every bullet in §14.1 needs a case here;
+// Governing spec: docs/architecture/LONG_SPEC.md §13.1
+// GUIDE: the framework gets the best tests in the repo. Every bullet in §13.1 needs a case here;
 // remove the TODO comments as cases are implemented.
 package frc.framework;
 

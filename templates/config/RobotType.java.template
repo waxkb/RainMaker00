@@ -1,11 +1,11 @@
 // TEMPLATE — config/RobotType.java
 // Copy to: src/main/java/frc/robot/config/RobotType.java
-// Governing spec: docs/architecture/architecture.md §6, §18
+// Governing spec: docs/architecture/LONG_SPEC.md §5, §17
 package frc.robot.config;
 
 /**
  * Configuration identity value. Do not add REPLAY unless replay actually produces it
- * (architecture#6-layer-0-robot-configuration-is-data).
+ * (architecture#5-layer-0-robot-configuration-is-data).
  */
 public enum RobotType {
   COMPBOT,

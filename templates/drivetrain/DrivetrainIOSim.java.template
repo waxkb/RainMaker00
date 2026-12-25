@@ -1,6 +1,6 @@
 // TEMPLATE — drivetrain/DrivetrainIOSim.java
 // Copy to: src/main/java/frc/robot/drivetrain/DrivetrainIOSim.java
-// Governing spec: docs/architecture/architecture.md §2, §12 ("Simulation with maple-sim"), §16
+// Governing spec: docs/architecture/LONG_SPEC.md §2, §11 ("Simulation with maple-sim"), §15
 // GUIDE: this is the one place the simulated swerve drivetrain meets the maple-sim arena.
 // maple-sim is a simulation-only dependency: never import org.ironmaple from hardware IO,
 // shared coordination, commands, or non-simulation config.
@@ -63,7 +63,7 @@ public final class DrivetrainIOSim implements DrivetrainIO {
   @Override
   public void addVisionMeasurement(double timestampSeconds, Pose2d pose, double rotationStdDev) {
     // GUIDE: feed the simulated estimator through the same DrivetrainIO call as hardware. Use the
-    // per-camera rotation std dev from the table (§12) — never an infinite deviation. If the
+    // per-camera rotation std dev from the table (§11) — never an infinite deviation. If the
     // three-value std dev overload is needed, pass non-negative translation std devs and
     // rotationStdDev here.
     simulatedDrive.addVisionEstimation(pose, timestampSeconds);

@@ -1,6 +1,6 @@
 // TEMPLATE — framework/TickLayer.java
 // Copy to: src/main/java/frc/robot/framework/TickLayer.java
-// Governing spec: docs/architecture/architecture.md §9
+// Governing spec: docs/architecture/LONG_SPEC.md §8
 package frc.robot.framework;
 
 /** The layers of execution. Their order is declared only in TickOrder.ORDER. */

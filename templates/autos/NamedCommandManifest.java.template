@@ -1,6 +1,6 @@
 // TEMPLATE — autos/NamedCommandManifest.java
 // Copy to: src/main/java/frc/robot/autos/NamedCommandManifest.java
-// Governing spec: docs/architecture/architecture.md §11, §14.4
+// Governing spec: docs/architecture/LONG_SPEC.md §10, §13.4
 // GUIDE: every command a BLine path event trigger can invoke is registered here through
 // registerNamedCommand(name, cmd); validateAll() is called from the finiteness test.
 package frc.robot.autos;

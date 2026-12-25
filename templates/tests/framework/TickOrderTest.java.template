@@ -1,6 +1,6 @@
 // TEMPLATE — test/framework/TickOrderTest.java
 // Copy to: src/test/java/frc/framework/TickOrderTest.java
-// Governing spec: docs/architecture/architecture.md §9, §14.6
+// Governing spec: docs/architecture/LONG_SPEC.md §8, §13.6
 package frc.framework;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

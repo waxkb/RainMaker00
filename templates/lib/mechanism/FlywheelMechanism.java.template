@@ -1,6 +1,6 @@
 // TEMPLATE — lib/mechanism/FlywheelMechanism.java
 // Copy to: src/main/java/frc/robot/lib/mechanism/FlywheelMechanism.java
-// Governing spec: docs/architecture/architecture.md §7, §8 ("Mechanism goal states")
+// Governing spec: docs/architecture/LONG_SPEC.md §6, §7 ("Mechanism goal states")
 // GUIDE: base for a closed-loop speed mechanism: shooters, flywheels. Goal values are velocity in
 // mechanism units per second. A zero goal coasts/brakes instead of actively holding 0; a non-zero
 // goal is a steady (hold) goal. A mechanism with several control phases (bang-bang spinup/hold,

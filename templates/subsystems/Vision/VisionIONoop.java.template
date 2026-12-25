@@ -1,6 +1,6 @@
 // TEMPLATE — subsystems/Vision/VisionIONoop.java
 // Copy to: src/main/java/frc/robot/subsystems/Vision/VisionIONoop.java
-// Governing spec: docs/architecture/architecture.md §12
+// Governing spec: docs/architecture/LONG_SPEC.md §11
 package frc.robot.subsystems.Vision;
 
 /** Vision-less config is expressible without nulls. */

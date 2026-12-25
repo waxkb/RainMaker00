@@ -3,17 +3,17 @@
 **Load when:** robot configuration, serial selection, `Feature` flags, `RobotConfig`, `CanMap`, IO
 interfaces and adapters, Sim/Noop implementations, `FieldConstants`, `AllianceFlipUtil`, or "where
 does this constant belong?" is involved.
-**Governing spec:** [`architecture.md`](../../architecture/architecture.md) §6, §7, §16;
-also §17 (folder layout) and §18 (conventions).
+**Governing spec:** [`LONG_SPEC.md`](../../architecture/LONG_SPEC.md) §5, §6, §15;
+also §16 (folder layout) and §17 (conventions).
 
 ## Read in this order
 
-1. `architecture#4-design-constitution` — one source of truth, data over branching, fail loud.
-2. `architecture#6-layer-0-robot-configuration-is-data` and `architecture#canmap`.
-3. `architecture#7-layer-1-io-layer-hardened` and `architecture#the-io-invariant`.
-4. `architecture#16-geometry-one-source-of-truth`.
+1. `architecture#3-design-constitution` — one source of truth, data over branching, fail loud.
+2. `architecture#5-layer-0-robot-configuration-is-data` and `architecture#canmap`.
+3. `architecture#6-layer-1-io-layer-hardened` and `architecture#the-io-invariant`.
+4. `architecture#15-geometry-one-source-of-truth`.
 5. `architecture#simulation-with-maple-sim` for the sim contract and maple-sim import boundary.
-6. `architecture#17-folder-layout`, `architecture#18-conventions`.
+6. `architecture#16-folder-layout`, `architecture#17-conventions`.
 
 ## Rules that bite
 
@@ -30,7 +30,7 @@ also §17 (folder layout) and §18 (conventions).
 - **`CanMap` owns every CAN ID.** Declare IDs through `CanMap.of(bus, id)`; `CanMap.validate()` throws
   on a duplicate `(bus, id)`.
 - **Per-robot numbers live in that robot's data records** (`RobotConfig.data()` — `DrivetrainData`,
-  `ShootingData`, `Mechanisms`; §6 `Robot data records`): swerve limits, shot/pass tables,
+  `ShootingData`, `Mechanisms`; §5 `Robot data records`): swerve limits, shot/pass tables,
   `robotToShooter`, tolerances, and each motor mechanism's `MechanismConfig`. No nested
   `Constants.<Robot>Constants` classes, no `getMaxSpeed()` switch; each consumer takes only the record
   it needs; an uncalibrated value fails `validate()`.
@@ -53,7 +53,7 @@ also §17 (folder layout) and §18 (conventions).
   selected by a `Feature` or a data-record field, never by an `if` inside the mechanism/FSM, and
   unselected variants are deleted. Strategy facts the FSM needs (`bangBang`) come through the injected
   record.
-- **Mechanism safety is a declared contract** (§7 `Mechanism capability contracts`): jam detection with
+- **Mechanism safety is a declared contract** (§6 `Mechanism capability contracts`): jam detection with
   bounded retries, stall backoff, debounced edges and latching sensors, disconnect fail-safe to the
   safe direction, soft-limit smoothing, fixed-size multi-motor inputs, sensor wanted states commanded
   only by the coordinator. Each is a `StateSpec`/data fact with a test.
@@ -83,7 +83,7 @@ also §17 (folder layout) and §18 (conventions).
 
 ## Tests and evidence
 
-`architecture#146-architecture-tests` asserts the structural half: no `getRobotType()` call outside
+`architecture#136-architecture-tests` asserts the structural half: no `getRobotType()` call outside
 `config/`, no `subsystems..` import of `generated..`, no drivetrain implementation import outside
 `config/`, `MotorIO` has `MotorIONoop` with every vendor adapter having a sim counterpart, every
 `XxxIO` has a `*IONoop` and a `*IOSim`, no default `updateInputs`, `frc.robot.lib..` imports no robot

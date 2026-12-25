@@ -1,6 +1,6 @@
 // TEMPLATE — test/coordination/XxxFSMGoldenTest.java
 // Copy to: src/test/java/frc/coordination/XxxFSMGoldenTest.java
-// Governing spec: docs/architecture/architecture.md §14.2
+// Governing spec: docs/architecture/LONG_SPEC.md §13.2
 // GUIDE: drive the real StateMachine table with a scripted TransitionContext and compare the
 // emitted TransitionEvent trace to the golden file under src/test/java/frc/scenarios/.
 package frc.coordination;

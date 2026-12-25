@@ -3,18 +3,18 @@
 **Load when:** `StateMachine`, `StateSpec`, guards, timeouts, transition events, `TransitionContext`,
 `Tickable`, `TickOrder`, `RobotClock`, `periodic()` scope, log keys, alerts, or loop timing is
 involved.
-**Governing spec:** [`architecture.md`](../../architecture/architecture.md) §8, §9, §15; also §4,
-§12 (`### Simulation with maple-sim`) and §18.
+**Governing spec:** [`LONG_SPEC.md`](../../architecture/LONG_SPEC.md) §7, §8, §14; also §3,
+§11 (`### Simulation with maple-sim`) and §17.
 
 ## Read in this order
 
-1. `architecture#4-design-constitution`.
-2. `architecture#8-layer-2-state-machine-framework`.
+1. `architecture#3-design-constitution`.
+2. `architecture#7-layer-2-state-machine-framework`.
 3. `architecture#how-a-machine-is-written`, `architecture#framework-requirements`,
    `architecture#transitioncontext`.
-4. `architecture#9-layer-3-explicit-tick-orchestration`,
+4. `architecture#8-layer-3-explicit-tick-orchestration`,
    `architecture#why-keep-subsystembase`.
-5. `architecture#15-layer-9-observability`.
+5. `architecture#14-layer-9-observability`.
 6. `architecture#simulation-with-maple-sim` for the sim tick boundary (arena is not a `Tickable`).
 
 ## Rules that bite
@@ -74,7 +74,7 @@ involved.
 
 ## Tests and evidence
 
-`architecture#141-state-machine-framework-tests` requires `StateMachineTest` to cover a blocked
+`architecture#131-state-machine-framework-tests` requires `StateMachineTest` to cover a blocked
 guard, a fired timeout, `setWanted` during `onEnter`, entry/exit ordering, builder rejection of an
 unreachable state, `settled()`, and the event drain. `TickOrderTest` asserts `TickOrder.ORDER` equals
 the expected sequence and that every constructed `Tickable` appears exactly once. Architecture tests

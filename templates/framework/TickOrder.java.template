@@ -1,6 +1,6 @@
 // TEMPLATE — framework/TickOrder.java
 // Copy to: src/main/java/frc/robot/framework/TickOrder.java
-// Governing spec: docs/architecture/architecture.md §9, §14 (TickOrderTest)
+// Governing spec: docs/architecture/LONG_SPEC.md §8, §13 (TickOrderTest)
 package frc.robot.framework;
 
 import java.util.ArrayList;

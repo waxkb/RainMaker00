@@ -1,6 +1,6 @@
 // TEMPLATE — lib/mechanism/MotorIOTalonFX.java
 // Copy to: src/main/java/frc/robot/lib/mechanism/MotorIOTalonFX.java
-// Governing spec: docs/architecture/architecture.md §7 ("Single-actuator mechanism library",
+// Governing spec: docs/architecture/LONG_SPEC.md §6 ("Single-actuator mechanism library",
 // "The IO invariant")
 // GUIDE: the only class that talks to the TalonFX SDK for a mechanism. It converts mechanism units
 // to motor rotations and back, applies the MechanismConfig once at construction, and refreshes

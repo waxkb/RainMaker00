@@ -1,7 +1,7 @@
 // TEMPLATE — lib/mechanism/MotorIOTalonFXSim.java
 // Copy to: src/main/java/frc/robot/lib/mechanism/MotorIOTalonFXSim.java
-// Governing spec: docs/architecture/architecture.md §12 ("Simulation with maple-sim" — mechanism
-// physics), §7 ("Single-actuator mechanism library")
+// Governing spec: docs/architecture/LONG_SPEC.md §11 ("Simulation with maple-sim" — mechanism
+// physics), §6 ("Single-actuator mechanism library")
 // GUIDE: simulated MotorIO. The real TalonFX code and its onboard closed loop run unchanged; only
 // the physical plant is replaced by a WPILib model chosen from the MechanismConfig. Physics steps
 // once per robot cycle inside updateInputs, sub-stepped from the injected per-cycle dt. There is no

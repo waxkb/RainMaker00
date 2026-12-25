@@ -1,6 +1,6 @@
 // TEMPLATE — lib/mechanism/MechanismConfig.java
 // Copy to: src/main/java/frc/robot/lib/mechanism/MechanismConfig.java
-// Governing spec: docs/architecture/architecture.md §7 ("Single-actuator mechanism library"), §6
+// Governing spec: docs/architecture/LONG_SPEC.md §6 ("Single-actuator mechanism library"), §5
 // GUIDE: vendored library record. Copy the upstream file, keep this contract, and record any local
 // delta in the repo note. All positions/velocities/limits/tolerances/gains are in the mechanism's
 // own units; the IO adapter converts. No field the chosen type needs may have a sample default.

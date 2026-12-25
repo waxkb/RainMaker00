@@ -2,7 +2,7 @@
 // Copy to: src/main/java/frc/robot/framework/ControlState.java
 // (If migrating an existing repo that keeps it under frc.robot.subsystems, keep that package and
 // update the import in Controllable/mechanism templates — values and meaning are unchanged.)
-// Governing spec: docs/architecture/architecture.md §2, §10
+// Governing spec: docs/architecture/LONG_SPEC.md §2, §9
 package frc.robot.framework;
 
 /** The retained two control modes. Neither value may be re-implemented per mechanism. */

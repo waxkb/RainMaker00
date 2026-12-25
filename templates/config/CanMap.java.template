@@ -1,6 +1,6 @@
 // TEMPLATE — config/CanMap.java
 // Copy to: src/main/java/frc/robot/config/CanMap.java
-// Governing spec: docs/architecture/architecture.md §6 ("CanMap")
+// Governing spec: docs/architecture/LONG_SPEC.md §5 ("CanMap")
 package frc.robot.config;
 
 import java.util.ArrayList;

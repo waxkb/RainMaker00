@@ -1,6 +1,6 @@
 // TEMPLATE — subsystems/Vision/VisionIO.java
 // Copy to: src/main/java/frc/robot/subsystems/Vision/VisionIO.java
-// Governing spec: docs/architecture/architecture.md §12 ("Vision acceptance policy"), §15
+// Governing spec: docs/architecture/LONG_SPEC.md §11 ("Vision acceptance policy"), §14
 // GUIDE: one VisionIO per camera family. updateInputs is abstract, no isNoop(). Camera capability is
 // explicit on the interface (hasIMU/setThrottle/IMU assist), not a cast to a vendor class.
 // Vendor helpers (e.g. LimelightHelpers) stay inside the adapter. A camera that emits zero
@@ -40,7 +40,7 @@ public interface VisionIO {
   default void setThrottle(int skipFrames) {}
 
   /** Writes the robot's pose seed to the camera (use the non-flushing form; Vision flushes after
-   * the scheduler, see architecture#9-layer-3-explicit-tick-orchestration). */
+   * the scheduler, see architecture#8-layer-3-explicit-tick-orchestration). */
   default void setRobotOrientation(double yawDeg, double pitchDeg, double rollDeg) {}
 }
 

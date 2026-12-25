@@ -1,6 +1,6 @@
 // TEMPLATE — utils/FieldConstants.java
 // Copy to: src/main/java/frc/robot/utils/FieldConstants.java
-// Governing spec: docs/architecture/architecture.md §12, §16
+// Governing spec: docs/architecture/LONG_SPEC.md §11, §15
 // GUIDE: season-specific geometry from the AprilTag layout where possible. Hand-typed dimensions
 // need a comment and a consistency test against the layout. Delegate all flips to AllianceFlipUtil.
 // This file also owns the season element geometry (hub, bump, trench, tower, passing points) that
@@ -51,6 +51,6 @@ public final class FieldConstants {
   //   public static final class Tower { … }        // rung heights, if the season uses them
   //   public static final Translation2d[] BLUE_PASSING_POINTS = { … };
   // Zone predicates built from these live ONLY in PositionUtils (isInAllianceZone,
-  // isInOppAllianceZone, isInPassingZone, isInDuckZone), unit-tested on both alliances (§16).
+  // isInOppAllianceZone, isInPassingZone, isInDuckZone), unit-tested on both alliances (§15).
   // Robot-to-shooter geometry belongs to the robot's ShootingData, not here.
 }

@@ -1,6 +1,6 @@
 // TEMPLATE — autos/NamedAutoWithPose.java
 // Copy to: src/main/java/frc/robot/autos/NamedAutoWithPose.java
-// Governing spec: docs/architecture/architecture.md §13
+// Governing spec: docs/architecture/LONG_SPEC.md §12
 package frc.robot.autos;
 
 import edu.wpi.first.math.geometry.Pose2d;

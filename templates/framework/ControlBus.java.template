@@ -1,6 +1,6 @@
 // TEMPLATE — framework/ControlBus.java
 // Copy to: src/main/java/frc/robot/framework/ControlBus.java
-// Governing spec: docs/architecture/architecture.md §10 (ControlBusTest asserts completeness)
+// Governing spec: docs/architecture/LONG_SPEC.md §9 (ControlBusTest asserts completeness)
 package frc.robot.framework;
 
 import java.util.List;

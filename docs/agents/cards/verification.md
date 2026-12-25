@@ -2,18 +2,18 @@
 
 **Load when:** writing or reviewing tests, golden scenarios, SystemCheck baselines, named-command
 finiteness, CI gates, architecture tests, coverage, or deciding whether a change is done.
-**Governing spec:** [`architecture.md`](../../architecture/architecture.md) §14 (all of 14.1–14.6) and
-§20; also §12 (`### Simulation with maple-sim`).
+**Governing spec:** [`LONG_SPEC.md`](../../architecture/LONG_SPEC.md) §13 (all of 13.1–13.6) and
+§19; also §11 (`### Simulation with maple-sim`).
 
 ## Read in this order
 
-1. `architecture#14-layer-8-verification`.
-2. `architecture#141-state-machine-framework-tests`,
-   `architecture#142-state-machine-golden-tests`.
-3. `architecture#143-systemcheck-gates`, `architecture#144-named-command-finiteness`.
+1. `architecture#13-layer-8-verification`.
+2. `architecture#131-state-machine-framework-tests`,
+   `architecture#132-state-machine-golden-tests`.
+3. `architecture#133-systemcheck-gates`, `architecture#134-named-command-finiteness`.
 4. `architecture#simulation-with-maple-sim`.
-5. `architecture#145-ci-gates`, `architecture#146-architecture-tests`.
-6. `architecture#20-definition-of-done`.
+5. `architecture#135-ci-gates`, `architecture#136-architecture-tests`.
+6. `architecture#19-definition-of-done`.
 
 ## Rules that bite
 
@@ -43,7 +43,7 @@ finiteness, CI gates, architecture tests, coverage, or deciding whether a change
   flag and that is documented. The capture workflow is documented in `docs/system-check-baselines.md`
   (including the table's current state) and run at least once per robot before the first event.
 - **Every named command (BLine path event trigger) terminates** in simulation, or is declared
-  `PERSISTENT` (§14.4).
+  `PERSISTENT` (§13.4).
 - **CI runs build, test, format, a non-empty sim auto that fails hard and runs headless, the
   named-command manifest test, the architecture tests, the Python tooling suite, the docs-kit check
   (`scripts/check_agents_docs.sh`), and a real coverage ratchet** (`jacocoTestCoverageVerification`
@@ -77,7 +77,7 @@ finiteness, CI gates, architecture tests, coverage, or deciding whether a change
 
 ## Tests and evidence
 
-Expected locations from `architecture#17-folder-layout`:
+Expected locations from `architecture#16-folder-layout`:
 `src/test/java/frc/framework/StateMachineTest.java`, `.../framework/TickOrderTest.java`,
 `.../coordination/*FSMGoldenTest.java`, `.../scenarios/*.txt`, `.../architecture/*Test.java`,
 `SystemCheckKeySetTest.java`, `NamedCommandFinitenessTest.java`, plus the existing tests.
@@ -96,4 +96,4 @@ Expected locations from `architecture#17-folder-layout`:
       ratchet) pass.
 - [ ] The sim auto ran on `SimConfig`/maple-sim and failed hard; the maple-sim import-boundary and
       arena-tick architecture assertions are in place.
-- [ ] `architecture#20-definition-of-done` is satisfied, and `./scripts/check_agents_docs.sh` passes.
+- [ ] `architecture#19-definition-of-done` is satisfied, and `./scripts/check_agents_docs.sh` passes.

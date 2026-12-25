@@ -1,6 +1,6 @@
 // TEMPLATE — subsystems/SensorXxx/SensorXxxIOHardware.java
 // Copy to: src/main/java/frc/robot/subsystems/SensorXxx/SensorXxxIOHardware.java
-// Governing spec: docs/architecture/architecture.md §7 ("The IO invariant")
+// Governing spec: docs/architecture/LONG_SPEC.md §6 ("The IO invariant")
 // GUIDE: real-hardware IO. Only this class talks to the vendor device SDK. If a robot needs a
 // different device/variant, add another SensorXxxIO implementation selected in its *Config.java —
 // never branch on robot type inside IO.

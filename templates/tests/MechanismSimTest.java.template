@@ -1,7 +1,7 @@
 // TEMPLATE — test/MechanismSimTest.java
 // Copy to: src/test/java/frc/MechanismSimTest.java
-// Governing spec: docs/architecture/architecture.md §14.5 (CI gates), §12 ("Mechanism physics"),
-// §7 ("Single-actuator mechanism library", "Homing", "Mechanism capability contracts")
+// Governing spec: docs/architecture/LONG_SPEC.md §13.5 (CI gates), §11 ("Mechanism physics"),
+// §6 ("Single-actuator mechanism library", "Homing", "Mechanism capability contracts")
 // GUIDE: stepped, headless, fake-clock sim test for the mechanism library. Never sleep on the wall
 // clock; advance a fake RobotClock one cycle at a time, call periodic()/tick(), and let
 // MotorIOTalonFXSim sub-step the WPILib plant from the injected dt. Assert goals, homing, stall and
